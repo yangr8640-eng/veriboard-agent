@@ -13,7 +13,7 @@ test("parseEprj3Stream resolves V3 eventual consistency and atomic deletions", (
     '{"type":"COMPONENT","id":"c001","ticket":2}||{"partId":"R1.1","x":100,"y":200}|',
     '{"type":"COMPONENT","id":"c001","ticket":5}||{"partId":"R1.1","x":400,"y":610}|',
     '{"type":"COMPONENT","id":"c002","ticket":3}||{"partId":"C1.1","x":300,"y":200}|',
-    '{"type":"COMPONENT","id":"c002","ticket":4}||""|',
+    '{"type":"COMPONENT","id":"c002","ticket":4}|||',
   ].join("\n");
 
   const blocks = parseEprj3Stream(sample);

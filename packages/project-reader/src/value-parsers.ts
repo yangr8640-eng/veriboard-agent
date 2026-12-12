@@ -132,7 +132,17 @@ export function inferPinElectricalType(pinName: string, role: ComponentRole): Pi
   if (role === "usb_c_receptacle" && (p === "VBUS" || p.startsWith("VBUS"))) {
     return "power_out";
   }
-  if (p === "VCC" || p === "VDD" || p === "VDDA" || p === "3V3" || p === "5V" || p === "VIN" || p === "VBAT") {
+  if (
+    p === "VCC" ||
+    p === "VDD" ||
+    p === "VDDA" ||
+    p.startsWith("VDD") ||
+    p.startsWith("VCC") ||
+    p === "3V3" ||
+    p === "5V" ||
+    p === "VIN" ||
+    p === "VBAT"
+  ) {
     return "power_in";
   }
   if (p.includes("SDA") || p.includes("SCL")) return "open_drain";

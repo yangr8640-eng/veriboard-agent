@@ -46,17 +46,26 @@ veriboard-agent/
 * **嘉立创EDA专业版桌面客户端**：`v4.1.70` 及以上（实测推荐 `v4.1.126+`），并切换至 **半离线模式（`HALF_OFFLINE`）** 以启用本地 `.eprj3` 工程目录及立创商城在线器件库
 * **Node.js**：`v22.6.0` 及以上（推荐 `v24+`，支持原生 TypeScript 直接运行）
 
-### 2. 环境自检（Step 1 CLI 连通性核验）
+### 2. 环境自检与一键运行 Benchmark B02
 
 ```bash
-# 自动探测本地 lceda-pro / easyeda-pro 客户端、桥接状态与运行模式
+# 1. 自动探测本地 lceda-pro 客户端、桥接状态与半离线模式 (HALF_OFFLINE)
 npm run doctor
+
+# 2. 运行全部核心单元测试 (Contract IR / .eprj3 V3 编解码 / VEMRE 12大物理规则 / 仲裁与回滚)
+npm test
+
+# 3. 在无头嘉立创EDA专业版中一键运行 Benchmark B02 (DRC=0 隐性坏板自主诊断与原地最小侵入修复)
+npm run bench:b02
+
+# 4. 对任意既有 .eprj3 工程执行硬件语义与 JLC-DFM 审计（可选 --live-llm 启用实时双模型盲审）
+node apps/cli/src/index.ts audit --project "path/to/MyBoard.eprj3"
 ```
 
-若客户端安装在自定义路径（如 `D:/ceda-pro/lceda-pro/lceda-pro.exe`），可通过环境变量 `LCEDA_PRO_BIN` 或 `--bin` 参数指定：
+若客户端安装在自定义路径，可通过环境变量 `LCEDA_PRO_BIN` 或 `--bin` 参数指定：
 
 ```bash
-node apps/cli/src/index.ts doctor --bin "D:/ceda-pro/lceda-pro/lceda-pro.exe"
+node apps/cli/src/index.ts doctor --bin "C:/Program Files/LCEDA-Pro/lceda-pro.exe"
 ```
 
 ---

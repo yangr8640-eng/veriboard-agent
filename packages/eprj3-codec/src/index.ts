@@ -32,10 +32,7 @@ export interface Eprj3DocumentBlock {
 
 export function parseEprj3Line(rawLine: string, lineNumber = 1): Eprj3Record {
   const trimmed = rawLine.trim();
-  if (!trimmed.endsWith("|")) {
-    throw new Error(`Line ${lineNumber}: missing trailing '|' delimiter in V3 record`);
-  }
-  const withoutTrailingPipe = trimmed.slice(0, -1);
+  const withoutTrailingPipe = trimmed.endsWith("|") ? trimmed.slice(0, -1) : trimmed;
   const sepIdx = withoutTrailingPipe.indexOf("||");
   if (sepIdx === -1) {
     throw new Error(`Line ${lineNumber}: missing '||' shell/payload separator`);
@@ -44,7 +41,10 @@ export function parseEprj3Line(rawLine: string, lineNumber = 1): Eprj3Record {
   const innerStr = withoutTrailingPipe.slice(sepIdx + 2);
 
   const outer = JSON.parse(outerStr) as Eprj3OuterShell;
-  const parsedInner = JSON.parse(innerStr) as Record<string, unknown> | "";
+  const parsedInner =
+    innerStr === "" || innerStr === '""'
+      ? ""
+      : (JSON.parse(innerStr) as Record<string, unknown>);
   return {
     lineNumber,
     outer,
@@ -53,6 +53,9 @@ export function parseEprj3Line(rawLine: string, lineNumber = 1): Eprj3Record {
 }
 
 export function serializeEprj3Record(outer: Eprj3OuterShell, payload: Record<string, unknown> | ""): string {
+  if (payload === "") {
+    return `${JSON.stringify(outer)}|||`;
+  }
   return `${JSON.stringify(outer)}||${JSON.stringify(payload)}|`;
 }
 

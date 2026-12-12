@@ -357,9 +357,18 @@ export async function extractLiveProjectContract(
   const res = await adapter.invokeCode<RawLiveExtraction>(
     sessionId,
     `
-    const proj = await eda.dmt_Project.getCurrentProjectInfo();
-    const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo().catch(() => []);
-    const pcbs = await eda.dmt_Pcb.getAllPcbsInfo().catch(() => []);
+    if (eda.dmt_Project?.waitForReady) {
+      await eda.dmt_Project.waitForReady().catch(() => null);
+    }
+    let pages = [];
+    let pcbs = [];
+    for (let attempt = 0; attempt < 15; attempt++) {
+      pages = (await eda.dmt_Schematic.getAllSchematicPagesInfo().catch(() => [])) || [];
+      pcbs = (await eda.dmt_Pcb.getAllPcbsInfo().catch(() => [])) || [];
+      if (pages.length > 0 || pcbs.length > 0) break;
+      await new Promise((resolve) => eda.sys_Timer.setTimeoutTimer('vb-pr-' + Math.random(), 800, resolve));
+    }
+    const proj = await eda.dmt_Project.getCurrentProjectInfo().catch(() => null);
     const schPageUuid = pages?.[0]?.uuid || proj?.data?.[0]?.schematic?.page?.[0]?.uuid || null;
     const pcbUuid = pcbs?.[0]?.uuid || proj?.data?.[0]?.pcb?.uuid || null;
     if (!schPageUuid && !pcbUuid) {
@@ -383,6 +392,9 @@ export async function extractLiveProjectContract(
         const des = c.getState_Designator ? (c.getState_Designator() || '') : '';
         const ctype = c.getState_ComponentType ? (c.getState_ComponentType() || '') : '';
         const other = (c.getState_OtherProperty ? c.getState_OtherProperty() : {}) || {};
+        const dedicatedName = c.getState_Name ? (c.getState_Name() || '') : '';
+        const dedicatedMpn = c.getState_ManufacturerId ? (c.getState_ManufacturerId() || '') : '';
+        const dedicatedLcsc = c.getState_SupplierId ? (c.getState_SupplierId() || '') : '';
         let pins = [];
         try {
           const rawPins = await eda.sch_PrimitiveComponent.getAllPinsByPrimitiveId(pid);
@@ -399,10 +411,10 @@ export async function extractLiveProjectContract(
           primitiveId: pid,
           designator: String(des),
           componentType: String(ctype),
-          name: String(other['Name'] || other['Device'] || ''),
-          value: String(other['Value'] || ''),
-          mpn: String(other['Manufacturer Part'] || other['Name'] || ''),
-          lcsc: String(other['Supplier Part'] || ''),
+          name: String(dedicatedName || other['Name'] || other['Device'] || ''),
+          value: String(other['Value'] || dedicatedName || ''),
+          mpn: String(dedicatedMpn || other['Manufacturer Part'] || dedicatedName || ''),
+          lcsc: String(dedicatedLcsc || other['Supplier Part'] || ''),
           footprint: String(other['FootprintName'] || other['Footprint'] || ''),
           pins,
         });
@@ -506,9 +518,10 @@ export async function extractLiveProjectContract(
       } catch (_) {}
     }
 
+    const refreshedProj = (await eda.dmt_Project.getCurrentProjectInfo().catch(() => null)) || proj;
     return {
-      projectName: proj.friendlyName || proj.name || 'UntitledProject',
-      projectUuid: proj.uuid,
+      projectName: refreshedProj?.friendlyName || refreshedProj?.name || 'UntitledProject',
+      projectUuid: refreshedProj?.uuid || '',
       schPageUuid,
       pcbUuid,
       schComponents,

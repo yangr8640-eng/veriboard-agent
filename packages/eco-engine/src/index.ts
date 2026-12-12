@@ -180,7 +180,7 @@ export async function exportManufacturingAndScreenshots(
   }
   if (val.pcbPngB64) {
     summary.pcbPngPath = join(shotDir, "pcb.png");
-    await writeFile(summary.pcbPngB64, Buffer.from(val.pcbPngB64, "base64"));
+    await writeFile(summary.pcbPngPath, Buffer.from(val.pcbPngB64, "base64"));
   }
 
   return summary;

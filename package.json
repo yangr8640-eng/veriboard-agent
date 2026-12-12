@@ -15,6 +15,7 @@
   "scripts": {
     "veriboard": "node apps/cli/src/index.ts",
     "doctor": "node apps/cli/src/index.ts doctor",
+    "bench:b02": "node apps/cli/src/index.ts bench B02",
     "test": "node --test \"packages/**/test/*.test.ts\""
   }
 }

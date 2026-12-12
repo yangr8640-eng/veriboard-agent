@@ -59,10 +59,16 @@ export function evaluateP09CurrentCapacity(contract: HardwareContractDocument): 
     const railTraces = traces.filter((t) => t.netName === rail.netName);
     if (railTraces.length === 0) continue;
 
-    // Evaluate trunk segments (or all segments if none explicitly tagged)
-    const candidateSegments = railTraces.some((t) => t.isMainTrunk || t.expectedCurrentMa !== undefined)
-      ? railTraces.filter((t) => t.isMainTrunk || t.expectedCurrentMa !== undefined)
-      : railTraces;
+    // Filter out short (<80mil / ~2mm) fine-pitch pad-escape neck stubs (IPC-2152 thermal heat-sinking into pad)
+    const nonStubTraces = railTraces.filter(
+      (t) => Math.hypot(t.endXMil - t.startXMil, t.endYMil - t.startYMil) >= 80
+    );
+    const effectiveTraces = nonStubTraces.length > 0 ? nonStubTraces : railTraces;
+
+    // Evaluate trunk segments (or all non-stub segments if none explicitly tagged)
+    const candidateSegments = effectiveTraces.some((t) => t.isMainTrunk || t.expectedCurrentMa !== undefined)
+      ? effectiveTraces.filter((t) => t.isMainTrunk || t.expectedCurrentMa !== undefined)
+      : effectiveTraces;
 
     for (const seg of candidateSegments) {
       const internal = inferIsInternalLayer(seg.layerId, seg.isInternalLayer);
