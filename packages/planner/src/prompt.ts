@@ -8,7 +8,7 @@ import { canonicalJsonStringify } from "../../llm-gateway/src/index.ts";
 import { PLANNER_POLICY_DIGEST, type PlannerCatalogContext } from "./catalog.ts";
 import type { RequirementLock } from "./types.ts";
 
-export const PLANNER_PROMPT_VERSION = "planner-v1";
+export const PLANNER_PROMPT_VERSION = "planner-v2";
 
 const FIXED_INSTRUCTIONS = `Do NOT run any shell commands or call any tools.
 你是 VeriBoard 硬件架构规划器。请严格基于下方 canonical JSON 中的用户需求、硬性约束锁（locks）和已准入功能块目录（catalog），只输出一个合法 JSON 对象（不要输出任何解释文字），且只能是以下两种形态之一：
@@ -54,6 +54,7 @@ const FIXED_INSTRUCTIONS = `Do NOT run any shell commands or call any tools.
    - "standalone"：无 MCU（禁止 mcu_min）；USB-C 5V -> usb_esd -> ldo 3.3V -> usb_uart -> uart_header（pinout 用 "GND,TXD,RXD,VREF" 或 "GND,TXD,RXD,NC"；按需加电源指示 led，drive 接 3V3）。
 3. 同一电路连接使用相同网络名（如 VBUS、3V3、GND、USB_DP、USB_DM、I2C_SCL、I2C_SDA、SWD_DIO、SWD_CLK_BOOT0、UART_MCU_TX_BRIDGE_RX、UART_BRIDGE_TX_MCU_RX、LED_DRV）。UART 桥接与 MCU 必须 TX->RX 交叉互联。
 4. 若反馈（feedback）非空，请针对每条失败公式修正拓扑、参数或选型；若确认在 locks 下无解，请输出形态 B。
+5. 每个 IC 块（mcu_min、usb_uart、i2c_sensor、ldo、buck）的去耦、旁路、上下拉电阻会由块的 SupportRule 自动生成，不要再额外添加 decoupling 块。只有用户明确要求额外储能时才使用 decoupling。
 
 INPUT_JSON:
 `;
