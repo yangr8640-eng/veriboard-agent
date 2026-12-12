@@ -242,13 +242,14 @@ export async function invokeCodexAstraBlindCritic(
   ].join("\n");
 
   return new Promise((resolve, reject) => {
-    const cmd = process.platform === "win32" ? "powershell.exe" : "codex";
+    const cmd = process.platform === "win32" ? "cmd.exe" : "codex";
     const args =
       process.platform === "win32"
         ? [
-            "-NoProfile",
-            "-Command",
-            `$input | codex exec --ephemeral --skip-git-repo-check -s read-only -c 'approval_policy="never"' -c 'model_reasoning_effort="medium"' -m "${modelId}" -`,
+            "/d",
+            "/s",
+            "/c",
+            `codex exec --ephemeral --skip-git-repo-check -s read-only -c approval_policy=never -c model_reasoning_effort=medium -m ${modelId} -`,
           ]
         : [
             "exec",
@@ -256,6 +257,10 @@ export async function invokeCodexAstraBlindCritic(
             "--skip-git-repo-check",
             "-s",
             "read-only",
+            "-c",
+            "approval_policy=never",
+            "-c",
+            "model_reasoning_effort=medium",
             "-m",
             modelId,
             "-",

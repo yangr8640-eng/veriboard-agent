@@ -32,6 +32,40 @@ export interface ManufacturingArtifactsSummary {
   pcbPngPath?: string;
 }
 
+export interface RequirementTraceabilityEntry {
+  reqId: string;
+  category: string;
+  title: string;
+  specification: string;
+  targetRefs: string[];
+  verified: boolean;
+  measuredEvidence: string;
+}
+
+export interface BomCostComparisonSummary {
+  batchSizeBoards: number;
+  beforeTotalRmb: number;
+  afterTotalRmb: number;
+  netSavingsRmb: number;
+  savingsPct: number;
+  beforeFeederFeeRmb: number;
+  afterFeederFeeRmb: number;
+  feederFeeSavingsRmb: number;
+  stockoutBeforeCount: number;
+  stockoutAfterCount: number;
+  lineItems: Array<{
+    designators: string[];
+    beforeMpn: string;
+    beforeLcsc: string;
+    beforeTier: string;
+    afterMpn: string;
+    afterLcsc: string;
+    afterTier: string;
+    migrationLevel: "UNCHANGED" | "L1_BASIC_CONSOLIDATION" | "L2_CROSS_PACKAGE_IC";
+    note: string;
+  }>;
+}
+
 export interface EvidencePackResult {
   outputDir: string;
   htmlReportPath: string;
@@ -207,6 +241,8 @@ export async function writeEvidencePack(params: {
   appliedEco: EcoOperation[];
   crossVerification: CrossVerificationReport;
   manufacturing: ManufacturingArtifactsSummary;
+  requirementTraceability?: RequirementTraceabilityEntry[];
+  bomCostComparison?: BomCostComparisonSummary;
 }): Promise<EvidencePackResult> {
   await mkdir(params.outputDir, { recursive: true });
 
@@ -252,6 +288,21 @@ export async function writeEvidencePack(params: {
     "utf8"
   );
 
+  if (params.requirementTraceability) {
+    await writeFile(
+      join(params.outputDir, "requirement-traceability.json"),
+      JSON.stringify(params.requirementTraceability, null, 2),
+      "utf8"
+    );
+  }
+  if (params.bomCostComparison) {
+    await writeFile(
+      join(params.outputDir, "bom-cost-comparison.json"),
+      JSON.stringify(params.bomCostComparison, null, 2),
+      "utf8"
+    );
+  }
+
   const htmlReportPath = join(params.outputDir, "verification-report.html");
   const violationRows = params.violationsBefore
     .map((v) => {
@@ -276,6 +327,48 @@ export async function writeEvidencePack(params: {
       </tr>`
     )
     .join("\n");
+
+  const reqSectionHtml = params.requirementTraceability
+    ? `<section>
+    <h2>需求与数据手册契约追溯矩阵 (${params.requirementTraceability.filter((r) => r.verified).length}/${params.requirementTraceability.length} 覆盖率 ${Math.round((params.requirementTraceability.filter((r) => r.verified).length / Math.max(params.requirementTraceability.length, 1)) * 100)}%)</h2>
+    <table>
+      <thead><tr><th>需求 ID</th><th>域</th><th>规格约束</th><th>绑定图元/网络</th><th>实测回读证据</th><th>验收</th></tr></thead>
+      <tbody>${params.requirementTraceability
+        .map(
+          (r) => `<tr>
+        <td><code>${escapeHtml(r.reqId)}</code></td>
+        <td>${escapeHtml(r.category)}</td>
+        <td><strong>${escapeHtml(r.title)}</strong><br/><small>${escapeHtml(r.specification)}</small></td>
+        <td><code>${escapeHtml(r.targetRefs.join(", "))}</code></td>
+        <td>${escapeHtml(r.measuredEvidence)}</td>
+        <td><span class="${r.verified ? "pass" : "fail"}"><strong>${r.verified ? "VERIFIED" : "MISSING"}</strong></span></td>
+      </tr>`
+        )
+        .join("\n")}</tbody>
+    </table>
+  </section>`
+    : "";
+
+  const bomSectionHtml = params.bomCostComparison
+    ? `<section>
+    <h2>100 片量产 BOM + 嘉立创 SMT 整单降本核算 (总成本 ¥${params.bomCostComparison.beforeTotalRmb.toFixed(2)} → ¥${params.bomCostComparison.afterTotalRmb.toFixed(2)}，降幅 ${params.bomCostComparison.savingsPct.toFixed(1)}%，缺料 ${params.bomCostComparison.stockoutBeforeCount} → ${params.bomCostComparison.stockoutAfterCount})</h2>
+    <p>扩展库换料上料费 (Feeder Fee)：<strong>¥${params.bomCostComparison.beforeFeederFeeRmb.toFixed(2)} → ¥${params.bomCostComparison.afterFeederFeeRmb.toFixed(2)}</strong>（节省 ¥${params.bomCostComparison.feederFeeSavingsRmb.toFixed(2)}）｜ 整单净节省：<strong>¥${params.bomCostComparison.netSavingsRmb.toFixed(2)}</strong></p>
+    <table>
+      <thead><tr><th>位号</th><th>变更等级</th><th>原型号 / C编号 (库别)</th><th>新型号 / C编号 (库别)</th><th>工程说明</th></tr></thead>
+      <tbody>${params.bomCostComparison.lineItems
+        .map(
+          (item) => `<tr>
+        <td><code>${escapeHtml(item.designators.join(", "))}</code></td>
+        <td><code>${escapeHtml(item.migrationLevel)}</code></td>
+        <td>${escapeHtml(item.beforeMpn)} (<code>${escapeHtml(item.beforeLcsc)}</code>, ${escapeHtml(item.beforeTier)})</td>
+        <td>${escapeHtml(item.afterMpn)} (<code>${escapeHtml(item.afterLcsc)}</code>, ${escapeHtml(item.afterTier)})</td>
+        <td>${escapeHtml(item.note)}</td>
+      </tr>`
+        )
+        .join("\n")}</tbody>
+    </table>
+  </section>`
+    : "";
 
   const html = `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -343,9 +436,12 @@ export async function writeEvidencePack(params: {
     <h2>二、已执行的事务级最小 ECO 变更集 (${params.appliedEco.length} 项)</h2>
     <table>
       <thead><tr><th>ECO ID</th><th>操作类型</th><th>目标对象</th><th>工程依据</th></tr></thead>
-      <tbody>${ecoRows || '<tr><td colspan="4">无需变更</td></tr>'}</tbody>
+      <tbody>${ecoRows || '<tr><td colspan="4">无需变更（正向契约一次综合达标）</td></tr>'}</tbody>
     </table>
   </section>
+
+  ${reqSectionHtml}
+  ${bomSectionHtml}
 
   <section>
     <h2>三、原理图与 PCB 实渲染快照 & 生产交付清单</h2>

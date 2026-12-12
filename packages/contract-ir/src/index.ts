@@ -174,9 +174,21 @@ export interface PowerRailContract {
   nominalVoltageV: number;
   tolerancePct: number;
   maxPeakCurrentMa: number;
+  continuousCurrentMa?: number;
   maxAllowedDropMv?: number;
   sourcePinRef?: string;
   loadPinRefs: string[];
+}
+
+export interface RequirementClause {
+  reqId: string;
+  category: "board" | "power" | "interface" | "compute" | "debug" | "ui" | "sensor";
+  title: string;
+  specification: string;
+  requiredRoles?: ComponentRole[];
+  requiredDesignators?: string[];
+  requiredNets?: string[];
+  evidence: EvidenceRef[];
 }
 
 export interface InterfaceContract {
@@ -294,6 +306,7 @@ export interface HardwareContractDocument {
   interfaces: InterfaceContract[];
   components: ComponentContract[];
   pcbPhysical?: PcbPhysicalSnapshot;
+  requirements?: RequirementClause[];
   violations: RuleViolation[];
   proposedEcoPlan: EcoOperation[];
 }

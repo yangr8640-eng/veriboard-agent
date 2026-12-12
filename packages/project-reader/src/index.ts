@@ -82,6 +82,7 @@ export interface RawLiveExtraction {
     holeDiameter: number;
     diameter: number;
   }>;
+  outlineBoundsMil?: { minX: number; minY: number; maxX: number; maxY: number };
   ratlineCount: number;
   pcbDrcViolationCount: number;
 }
@@ -152,6 +153,27 @@ export function buildContractFromRawExtraction(
     const pcbMatch = pcbByDes.get(sc.designator);
     const padByNum = new Map((pcbMatch?.pads ?? []).map((p) => [p.padNumber, p]));
 
+    let bridgeIoNominalV = 5.0;
+    if (role === "usb_uart_bridge") {
+      for (const p of sc.pins) {
+        const et = inferPinElectricalType(p.pinName || p.pinNumber, role);
+        if (et === "power_in" || p.pinName.toUpperCase() === "VCC") {
+          const pNet = (
+            p.net ||
+            protelMap.get(`${sc.designator}.${p.pinNumber}`) ||
+            padByNum.get(p.pinNumber)?.net ||
+            ""
+          )
+            .trim()
+            .toUpperCase();
+          if (pNet === "3V3" || pNet === "+3V3" || pNet === "3.3V" || pNet === "VCC_3V3" || pNet === "VDD") {
+            bridgeIoNominalV = 3.3;
+          }
+          break;
+        }
+      }
+    }
+
     const pins: PinContract[] = sc.pins.map((p) => {
       const netFromProtel = protelMap.get(`${sc.designator}.${p.pinNumber}`);
       const padMatch = padByNum.get(p.pinNumber);
@@ -168,7 +190,7 @@ export function buildContractFromRawExtraction(
           role === "mcu" || role === "sensor"
             ? { min: -0.3, nominal: 3.3, maxTolerance: 3.6 }
             : role === "usb_uart_bridge"
-              ? { min: -0.3, nominal: 5.0, maxTolerance: 5.5 }
+              ? { min: -0.3, nominal: bridgeIoNominalV, maxTolerance: 5.5 }
               : undefined,
         connectedNet: {
           observed: netName,
@@ -211,15 +233,53 @@ export function buildContractFromRawExtraction(
       capacitorSpec,
       regulatorSpec:
         role === "ldo"
-          ? {
-              topology: "LDO",
-              vinMinV: 4.5,
-              vinMaxV: 12,
-              voutV: 3.3,
-              dropoutV: 1.1,
-              maxOutputCurrentMa: 800,
-              minEffectiveOutputCapUf: 4.7,
-            }
+          ? /ME6211/i.test(labelForRole)
+            ? {
+                topology: "LDO",
+                vinMinV: 2.0,
+                vinMaxV: 6.0,
+                voutV: 3.3,
+                dropoutV: 0.25,
+                maxOutputCurrentMa: 500,
+                minEffectiveOutputCapUf: 1.0,
+                thetaJaCPerW: 180,
+                maxJunctionTempC: 125,
+              }
+            : /AP2112/i.test(labelForRole)
+              ? {
+                  topology: "LDO",
+                  vinMinV: 2.5,
+                  vinMaxV: 6.5,
+                  voutV: 3.3,
+                  dropoutV: 0.25,
+                  maxOutputCurrentMa: 600,
+                  minEffectiveOutputCapUf: 1.0,
+                  thetaJaCPerW: 160,
+                  maxJunctionTempC: 125,
+                }
+              : /XC6206/i.test(labelForRole)
+                ? {
+                    topology: "LDO",
+                    vinMinV: 1.8,
+                    vinMaxV: 6.0,
+                    voutV: 3.3,
+                    dropoutV: 0.25,
+                    maxOutputCurrentMa: 200,
+                    minEffectiveOutputCapUf: 1.0,
+                    thetaJaCPerW: 250,
+                    maxJunctionTempC: 125,
+                  }
+                : {
+                    topology: "LDO",
+                    vinMinV: 4.5,
+                    vinMaxV: 12,
+                    voutV: 3.3,
+                    dropoutV: 1.1,
+                    maxOutputCurrentMa: 800,
+                    minEffectiveOutputCapUf: 4.7,
+                    thetaJaCPerW: 90,
+                    maxJunctionTempC: 125,
+                  }
           : undefined,
       mcuSpec:
         role === "mcu"
@@ -331,6 +391,7 @@ export function buildContractFromRawExtraction(
     interfaces,
     components,
     pcbPhysical: {
+      outlineBoundsMil: raw.outlineBoundsMil,
       traces,
       vias,
       differentialPairs: [],
@@ -442,6 +503,7 @@ export async function extractLiveProjectContract(
     const pcbComponents = [];
     const pcbTraces = [];
     const pcbVias = [];
+    let outlineBoundsMil = undefined;
     let ratlineCount = 0;
     let pcbDrcViolationCount = 0;
 
@@ -450,6 +512,62 @@ export async function extractLiveProjectContract(
       if (pcbTab) {
         await eda.dmt_EditorControl.waitForDocumentReady(pcbTab, 30000);
       }
+
+      try {
+        const polylines = await eda.pcb_PrimitivePolyline.getAll();
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const pl of polylines || []) {
+          const lyr = Number(pl.getState_Layer ? pl.getState_Layer() : 0);
+          if (lyr !== 11) continue;
+          const poly = pl.getState_Polygon ? pl.getState_Polygon() : null;
+          if (!poly) continue;
+          let rawSrc = null;
+          if (typeof poly.getSource === 'function') {
+            rawSrc = await Promise.resolve(poly.getSource()).catch(() => null);
+          }
+          if (!rawSrc && typeof poly.discretize === 'function') {
+            rawSrc = await Promise.resolve(poly.discretize()).catch(() => null);
+          }
+          if (!rawSrc && eda.pcb_MathPolygon?.discretize) {
+            rawSrc = await Promise.resolve(eda.pcb_MathPolygon.discretize(poly)).catch(() => null);
+          }
+          rawSrc = rawSrc || poly.polygonSource || poly.path || poly.polygon || poly;
+          if (Array.isArray(rawSrc)) {
+            if (rawSrc.some((el) => typeof el === 'number')) {
+              let k = 0;
+              while (k < rawSrc.length) {
+                if (typeof rawSrc[k] === 'string') {
+                  k += 1;
+                  continue;
+                }
+                const vx = Number(rawSrc[k]);
+                const vy = Number(rawSrc[k + 1]);
+                if (Number.isFinite(vx) && Number.isFinite(vy)) {
+                  if (vx < minX) minX = vx;
+                  if (vx > maxX) maxX = vx;
+                  if (vy < minY) minY = vy;
+                  if (vy > maxY) maxY = vy;
+                }
+                k += 2;
+              }
+            } else {
+              for (const item of rawSrc) {
+                const vx = Array.isArray(item) ? Number(item[0]) : Number(item?.x);
+                const vy = Array.isArray(item) ? Number(item[1]) : Number(item?.y);
+                if (Number.isFinite(vx) && Number.isFinite(vy)) {
+                  if (vx < minX) minX = vx;
+                  if (vx > maxX) maxX = vx;
+                  if (vy < minY) minY = vy;
+                  if (vy > maxY) maxY = vy;
+                }
+              }
+            }
+          }
+        }
+        if (Number.isFinite(minX) && Number.isFinite(maxX) && maxX > minX && maxY > minY) {
+          outlineBoundsMil = { minX, minY, maxX, maxY };
+        }
+      } catch (_) {}
 
       const rawPcbComps = await eda.pcb_PrimitiveComponent.getAll();
       for (const pc of rawPcbComps || []) {
@@ -530,6 +648,7 @@ export async function extractLiveProjectContract(
       pcbComponents,
       pcbTraces,
       pcbVias,
+      outlineBoundsMil,
       ratlineCount,
       pcbDrcViolationCount,
     };
@@ -597,3 +716,98 @@ export async function inspectOfflineEprj3Folder(projectDir: string): Promise<{
 }
 
 export * from "./value-parsers.ts";
+
+/**
+ * Merges Required engineering obligations (from `intent-compiler` or datasheet binding)
+ * onto an Observed live-extracted `HardwareContractDocument` without overwriting observed readback truth.
+ */
+export function bindRequiredContractToObserved(
+  requiredDoc: HardwareContractDocument,
+  observedDoc: HardwareContractDocument
+): HardwareContractDocument {
+  const reqCompByDes = new Map(requiredDoc.components.map((c) => [c.designator, c]));
+
+  const mergedComponents: ComponentContract[] = observedDoc.components.map((obsComp) => {
+    const reqComp = reqCompByDes.get(obsComp.designator);
+    if (!reqComp) return obsComp;
+
+    const reqPinByNum = new Map(reqComp.pins.map((p) => [p.pinNumber, p]));
+    const mergedPins: PinContract[] = obsComp.pins.map((obsPin) => {
+      const reqPin = reqPinByNum.get(obsPin.pinNumber);
+      if (!reqPin) return obsPin;
+      return {
+        ...obsPin,
+        datasheetFunction: reqPin.datasheetFunction ?? obsPin.datasheetFunction,
+        electricalType:
+          reqPin.electricalType !== "digital_bidir" ? reqPin.electricalType : obsPin.electricalType,
+        voltageDomainV: reqPin.voltageDomainV ?? obsPin.voltageDomainV,
+        requiresThermalPadGnd: reqPin.requiresThermalPadGnd ?? obsPin.requiresThermalPadGnd,
+        connectedNet: {
+          required: reqPin.connectedNet.required,
+          observed: obsPin.connectedNet.observed,
+          proposed: obsPin.connectedNet.proposed,
+          evidence: [...reqPin.connectedNet.evidence, ...obsPin.connectedNet.evidence],
+        },
+      };
+    });
+
+    return {
+      ...obsComp,
+      role: reqComp.role,
+      mpn: {
+        required: reqComp.mpn.required,
+        observed: obsComp.mpn.observed,
+        evidence: [...reqComp.mpn.evidence, ...obsComp.mpn.evidence],
+      },
+      lcscPartNumber: {
+        required: reqComp.lcscPartNumber.required,
+        observed: obsComp.lcscPartNumber.observed,
+        evidence: [...reqComp.lcscPartNumber.evidence, ...obsComp.lcscPartNumber.evidence],
+      },
+      footprintName: {
+        required: reqComp.footprintName.required,
+        observed: obsComp.footprintName.observed,
+        evidence: [...reqComp.footprintName.evidence, ...obsComp.footprintName.evidence],
+      },
+      valueText: {
+        required: reqComp.valueText.required,
+        observed: obsComp.valueText.observed,
+        evidence: [...reqComp.valueText.evidence, ...obsComp.valueText.evidence],
+      },
+      assemblyTier: reqComp.assemblyTier ?? obsComp.assemblyTier,
+      stockCount: reqComp.stockCount ?? obsComp.stockCount,
+      unitPriceRmb: reqComp.unitPriceRmb ?? obsComp.unitPriceRmb,
+      maxCurrentDrawMa: reqComp.maxCurrentDrawMa ?? obsComp.maxCurrentDrawMa,
+      resistorSpec: obsComp.resistorSpec ?? reqComp.resistorSpec,
+      capacitorSpec: obsComp.capacitorSpec ?? reqComp.capacitorSpec,
+      regulatorSpec: reqComp.regulatorSpec ?? obsComp.regulatorSpec,
+      mcuSpec: reqComp.mcuSpec ?? obsComp.mcuSpec,
+      usbSpec: reqComp.usbSpec ?? obsComp.usbSpec,
+      pins: mergedPins,
+    };
+  });
+
+  // Merge power rail peak/continuous budgets from required contract
+  const reqRailByNet = new Map(requiredDoc.powerRails.map((r) => [r.netName, r]));
+  const mergedRails: PowerRailContract[] = observedDoc.powerRails.map((obsRail) => {
+    const reqRail = reqRailByNet.get(obsRail.netName);
+    return reqRail ? { ...obsRail, ...reqRail } : obsRail;
+  });
+  for (const reqRail of requiredDoc.powerRails) {
+    if (!mergedRails.some((r) => r.netName === reqRail.netName)) {
+      mergedRails.push(reqRail);
+    }
+  }
+
+  return {
+    ...observedDoc,
+    boardConstraints: {
+      ...observedDoc.boardConstraints,
+      ...requiredDoc.boardConstraints,
+    },
+    powerRails: mergedRails,
+    interfaces: requiredDoc.interfaces.length > 0 ? requiredDoc.interfaces : observedDoc.interfaces,
+    components: mergedComponents,
+    requirements: requiredDoc.requirements,
+  };
+}

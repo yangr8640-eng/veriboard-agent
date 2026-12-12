@@ -84,9 +84,12 @@ export function inferComponentRole(designator: string, mpnOrValue: string): Comp
   if (
     text.includes("AMS1117") ||
     text.includes("ME6211") ||
+    text.includes("AP2112") ||
+    text.includes("LP38692") ||
     text.includes("XC6206") ||
     text.includes("HT7333") ||
     text.includes("TLV1117") ||
+    text.includes("TLV7") ||
     text.includes("RT9013") ||
     text.includes("LDO")
   ) {
