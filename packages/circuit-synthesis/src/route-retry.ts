@@ -156,6 +156,7 @@ export async function synthesizeBoardWithRetry(
         status: "execution_error",
         errorMessage: e.message,
       });
+      throw new SynthesisConvergenceError(baseSlug, attempts, { cause: e });
     }
   }
 

@@ -8,14 +8,15 @@
 
 import { readdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import type {
-  ComponentContract,
-  HardwareContractDocument,
-  InterfaceContract,
-  PcbTraceSegment,
-  PcbViaPrimitive,
-  PinContract,
-  PowerRailContract,
+import {
+  WIDTH_EPS_MIL,
+  type ComponentContract,
+  type HardwareContractDocument,
+  type InterfaceContract,
+  type PcbTraceSegment,
+  type PcbViaPrimitive,
+  type PinContract,
+  type PowerRailContract,
 } from "../../contract-ir/src/index.ts";
 import { parseEprj3Stream, materializeLiveRecords } from "../../eprj3-codec/src/index.ts";
 import {
@@ -1017,7 +1018,32 @@ export function auditRawSynthesisReadback(
 
     for (const reqPin of reqComp.pins) {
       const expectedNet = reqPin.connectedNet.required?.trim() ?? "";
-      if (!expectedNet || reqPin.electricalType === "nc") continue;
+      if (reqPin.electricalType === "nc") {
+        const ref = `${reqComp.designator}.${reqPin.pinNumber}`;
+        const schPins = schComp.pins.filter(
+          (p) => p.pinNumber === reqPin.pinNumber
+        );
+        const padId = reqPin.padNumber || reqPin.pinNumber;
+        const pads = pcbComp.pads.filter((p) => p.padNumber === padId);
+        const exported = (protel.get(ref) ?? "").trim();
+
+        if (
+          expectedNet !== "" ||
+          schPins.length === 0 ||
+          pads.length === 0 ||
+          exported !== "" ||
+          schPins.some((p) => p.net.trim() !== "") ||
+          pads.some((p) => p.net.trim() !== "")
+        ) {
+          netBindingsPassed = false;
+          diagnostics.push(
+            `NC binding violation: ${ref} SCH=[${schPins.map((p) => p.net)}] ` +
+            `Protel='${exported}' PCB=[${pads.map((p) => p.net)}]`
+          );
+        }
+        continue;
+      }
+      if (!expectedNet) continue;
 
       // 1. Strictly independent raw SCH verification (pin.net + Protel2 netlist; NEVER PCB pads)
       const matchingSchPins = schComp.pins.filter(
@@ -1112,7 +1138,7 @@ export function auditRawSynthesisReadback(
       continue;
     }
     const narrowSeg = segments.find(
-      (t) => !Number.isFinite(t.width) || t.width + 0.001 < requiredMil
+      (t) => !Number.isFinite(t.width) || t.width + WIDTH_EPS_MIL < requiredMil
     );
     if (narrowSeg) {
       powerWidthPassed = false;

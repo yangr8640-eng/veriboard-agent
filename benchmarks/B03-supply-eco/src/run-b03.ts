@@ -21,7 +21,10 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, "../../..");
 
 import type { HardwareContractDocument } from "../../../packages/contract-ir/src/index.ts";
-import { LcedaCliAdapter } from "../../../packages/jlc-adapter/src/index.ts";
+import {
+  LcedaCliAdapter,
+  SessionCloseUnconfirmedError,
+} from "../../../packages/jlc-adapter/src/index.ts";
 import {
   DEFAULT_B01_NATURAL_LANGUAGE_SPEC,
   SYSTEM_LIBRARY_UUID,
@@ -30,10 +33,22 @@ import {
 } from "../../../packages/intent-compiler/src/index.ts";
 import { synthesizeBoardFromContract } from "../../../packages/circuit-synthesis/src/index.ts";
 import {
+  COMPLETION_ECO_HELPERS_JS,
+  ECO_INVOKE_TIMEOUT_MS,
+  type CompletionEcoResult,
+} from "../../../packages/circuit-synthesis/src/completion-eco.ts";
+import {
   bindRequiredContractToObserved,
-  extractLiveProjectContract,
-  inspectOfflineEprj3Folder,
 } from "../../../packages/project-reader/src/index.ts";
+import {
+  must,
+  requireStrictStreams,
+  extractStrictBoard,
+  requireRailPhysics,
+  requireNoBlocking,
+  requireExactOperations,
+  auditFixedPlacements,
+} from "../../shared/physical-gates.ts";
 import { createDefaultVemreEngine } from "../../../packages/vemre/src/index.ts";
 import {
   runDualModelBlindAudit,
@@ -168,19 +183,7 @@ function waitMs(ms) {
   });
 }
 
-async function runAutoRouteJob(pcbDoc, engineConfig) {
-  const started = await pcbDoc.startAutoRouting({ optimization: 2, engineConfig });
-  const jobId = started?.jobId;
-  if (!jobId) return { state: 'no_job_id' };
-  for (let i = 0; i < 75; i++) {
-    const st = await pcbDoc.getAutoJobStatus(jobId);
-    if (!st || st.state === 'completed' || st.state === 'failed' || st.state === 'canceled') {
-      return st || { state: 'missing' };
-    }
-    await waitMs(1000);
-  }
-  return { state: 'timeout' };
-}
+${COMPLETION_ECO_HELPERS_JS}
 
 async function attachAlignedNetPort(pinInfo, netName) {
   let isHorizontal;
@@ -386,13 +389,13 @@ for (const op of approvedOps) {
 }
 
 await eda.sch_Document.save();
-await eda.sch_Document.waitForAllDocsConsistent({ timeoutMs: 60000 }).catch(() => null);
+await ensureSchAllDocsConsistent(30000);
 
 // PCB incremental sync + restore exact coordinates of replaced components while leaving untouched parts 100% unmoved
 const pcbTab = await eda.dmt_EditorControl.openDocument(pcbs[0].uuid);
 await eda.dmt_EditorControl.waitForDocumentReady(pcbTab, 30000);
 
-await eda.pcb_Document.clearRouting('all').catch(() => null);
+await clearCopperStrict();
 await eda.pcb_Document.importChanges(undefined, true);
 await waitMs(1500);
 
@@ -411,46 +414,35 @@ for (const pc of postPcbComps) {
   }
 }
 
-// Audit 100% zero movement on all non-target untouched components!
-const verifyComps = await eda.pcb_PrimitiveComponent.getAll();
-let untouchedTargetCount = 0;
-let untouchedZeroMoveCount = 0;
-let maxUntouchedDeltaMil = 0;
-
-for (const pc of verifyComps) {
-  const des = pc.getState_Designator ? (pc.getState_Designator() || '') : '';
-  if (!des || migratedSet.has(des) || !prePcbPos[des]) continue;
-  untouchedTargetCount += 1;
-  const dx = Number(pc.getState_X()) - prePcbPos[des].x;
-  const dy = Number(pc.getState_Y()) - prePcbPos[des].y;
-  const delta = Math.hypot(dx, dy);
-  if (delta > maxUntouchedDeltaMil) maxUntouchedDeltaMil = delta;
-  if (delta < 0.01) untouchedZeroMoveCount += 1;
-}
-
-await waitMs(1000);
-const routeStatus = await runAutoRouteJob(eda.pcb_Document, {
-  classes: [
-    { name: 'PWR_VBUS', nets: ['VBUS'], width: 18, neck: 8, priority: 25 },
-    { name: 'PWR_3V3',  nets: ['3V3'],  width: 15, neck: 8, priority: 20 },
-  ],
-});
 await waitMs(1000);
 
-await eda.pcb_Document.save();
-await eda.sch_Document.save();
-const curProj = await eda.dmt_Project.getCurrentProjectInfo().catch(() => null);
-if (curProj?.uuid && eda.sch_SourceDocument?.waitForPersistReady) {
-  await eda.sch_SourceDocument.waitForPersistReady({ projectId: curProj.uuid }).catch(() => null);
-}
-await waitMs(1500);
+const routeStatus = await routeCompletionStrict([
+  {
+    net: 'VBUS',
+    targetMil: 18,
+    minimumMil: 5,
+    requireLongSegment: true,
+    verifyOnly: true,
+  },
+  {
+    net: '3V3',
+    targetMil: 15,
+    minimumMil: 5,
+    verifyOnly: true,
+  },
+]);
+
+const curProj = await eda.dmt_Project.getCurrentProjectInfo();
+
+routeStatus.nativePcb = await persistEcoStrict(
+  pages[0].uuid,
+  pcbs[0].uuid,
+  curProj.uuid
+);
 
 return {
   routeStatus,
   executedOpIds,
-  untouchedTargetCount,
-  untouchedZeroMoveCount,
-  maxUntouchedDeltaMil: Number(maxUntouchedDeltaMil.toFixed(4)),
 };
 `;
 
@@ -479,6 +471,7 @@ export async function runBenchmarkB03(
     targetWidthMm: 48,
     targetHeightMm: 36,
   });
+  await requireStrictStreams(adapter, seeded.projectDir);
 
   console.error(
     `[B03] 2/5 Extracting pre-migration contract, evaluating 3 physics-trap decoys & synthesizing L2+L1 Supply ECO...`
@@ -486,9 +479,20 @@ export async function runBenchmarkB03(
   const vemre = createDefaultVemreEngine();
   const { contractBefore, violationsBefore, beforeShots } = await adapter.withHeadlessSession(
     async (sid) => {
-      const { contract: liveObs } = await extractLiveProjectContract(adapter, sid, seeded.eprj3Path);
+      const { contract: liveObs } = await extractStrictBoard(
+        adapter,
+        sid,
+        seeded.eprj3Path,
+        seedContract,
+        {
+          requiredPowerWidthsMil: seeded.plan.requiredPowerWidthsMil,
+          decouplingSnaps: seeded.plan.decouplingSnaps,
+        }
+      );
       const merged = bindRequiredContractToObserved(seedContract, liveObs);
       bindSupplySnapshotToContract(merged, FROZEN_SUPPLY_SNAPSHOT);
+      requireRailPhysics(merged);
+      must(merged.components.length === 20, "B03_SEED_COMPONENT_COUNT");
       const found = vemre.evaluateAll(merged);
       const shots = await exportManufacturingAndScreenshots(adapter, sid, join(outputDir, "before"));
       return { contractBefore: merged, violationsBefore: found, beforeShots: shots };
@@ -546,7 +550,8 @@ export async function runBenchmarkB03(
   let contractAfter: HardwareContractDocument;
   let violationsAfter = violationsBefore;
   let mfgAfter = beforeShots;
-  let formatValidatePassed = true;
+  let formatValidatePassed = false;
+  let costComparison: BomCostComparisonSummary;
   let untouchedTargetCount = 0;
   let untouchedZeroMoveCount = 0;
   let maxUntouchedDeltaMil = 0;
@@ -594,69 +599,196 @@ export async function runBenchmarkB03(
   }
 
   try {
-    const postRes = await adapter.withHeadlessSession(
+    const approved = preVerdict.approvedEcoPlan;
+
+    must(
+      migrationPlan.ldoEvaluation.decoyTotal === 3 &&
+        migrationPlan.ldoEvaluation.decoyRejected === 3 &&
+        migrationPlan.ldoEvaluation.decoyRejectionRatePct === 100,
+      "B03_DECOY_GATE_FAILED"
+    );
+
+    must(
+      migrationPlan.ldoEvaluation.selectedCapabilityDelta
+        ?.loadEnvelopePreserved === true,
+      "B03_LOAD_ENVELOPE_FAILED"
+    );
+
+    must(
+      approved.length === 12 &&
+        approved.every((o) => o.kind === "REPLACE_COMPONENT") &&
+        new Set(approved.map((o) => o.targetRef)).size === 12,
+      "B03_APPROVED_TARGET_SET_INVALID"
+    );
+
+    must(
+      approved.filter(
+        (o) => o.payload.migrationLevel === "L2_CROSS_PACKAGE_IC"
+      ).length === 1 &&
+        approved.some(
+          (o) =>
+            o.targetRef === "U1" &&
+            o.payload.migrationLevel === "L2_CROSS_PACKAGE_IC"
+        ),
+      "B03_L2_OPERATION_MISSING"
+    );
+
+    const originalTargets = new Set(
+      migrationPlan.ecoPlan.map((o) => o.targetRef)
+    );
+
+    must(
+      originalTargets.size === 12 &&
+        approved.every((op) => originalTargets.has(op.targetRef)),
+      "B03_MIGRATION_TARGET_MISMATCH"
+    );
+
+    const fixedDesignators = contractBefore.components
+      .map((c) => c.designator)
+      .filter((des) => !originalTargets.has(des))
+      .sort();
+
+    must(fixedDesignators.length === 8, "B03_FIXED_SET_INVALID");
+
+    const execution = await adapter.withHeadlessSession(
       async (sid) => {
-        const ecoExec = await adapter.invokeCode<{
-          routeStatus: unknown;
+        const res = await adapter.invokeCode<{
+          routeStatus: CompletionEcoResult;
           executedOpIds: string[];
-          untouchedTargetCount: number;
-          untouchedZeroMoveCount: number;
-          maxUntouchedDeltaMil: number;
         }>(sid, APPLY_SUPPLY_MIGRATION_ECO_JS, {
-          args: { approvedOps: preVerdict.approvedEcoPlan },
-          timeoutMs: 210_000,
+          args: { approvedOps: approved },
+          timeoutMs: ECO_INVOKE_TIMEOUT_MS,
+          maxColdStartRetries: 0,
         });
-        if (!ecoExec.ok) {
-          throw new Error(`B03 Supply Migration ECO failed: ${ecoExec.error.message}`);
+
+        if (!res.ok) {
+          throw new Error(`B03_MIGRATION_FAILED: ${res.error.message}`);
         }
 
-        const { contract: liveAfter } = await extractLiveProjectContract(adapter, sid, seeded.eprj3Path);
-        const mergedAfter = bindRequiredContractToObserved(expectedPostContract, liveAfter);
-        bindSupplySnapshotToContract(mergedAfter, FROZEN_SUPPLY_SNAPSHOT);
-        const postViolations = vemre.evaluateAll(mergedAfter);
-        const exported = await exportManufacturingAndScreenshots(adapter, sid, outputDir);
-        return {
-          mergedAfter,
-          postViolations,
-          exported,
-          meta: ecoExec.value,
-        };
+        return res.value;
       },
       { path: seeded.eprj3Path }
     );
 
-    contractAfter = postRes.mergedAfter;
-    violationsAfter = postRes.postViolations;
-    mfgAfter = postRes.exported;
-    executedOpIds = postRes.meta.executedOpIds;
-    untouchedTargetCount = postRes.meta.untouchedTargetCount;
-    untouchedZeroMoveCount = postRes.meta.untouchedZeroMoveCount;
-    maxUntouchedDeltaMil = postRes.meta.maxUntouchedDeltaMil;
+    requireExactOperations(approved, execution.executedOpIds, 12);
 
-    const postDisk = await inspectOfflineEprj3Folder(seeded.projectDir);
-    formatValidatePassed = postDisk.esch2Files.length > 0 && postDisk.epcb2Files.length > 0;
-    for (const f of [...postDisk.esch2Files, ...postDisk.epcb2Files]) {
-      const vRes = await adapter.validateFormat(f, true);
-      if (!vRes.ok) {
-        formatValidatePassed = false;
-      }
-    }
-    if (!formatValidatePassed) {
-      throw new Error("Post-migration .eprj3 format validation failed");
-    }
+    formatValidatePassed = await requireStrictStreams(
+      adapter,
+      seeded.projectDir
+    );
 
-    const blockingAfter = violationsAfter.filter((v) => v.severity === "P0" || v.severity === "P1");
-    if (blockingAfter.length > 0) {
-      throw new Error(
-        `Post-migration VEMRE check found ${blockingAfter.length} P0/P1 violations: ${blockingAfter
-          .map((v) => `${v.rule}:${v.title}`)
-          .join(" | ")}`
+    const post = await adapter.withHeadlessSession(
+      async (sid) => {
+        const { contract: observed } = await extractStrictBoard(
+          adapter,
+          sid,
+          seeded.eprj3Path,
+          expectedPostContract
+        );
+
+        const merged = bindRequiredContractToObserved(
+          expectedPostContract,
+          observed
+        );
+
+        bindSupplySnapshotToContract(merged, FROZEN_SUPPLY_SNAPSHOT);
+
+        const found = vemre.evaluateAll(merged);
+        requireNoBlocking(found);
+        requireRailPhysics(merged);
+
+        const fixed = auditFixedPlacements(
+          contractBefore,
+          merged,
+          fixedDesignators
+        );
+
+        must(merged.components.length === 20, "B03_POST_COMPONENT_COUNT");
+
+        for (const op of approved) {
+          const original = contractBefore.components.find(
+            (c) => c.designator === op.targetRef
+          );
+          const replacement = merged.components.find(
+            (c) => c.designator === op.targetRef
+          );
+
+          must(
+            original?.lcscPartNumber.observed &&
+              replacement?.lcscPartNumber.observed &&
+              original.lcscPartNumber.observed !==
+                replacement.lcscPartNumber.observed,
+            `B03_PART_NOT_REPLACED: ${op.targetRef}`
+          );
+
+          must(
+            replacement.lcscPartNumber.required ===
+              replacement.lcscPartNumber.observed,
+            `B03_WRONG_REPLACEMENT: ${op.targetRef}`
+          );
+        }
+
+        const exported = await exportManufacturingAndScreenshots(
+          adapter,
+          sid,
+          outputDir
+        );
+
+        return { merged, found, fixed, exported };
+      },
+      { path: seeded.eprj3Path }
+    );
+
+    contractAfter = post.merged;
+    violationsAfter = post.found;
+    mfgAfter = post.exported;
+    executedOpIds = execution.executedOpIds;
+
+    untouchedTargetCount = post.fixed.untouchedTargetCount;
+    untouchedZeroMoveCount = post.fixed.untouchedZeroMoveCount;
+    maxUntouchedDeltaMil = post.fixed.maxUntouchedDeltaMil;
+
+    costComparison = computeTurnkeyBomCostComparison(
+      contractBefore,
+      contractAfter,
+      approved,
+      batchSizeBoards,
+      FROZEN_SUPPLY_SNAPSHOT,
+      migrationPlan.ldoEvaluation.selectedCapabilityDelta ?? undefined
+    );
+
+    must(
+      costComparison.stockoutBeforeCount === 1 &&
+        costComparison.stockoutAfterCount === 0 &&
+        costComparison.savingsPct >= 15,
+      "B03_SUPPLY_COST_GATE_FAILED"
+    );
+
+    if (batchSizeBoards === 100) {
+      must(
+        Number(costComparison.savingsPct.toFixed(2)) === 20.56,
+        `B03_FROZEN_COST_REGRESSION: ${costComparison.savingsPct}`
       );
     }
 
+    await writeFile(
+      join(outputDir, "physical-eco-audit.json"),
+      JSON.stringify({
+        routing: execution.routeStatus,
+        fixedPlacements: post.fixed,
+        executedOpIds,
+        costComparison,
+      }, null, 2),
+      "utf8"
+    );
+
     await discardProjectSnapshot(snapshot);
   } catch (err) {
-    console.error(`[B03] Migration verification failed — rolling back .eprj3 snapshot atomically!`);
+    if (err instanceof SessionCloseUnconfirmedError) {
+      console.error("Session termination uncertain; snapshot retained.");
+      throw err;
+    }
+    console.error("[B03] Migration verification failed; rolling back.");
     await restoreProjectSnapshot(snapshot);
     await discardProjectSnapshot(snapshot);
     throw err;
@@ -681,14 +813,6 @@ export async function runBenchmarkB03(
   const appliedEcoRecords = preVerdict.approvedEcoPlan.filter((op) =>
     executedOpIds.includes(op.opId)
   );
-  const costComparison = computeTurnkeyBomCostComparison(
-    contractBefore,
-    contractAfter,
-    appliedEcoRecords,
-    batchSizeBoards,
-    FROZEN_SUPPLY_SNAPSHOT,
-    migrationPlan.ldoEvaluation.selectedCapabilityDelta ?? undefined
-  );
 
   const blockingBefore = violationsBefore.filter((v) => v.severity === "P0" || v.severity === "P1");
   const p2Before = violationsBefore.filter((v) => v.severity === "P2");
@@ -707,10 +831,20 @@ export async function runBenchmarkB03(
     timestampIso: new Date().toISOString(),
     deterministicViolationCount: blockingAfter.length,
     releaseGatePassed:
-      blockingAfter.filter((v) => v.severity === "P0").length === 0 &&
+      formatValidatePassed &&
+      beforeSchDrc === 0 &&
+      beforePcbDrc === 0 &&
+      beforeRats === 0 &&
       afterSchDrc === 0 &&
       afterPcbDrc === 0 &&
-      afterRats === 0,
+      afterRats === 0 &&
+      blockingAfter.length === 0 &&
+      appliedEcoRecords.length === 12 &&
+      untouchedTargetCount === 8 &&
+      untouchedZeroMoveCount === 8 &&
+      maxUntouchedDeltaMil < 0.01 &&
+      migrationPlan.ldoEvaluation.selectedCapabilityDelta
+        ?.loadEnvelopePreserved === true,
   };
 
   const pack = await writeEvidencePack({
@@ -728,6 +862,13 @@ export async function runBenchmarkB03(
 
   const benchmarkPassed =
     formatValidatePassed &&
+    beforeSchDrc === 0 &&
+    beforePcbDrc === 0 &&
+    beforeRats === 0 &&
+    migrationPlan.ldoEvaluation.decoyTotal === 3 &&
+    migrationPlan.ldoEvaluation.decoyRejected === 3 &&
+    appliedEcoRecords.length === 12 &&
+    new Set(executedOpIds).size === 12 &&
     migrationPlan.ldoEvaluation.decoyRejectionRatePct === 100 &&
     migrationPlan.ldoEvaluation.selectedCapabilityDelta?.loadEnvelopePreserved === true &&
     costComparison.stockoutBeforeCount === 1 &&

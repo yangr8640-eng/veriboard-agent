@@ -18,15 +18,34 @@
 
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { mkdir, copyFile } from "node:fs/promises";
+import { mkdir, copyFile, writeFile } from "node:fs/promises";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, "../../..");
-import { LcedaCliAdapter } from "../../../packages/jlc-adapter/src/index.ts";
 import {
-  extractLiveProjectContract,
-  inspectOfflineEprj3Folder,
-} from "../../../packages/project-reader/src/index.ts";
+  LcedaCliAdapter,
+  SessionCloseUnconfirmedError,
+} from "../../../packages/jlc-adapter/src/index.ts";
+import {
+  COMPLETION_ECO_HELPERS_JS,
+  ECO_INVOKE_TIMEOUT_MS,
+  type CompletionEcoResult,
+} from "../../../packages/circuit-synthesis/src/completion-eco.ts";
+import {
+  must,
+  requireStrictStreams,
+  extractStrictBoard,
+  requireRailPhysics,
+  requireNoBlocking,
+  requireExactOperations,
+  auditFixedPlacements,
+} from "../../shared/physical-gates.ts";
+import {
+  B02_FIXED,
+  solveB02C2,
+  requireB02Seed,
+  requireB02Repair,
+} from "./physical.ts";
 import {
   createDefaultVemreEngine,
   synthesizeRepairEcoPlan,
@@ -120,7 +139,24 @@ function bindDatasheetRequirementsToContract(contract: HardwareContractDocument)
 
 const SEED_B02_BOARD_JS = `
 const projSlug = __CLI__.args.projSlug;
-const LIB = await eda.lib_LibrariesList.getSystemLibraryUuid();
+function waitMs(ms) {
+  return new Promise((resolve) => {
+    eda.sys_Timer.setTimeoutTimer('vb-' + Math.random(), ms, resolve);
+  });
+}
+
+${COMPLETION_ECO_HELPERS_JS}
+
+let LIB = '';
+for (let i = 0; i < 8; i++) {
+  LIB = String(
+    (await eda.lib_LibrariesList.getSystemLibraryUuid()
+      .catch(() => '')) || ''
+  );
+  if (LIB.length >= 16) break;
+  await waitMs(600);
+}
+if (LIB.length < 16) throw new Error('SYSTEM_LIBRARY_NOT_READY');
 
 const PARTS = {
   USB_C:  { libraryType: '3', libraryUuid: LIB, uuid: '74d31c19993b4b9581f3175a7da4b280' }, // TYPE-C-31-M-12 (C165948)
@@ -133,26 +169,6 @@ const PARTS = {
   C_100N: { libraryType: '3', libraryUuid: LIB, uuid: '96b39256cc3f4d80bd3b503deb4f3328' }, // 100nF (C14663)
   C_10U:  { libraryType: '3', libraryUuid: LIB, uuid: 'f0c7df795bfa440791f22a6df319d993' }, // 10uF 25V X5R (C2980800)
 };
-
-function waitMs(ms) {
-  return new Promise((resolve) => {
-    eda.sys_Timer.setTimeoutTimer('vb-' + Math.random(), ms, resolve);
-  });
-}
-
-async function runAutoRouteJob(pcbDoc, engineConfig) {
-  const started = await pcbDoc.startAutoRouting({ optimization: 2, engineConfig });
-  const jobId = started?.jobId;
-  if (!jobId) return { state: 'no_job_id' };
-  for (let i = 0; i < 60; i++) {
-    const st = await pcbDoc.getAutoJobStatus(jobId);
-    if (!st || st.state === 'completed' || st.state === 'failed' || st.state === 'canceled') {
-      return st || { state: 'missing' };
-    }
-    await waitMs(1000);
-  }
-  return { state: 'timeout' };
-}
 
 async function attachAlignedNetPort(pinInfo, netName) {
   let isHorizontal;
@@ -337,7 +353,7 @@ for (const des of Object.keys(pinLookup)) {
 }
 
 await eda.sch_Document.save();
-await eda.sch_Document.waitForAllDocsConsistent({ timeoutMs: 60000 }).catch(() => null);
+await ensureSchAllDocsConsistent(30000);
 
 // PCB Layout
 const pcbTab = await eda.dmt_EditorControl.openDocument(pcbUuid);
@@ -398,20 +414,25 @@ await snapCapNearPad('U3', '5', 'C4', 75, 0);
 await snapCapNearPad('U4', '3', 'C5', 70, 0);
 
 await waitMs(1000);
-// Fault P09: Route VBUS trunk at thin 5.5mil width (passes native 5mil DRC, fails 850mA P09 capacity!)
-const routeStatus = await runAutoRouteJob(eda.pcb_Document, {
-  classes: [
-    { name: 'VBUS_BOTTLENECK', nets: ['VBUS'], width: 5.5, priority: 10 },
-  ],
-});
-await waitMs(1000);
+const routeStatus = await routeCompletionStrict([
+  {
+    net: 'VBUS',
+    targetMil: 5.5,
+    minimumMil: 5.5,
+    forceWidthMil: 5.5,
+    requireLongSegment: true,
+  },
+  {
+    net: '3V3',
+    targetMil: 5,
+    minimumMil: 5,
+    verifyOnly: true,
+  },
+]);
 
-await eda.pcb_Document.save();
-await eda.sch_Document.save();
-if (eda.sch_SourceDocument?.waitForPersistReady) {
-  await eda.sch_SourceDocument.waitForPersistReady({ projectId: projUuid }).catch(() => null);
-}
-await waitMs(1500);
+routeStatus.nativePcb = await persistEcoStrict(
+  pageUuid, pcbUuid, projUuid
+);
 
 return {
   projectsRoot,
@@ -435,32 +456,29 @@ const executedOpIds = [];
 function findApprovedOp(predicate) {
   return approvedOps.find(predicate);
 }
-const LIB = await eda.lib_LibrariesList.getSystemLibraryUuid();
-const PARTS = {
-  R_5K1: { libraryType: '3', libraryUuid: LIB, uuid: 'b5d09b57bc354a60b86d6a6308651647' }, // 5.1k (C23186)
-  R_1K5: { libraryType: '3', libraryUuid: LIB, uuid: 'ae1fd0474a7d4c19b0f0085334471738' }, // 1.5k (C22843)
-  C_10U: { libraryType: '3', libraryUuid: LIB, uuid: 'f0c7df795bfa440791f22a6df319d993' }, // 10uF 25V X5R (C2980800)
-};
-
 function waitMs(ms) {
   return new Promise((resolve) => {
     eda.sys_Timer.setTimeoutTimer('vb-eco-' + Math.random(), ms, resolve);
   });
 }
 
-async function runAutoRouteJob(pcbDoc, engineConfig) {
-  const started = await pcbDoc.startAutoRouting({ optimization: 2, engineConfig });
-  const jobId = started?.jobId;
-  if (!jobId) return { state: 'no_job_id' };
-  for (let i = 0; i < 60; i++) {
-    const st = await pcbDoc.getAutoJobStatus(jobId);
-    if (!st || st.state === 'completed' || st.state === 'failed' || st.state === 'canceled') {
-      return st || { state: 'missing' };
-    }
-    await waitMs(1000);
-  }
-  return { state: 'timeout' };
+${COMPLETION_ECO_HELPERS_JS}
+
+let LIB = '';
+for (let i = 0; i < 8; i++) {
+  LIB = String(
+    (await eda.lib_LibrariesList.getSystemLibraryUuid()
+      .catch(() => '')) || ''
+  );
+  if (LIB.length >= 16) break;
+  await waitMs(600);
 }
+if (LIB.length < 16) throw new Error('SYSTEM_LIBRARY_NOT_READY');
+const PARTS = {
+  R_5K1: { libraryType: '3', libraryUuid: LIB, uuid: 'b5d09b57bc354a60b86d6a6308651647' }, // 5.1k (C23186)
+  R_1K5: { libraryType: '3', libraryUuid: LIB, uuid: 'ae1fd0474a7d4c19b0f0085334471738' }, // 1.5k (C22843)
+  C_10U: { libraryType: '3', libraryUuid: LIB, uuid: 'f0c7df795bfa440791f22a6df319d993' }, // 10uF 25V X5R (C2980800)
+};
 
 async function attachAlignedNetPort(pinInfo, netName) {
   let isHorizontal;
@@ -644,13 +662,13 @@ if (opEpad) {
 }
 
 await eda.sch_Document.save();
-await eda.sch_Document.waitForAllDocsConsistent({ timeoutMs: 60000 }).catch(() => null);
+await ensureSchAllDocsConsistent(30000);
 
 // 5. PCB Incremental Sync + Surgical Relocation of R2, C1, C2 + Power Trace Widening
 const pcbTab = await eda.dmt_EditorControl.openDocument(pcbs[0].uuid);
 await eda.dmt_EditorControl.waitForDocumentReady(pcbTab, 30000);
 
-await eda.pcb_Document.clearRouting('all').catch(() => null);
+await clearCopperStrict();
 await eda.pcb_Document.importChanges(undefined, true);
 await waitMs(1500);
 
@@ -676,46 +694,122 @@ for (const pc of pcbComps) {
   }
 }
 
-// ECO-E06: Move decoupling cap C2 when approved in approvedEcoPlan
-const opMoveC2 = findApprovedOp((o) => o.kind === 'MOVE_PCB_COMPONENT' && o.targetRef === 'C2');
+const opMoveC2 = findApprovedOp(
+  (o) => o.kind === 'MOVE_PCB_COMPONENT' && o.targetRef === 'C2'
+);
+
+const opWidth = findApprovedOp(
+  (o) => o.kind === 'UPDATE_TRACE_WIDTH' &&
+    o.targetRef === 'VBUS' &&
+    o.payload?.netName === 'VBUS'
+);
+
 const c2Comp = pcbComps.find((c) => c.getState_Designator() === 'C2');
-if (opMoveC2 && u2Comp && c2Comp) {
-  const u2Pads = await eda.pcb_PrimitiveComponent.getAllPinsByPrimitiveId(u2Comp.getState_PrimitiveId());
-  const vddaPad = u2Pads.find((p) => String(p.getState_PadNumber()) === '4');
-  const vssaPad = u2Pads.find((p) => String(p.getState_PadNumber()) === '5');
-  if (vddaPad) {
-    const midY = vssaPad
-      ? (Number(vddaPad.getState_Y()) + Number(vssaPad.getState_Y())) / 2
-      : Number(vddaPad.getState_Y());
-    await eda.pcb_PrimitiveComponent.modify(c2Comp.getState_PrimitiveId(), {
-      layer: 1,
-      x: Number(vddaPad.getState_X()) - 95,
-      y: midY,
-      rotation: 90,
-    });
-    executedOpIds.push(opMoveC2.opId);
+const target = __CLI__.args.c2Target;
+
+if (!opMoveC2 || !opWidth || !c2Comp || !u2Comp) {
+  throw new Error('B02_REQUIRED_ECO_OPERATION_MISSING');
+}
+
+if (
+  !target ||
+  !Number.isFinite(target.xMil) ||
+  !Number.isFinite(target.yMil) ||
+  ![0, 90, 180, 270].includes(target.rotationDeg)
+) {
+  throw new Error('B02_C2_INVALID_SOLVER_RESULT');
+}
+
+await eda.pcb_PrimitiveComponent.modify(
+  c2Comp.getState_PrimitiveId(),
+  {
+    layer: 1,
+    x: target.xMil,
+    y: target.yMil,
+    rotation: target.rotationDeg,
   }
+);
+
+await waitMs(600);
+
+const refreshed = await eda.pcb_PrimitiveComponent.getAll();
+const actualC2 = refreshed.find((c) => c.getState_Designator() === 'C2');
+if (!actualC2) throw new Error('C2_POST_MOVE_MISSING');
+
+const actualC2Pads = await eda.pcb_PrimitiveComponent
+  .getAllPinsByPrimitiveId(actualC2.getState_PrimitiveId());
+const actualU2Pads = await eda.pcb_PrimitiveComponent
+  .getAllPinsByPrimitiveId(u2Comp.getState_PrimitiveId());
+
+const capPad = actualC2Pads.find(
+  (p) => String(p.getState_PadNumber()) === '1'
+);
+const icPad = actualU2Pads.find(
+  (p) => String(p.getState_PadNumber()) === '4'
+);
+
+if (
+  !capPad || !icPad ||
+  capPad.getState_Net() !== '3V3' ||
+  icPad.getState_Net() !== '3V3'
+) {
+  throw new Error('B02_C2_POWER_PAD_INVALID');
 }
 
-await waitMs(1000);
-// ECO-P09: Route VBUS (18mil trunk, 8mil fine-pitch USB-C pad escape neck) and 3V3 (15mil trunk, 8mil neck)
-let routeStatus = await runAutoRouteJob(eda.pcb_Document, {
-  classes: [
-    { name: 'PWR_VBUS', nets: ['VBUS'], width: 18, neck: 8, priority: 20 },
-    { name: 'PWR_3V3',  nets: ['3V3'],  width: 15, neck: 8, priority: 15 },
-  ],
-});
-await waitMs(1000);
+const actualMm = Math.hypot(
+  readFiniteState(capPad, 'getState_X', 'C2.1.x') -
+    readFiniteState(icPad, 'getState_X', 'U2.4.x'),
+  readFiniteState(capPad, 'getState_Y', 'C2.1.y') -
+    readFiniteState(icPad, 'getState_Y', 'U2.4.y')
+) * 0.0254;
 
-await eda.pcb_Document.save();
-await eda.sch_Document.save();
-const curProj = await eda.dmt_Project.getCurrentProjectInfo().catch(() => null);
-if (curProj?.uuid && eda.sch_SourceDocument?.waitForPersistReady) {
-  await eda.sch_SourceDocument.waitForPersistReady({ projectId: curProj.uuid }).catch(() => null);
+if (actualMm > 2.2) {
+  throw new Error('B02_C2_E06_POST_MOVE: ' + actualMm);
 }
-await waitMs(1500);
 
-return { routeStatus, preservedCount: 9, executedOpIds };
+executedOpIds.push(opMoveC2.opId);
+
+const requested = opWidth.payload.newWidthMil;
+if (requested !== 20) {
+  throw new Error('B02_UNEXPECTED_VBUS_WIDTH_REQUEST');
+}
+
+const routeStatus = await routeCompletionStrict([
+  {
+    net: 'VBUS',
+    targetMil: requested,
+    minimumMil: 10,
+    requireLongSegment: true,
+  },
+  {
+    net: '3V3',
+    targetMil: 15,
+    minimumMil: 5,
+    verifyOnly: true,
+  },
+]);
+
+const widthAudit = routeStatus.rails.find((r) => r.net === 'VBUS');
+
+if (
+  !widthAudit ||
+  widthAudit.measuredMinimumTrunkMil + WIDTH_EPS_MIL < 10 ||
+  !routeStatus.nativePcb.passed
+) {
+  throw new Error('B02_WIDTH_OPERATION_FAILED');
+}
+
+executedOpIds.push(opWidth.opId);
+
+const curProj = await eda.dmt_Project.getCurrentProjectInfo();
+
+routeStatus.nativePcb = await persistEcoStrict(
+  pages[0].uuid,
+  pcbs[0].uuid,
+  curProj.uuid
+);
+
+return { routeStatus, executedOpIds, actualMm };
 `;
 
 export async function runBenchmarkB02(options: B02BenchmarkOptions = {}): Promise<B02BenchmarkSummary> {
@@ -740,7 +834,8 @@ export async function runBenchmarkB02(options: B02BenchmarkOptions = {}): Promis
       routeStatus: unknown;
     }>(sid, SEED_B02_BOARD_JS, {
       args: { projSlug },
-      timeoutMs: 180_000,
+      timeoutMs: ECO_INVOKE_TIMEOUT_MS,
+      maxColdStartRetries: 0,
     });
     if (!buildRes.ok) {
       throw new Error(`Failed to construct B02 seeded board: ${buildRes.error.message}`);
@@ -748,21 +843,21 @@ export async function runBenchmarkB02(options: B02BenchmarkOptions = {}): Promis
     return buildRes.value;
   });
 
-  const diskSummary = await inspectOfflineEprj3Folder(seededInfo.projectDir);
-  let formatValidatePassed = true;
-  for (const f of [...diskSummary.esch2Files, ...diskSummary.epcb2Files]) {
-    const valRes = await adapter.validateFormat(f, true);
-    if (!valRes.ok) {
-      formatValidatePassed = false;
-    }
-  }
+  const formatValidatePassed = await requireStrictStreams(
+    adapter,
+    seededInfo.projectDir
+  );
 
   console.error(`[B02] 2/5 Extracting live contract & running VEMRE + Dual-Model Blind Audit on faulty board...`);
   const vemre = createDefaultVemreEngine();
 
   const { contractBefore, violationsBefore, beforeShots } = await adapter.withHeadlessSession(
     async (sid) => {
-      const { contract } = await extractLiveProjectContract(adapter, sid, seededInfo.eprj3Path);
+      const { contract } = await extractStrictBoard(
+        adapter,
+        sid,
+        seededInfo.eprj3Path
+      );
       bindDatasheetRequirementsToContract(contract);
       const violations = vemre.evaluateAll(contract);
       const beforeDir = join(outputDir, "before");
@@ -772,7 +867,40 @@ export async function runBenchmarkB02(options: B02BenchmarkOptions = {}): Promis
     { path: seededInfo.eprj3Path }
   );
 
+  requireB02Seed(contractBefore, violationsBefore);
+  const c2Target = solveB02C2(contractBefore);
   const deterministicEco = synthesizeRepairEcoPlan(contractBefore, violationsBefore);
+
+  const moveC2 = deterministicEco.find(
+    (op) => op.kind === "MOVE_PCB_COMPONENT" && op.targetRef === "C2"
+  );
+
+  must(moveC2, "B02_C2_ECO_PLAN_MISSING");
+
+  moveC2.payload = {
+    ...moveC2.payload,
+    targetXMil: c2Target.xMil,
+    targetYMil: c2Target.yMil,
+    rotationDeg: c2Target.rotationDeg,
+    maxPowerPadDistanceMm: 2.2,
+  };
+
+  const widthOp = deterministicEco.find(
+    (op) => op.kind === "UPDATE_TRACE_WIDTH" &&
+      op.targetRef === "VBUS"
+  );
+
+  must(widthOp, "B02_P09_ECO_PLAN_MISSING");
+
+  widthOp.payload = {
+    ...widthOp.payload,
+    minimumWidthMil: 10,
+    widthPolicy: "target_with_native_checked_rollback",
+  };
+
+  widthOp.rationale =
+    "VBUS 主干以20mil为目标；全部 VBUS 铜线满足10mil硬下限，" +
+    "逐段原生DRC验证，冲突回退并独立复验载流与压降。";
   const llmMode: LlmMode = options.llmMode ?? (options.liveDualModel ? "live" : "off");
   const verificationMode =
     llmMode === "live"
@@ -819,63 +947,99 @@ export async function runBenchmarkB02(options: B02BenchmarkOptions = {}): Promis
   let executedOpIds: string[] = [];
 
   try {
-    const postResult = await adapter.withHeadlessSession(
+    const repair = await adapter.withHeadlessSession(
       async (sid) => {
-        const repairRes = await adapter.invokeCode<{
-          routeStatus: unknown;
-          preservedCount: number;
+        const result = await adapter.invokeCode<{
+          routeStatus: CompletionEcoResult;
           executedOpIds: string[];
+          actualMm: number;
         }>(sid, APPLY_SURGICAL_ECO_JS, {
-          args: { approvedOps: preVerdict.approvedEcoPlan },
-          timeoutMs: 180_000,
+          args: {
+            approvedOps: preVerdict.approvedEcoPlan,
+            c2Target,
+          },
+          timeoutMs: ECO_INVOKE_TIMEOUT_MS,
+          maxColdStartRetries: 0,
         });
-        if (!repairRes.ok) {
-          throw new Error(`ECO execution failed: ${repairRes.error.message}`);
+
+        if (!result.ok) {
+          throw new Error(`B02_ECO_FAILED: ${result.error.message}`);
         }
 
-        const { contract } = await extractLiveProjectContract(adapter, sid, seededInfo.eprj3Path);
-        bindDatasheetRequirementsToContract(contract);
-        const postViolations = vemre.evaluateAll(contract);
-        const mfg = await exportManufacturingAndScreenshots(adapter, sid, outputDir);
-        return {
-          contract,
-          postViolations,
-          mfg,
-          preservedCount: repairRes.value.preservedCount,
-          executedOpIds: repairRes.value.executedOpIds ?? [],
-        };
+        return result.value;
       },
       { path: seededInfo.eprj3Path }
     );
 
-    contractAfter = postResult.contract;
-    violationsAfter = postResult.postViolations;
-    mfgAfter = postResult.mfg;
-    preservedCount = postResult.preservedCount;
-    executedOpIds = postResult.executedOpIds;
+    requireExactOperations(
+      preVerdict.approvedEcoPlan,
+      repair.executedOpIds,
+      10
+    );
 
-    const postDisk = await inspectOfflineEprj3Folder(seededInfo.projectDir);
-    for (const f of [...postDisk.esch2Files, ...postDisk.epcb2Files]) {
-      const vRes = await adapter.validateFormat(f, true);
-      if (!vRes.ok) {
-        formatValidatePassed = false;
-      }
-    }
-    if (!formatValidatePassed) {
-      throw new Error("Post-ECO .eprj3 format validation failed");
-    }
+    await requireStrictStreams(adapter, seededInfo.projectDir);
 
-    const blockingP0After = violationsAfter.filter((v) => v.severity === "P0").length;
-    if (blockingP0After > 0) {
-      throw new Error(
-        `Post-ECO verification still found ${blockingP0After} P0 violations: ${violationsAfter
-          .map((v) => `${v.rule}:${v.title}`)
-          .join(" | ")}`
-      );
-    }
+    const post = await adapter.withHeadlessSession(
+      async (sid) => {
+        const { contract } = await extractStrictBoard(
+          adapter,
+          sid,
+          seededInfo.eprj3Path
+        );
+
+        bindDatasheetRequirementsToContract(contract);
+
+        const found = vemre.evaluateAll(contract);
+        requireNoBlocking(found);
+        requireRailPhysics(contract);
+        requireB02Repair(contract, c2Target);
+
+        const fixed = auditFixedPlacements(
+          contractBefore,
+          contract,
+          B02_FIXED
+        );
+
+        must(contract.components.length === 14, "B02_POST_PART_COUNT");
+
+        const exported = await exportManufacturingAndScreenshots(
+          adapter,
+          sid,
+          outputDir
+        );
+
+        return { contract, found, fixed, exported };
+      },
+      { path: seededInfo.eprj3Path }
+    );
+
+    contractAfter = post.contract;
+    violationsAfter = post.found;
+    preservedCount = post.fixed.untouchedZeroMoveCount;
+    executedOpIds = repair.executedOpIds;
+    mfgAfter = post.exported;
+
+    must(preservedCount === 9, "B02_HEALTHY_COMPONENT_MOVED");
+
+    await writeFile(
+      join(outputDir, "physical-eco-audit.json"),
+      JSON.stringify({
+        c2Target,
+        actualC2DistanceMm: repair.actualMm,
+        routing: repair.routeStatus,
+        fixedPlacements: post.fixed,
+        executedOpIds,
+      }, null, 2),
+      "utf8"
+    );
+
     await discardProjectSnapshot(snapshot);
   } catch (err) {
-    console.error(`[B02] ECO verification failed — rolling back .eprj3 snapshot atomically!`);
+    if (err instanceof SessionCloseUnconfirmedError) {
+      console.error("Session termination uncertain; snapshot retained.");
+      throw err;
+    }
+    console.error("[B02] Physical or semantic verification failed; rolling back.");
     await restoreProjectSnapshot(snapshot);
     await discardProjectSnapshot(snapshot);
     throw err;
@@ -911,10 +1075,13 @@ export async function runBenchmarkB02(options: B02BenchmarkOptions = {}): Promis
     timestampIso: new Date().toISOString(),
     deterministicViolationCount: blockingAfter.length,
     releaseGatePassed:
-      blockingAfter.filter((v) => v.severity === "P0").length === 0 &&
+      formatValidatePassed &&
+      blockingAfter.length === 0 &&
       afterSchDrc === 0 &&
       afterPcbDrc === 0 &&
-      afterRats === 0,
+      afterRats === 0 &&
+      preservedCount === 9 &&
+      executedOpIds.length === 10,
   };
 
   const executedEcoRecords = preVerdict.approvedEcoPlan.filter((op) =>
@@ -938,7 +1105,9 @@ export async function runBenchmarkB02(options: B02BenchmarkOptions = {}): Promis
     beforeSchDrc === 0 &&
     beforePcbDrc === 0 &&
     beforeRats === 0 &&
-    blockingBefore.length >= 8 &&
+    blockingBefore.length >= 11 &&
+    executedEcoRecords.length === 10 &&
+    new Set(executedOpIds).size === 10 &&
     afterSchDrc === 0 &&
     afterPcbDrc === 0 &&
     afterRats === 0 &&

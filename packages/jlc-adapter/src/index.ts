@@ -99,6 +99,13 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+export class SessionCloseUnconfirmedError extends Error {
+  constructor(sessionId: string, cause: unknown) {
+    super(`SESSION_CLOSE_UNCONFIRMED: ${sessionId}`, { cause });
+    this.name = "SessionCloseUnconfirmedError";
+  }
+}
+
 export class LcedaCliAdapter {
   public readonly binaryPath: string;
   private readonly cliOwnedSessions: Set<string>;
@@ -220,7 +227,7 @@ export class LcedaCliAdapter {
       ["session", "close", "--session", sessionId, "--destroy", String(destroy)],
       20_000
     );
-    this.cliOwnedSessions.delete(sessionId);
+    if (res.ok) this.cliOwnedSessions.delete(sessionId);
     return res;
   }
 
@@ -243,7 +250,40 @@ export class LcedaCliAdapter {
     try {
       return await fn(sid);
     } finally {
-      await this.closeSession(sid, true).catch(() => undefined);
+      try {
+        const closed = await this.closeSession(sid, true);
+        if (!closed.ok) throw new Error(closed.error.message);
+
+        let confirmed = false;
+        let lastStates: string[] = [];
+
+        for (const delay of [0, 150, 350, 750]) {
+          if (delay > 0) await sleep(delay);
+
+          const sessions = await this.listSessions();
+          if (!sessions.ok) throw new Error(sessions.error.message);
+          if (
+            !Array.isArray(sessions.value) ||
+            sessions.value.some((s) => !s || typeof s.sessionId !== "string" || !s.sessionId.trim())
+          ) {
+            throw new Error("SESSION_LIST_INVALID");
+          }
+
+          const matches = sessions.value.filter((s) => s.sessionId === sid);
+          lastStates = matches.map((s) => s.status ?? "<missing>");
+
+          if (matches.every((s) => s.status === "closed")) {
+            confirmed = true;
+            break;
+          }
+        }
+
+        if (!confirmed) {
+          throw new Error(`SESSION_STILL_ACTIVE_OR_UNKNOWN: ${JSON.stringify(lastStates)}`);
+        }
+      } catch (err) {
+        throw new SessionCloseUnconfirmedError(sid, err);
+      }
     }
   }
 

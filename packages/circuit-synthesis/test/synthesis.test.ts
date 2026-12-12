@@ -249,6 +249,7 @@ test("Mock Regression 2: profile A passing native DRC but failing power trace wi
     clearRouting: async () => {
       clearCalls += 1;
       linesCleared = true;
+      return true;
     },
   };
   const mockLineApi = {

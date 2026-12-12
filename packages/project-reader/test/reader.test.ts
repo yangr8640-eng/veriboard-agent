@@ -257,3 +257,115 @@ test("Mock Regression 3: auditRawSynthesisReadback fails when SCH pin and Protel
   assert.equal(audit.e06Passed, false, "3.81mm E06 pad-to-pad readback must fail <= 2.4mm gate");
   assert.ok(audit.diagnostics.some((d) => d.includes("SCH net mismatch on U1.1")));
 });
+
+test("auditRawSynthesisReadback rejects miswired NC pin and missing NC pad", () => {
+  const makeNcContract = (): HardwareContractDocument => ({
+    schemaVersion: "0.1.0",
+    projectName: "NcPinGuard",
+    mode: "synthesis",
+    boardConstraints: { layers: 2, copperWeightOz: 1 },
+    powerRails: [],
+    interfaces: [],
+    components: [
+      {
+        designator: "U1",
+        role: "ldo",
+        mpn: { required: "ME6211C33M5G-N", evidence: [] },
+        lcscPartNumber: { required: "C82942", evidence: [] },
+        footprintName: { required: "SOT-23-5", evidence: [] },
+        valueText: { required: "ME6211C33M5G-N", evidence: [] },
+        pins: [
+          {
+            pinNumber: "1",
+            padNumber: "1",
+            logicalName: "VIN",
+            electricalType: "power_in",
+            connectedNet: { required: "VBUS", evidence: [] },
+          },
+          {
+            pinNumber: "4",
+            padNumber: "4",
+            logicalName: "NC",
+            electricalType: "nc",
+            connectedNet: { required: "", evidence: [] },
+          },
+        ],
+      },
+    ],
+    violations: [],
+    proposedEcoPlan: [],
+  });
+
+  const makeRaw = (opts: {
+    ncSchNet?: string;
+    ncProtelNet?: string;
+    ncPcbNet?: string;
+    omitNcPad?: boolean;
+  }) => ({
+    projectName: "NcPinGuard",
+    projectUuid: "p-nc",
+    schPageUuid: "s-nc",
+    pcbUuid: "b-nc",
+    schComponents: [
+      {
+        primitiveId: "s-u1",
+        designator: "U1",
+        componentType: "part",
+        name: "ME6211C33M5G-N",
+        value: "ME6211C33M5G-N",
+        mpn: "ME6211C33M5G-N",
+        lcsc: "C82942",
+        footprint: "SOT-23-5",
+        pins: [
+          { pinNumber: "1", pinName: "VIN", net: "VBUS", x: 0, y: 0 },
+          { pinNumber: "4", pinName: "NC", net: opts.ncSchNet ?? "", x: 10, y: 0 },
+        ],
+      },
+    ],
+    protelNetlistText: opts.ncProtelNet
+      ? `(\nVBUS\nU1-1 VIN Power\nU1-4 NC Passive\n)`
+      : `(\nVBUS\nU1-1 VIN Power\n)`,
+    schDrcViolations: [],
+    pcbComponents: [
+      {
+        primitiveId: "pcb-u1",
+        designator: "U1",
+        layer: 1,
+        x: 500,
+        y: 500,
+        rotation: 0,
+        pads: opts.omitNcPad
+          ? [{ padNumber: "1", net: "VBUS", x: 500, y: 500 }]
+          : [
+              { padNumber: "1", net: "VBUS", x: 500, y: 500 },
+              { padNumber: "4", net: opts.ncPcbNet ?? "", x: 520, y: 500 },
+            ],
+      },
+    ],
+    pcbTraces: [],
+    pcbVias: [],
+    ratlineCount: 0,
+    pcbDrcViolationCount: 0,
+  });
+
+  // Positive control: clean unconnected NC pin + present empty NC pad passes
+  const clean = auditRawSynthesisReadback(makeNcContract(), makeRaw({}));
+  assert.equal(clean.netBindingsPassed, true);
+
+  // Negative 1: NC pin accidentally wired to VBUS (PCB/SCH/Protel) must fail
+  const miswiredPcb = auditRawSynthesisReadback(makeNcContract(), makeRaw({ ncPcbNet: "VBUS" }));
+  assert.equal(miswiredPcb.netBindingsPassed, false);
+  assert.ok(miswiredPcb.diagnostics.some((d) => d.includes("NC binding violation: U1.4")));
+
+  const miswiredSch = auditRawSynthesisReadback(
+    makeNcContract(),
+    makeRaw({ ncSchNet: "VBUS", ncProtelNet: "VBUS" })
+  );
+  assert.equal(miswiredSch.netBindingsPassed, false);
+  assert.ok(miswiredSch.diagnostics.some((d) => d.includes("NC binding violation: U1.4")));
+
+  // Negative 2: NC pad missing on PCB footprint must fail
+  const missingPad = auditRawSynthesisReadback(makeNcContract(), makeRaw({ omitNcPad: true }));
+  assert.equal(missingPad.netBindingsPassed, false);
+  assert.ok(missingPad.diagnostics.some((d) => d.includes("NC binding violation: U1.4")));
+});

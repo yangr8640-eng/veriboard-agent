@@ -6,6 +6,8 @@
 
 export type Severity = "P0" | "P1" | "P2";
 
+export const WIDTH_EPS_MIL = 0.0001;
+
 export type RuleDomain =
   | "E01_USBC_CC"
   | "E02_UART_IO"

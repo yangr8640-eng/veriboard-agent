@@ -12,6 +12,7 @@
  *    active-tab SCH DRC, and result-checked `ensureProjectPersistReady`.
  */
 
+import { WIDTH_EPS_MIL } from "../../contract-ir/src/index.ts";
 import {
   READ_FINITE_STATE_JS_FN,
   READ_NATIVE_PCB_CHECK_JS_FN,
@@ -39,6 +40,7 @@ import type { CompiledSynthesisPlan, RoutingProfile } from "./index.ts";
 
 export interface SynthesisSelfCheckResult {
   engineUsed: RoutingProfile;
+  routeAttempts?: number;
   routeDurationMs: number;
   ratlines: number;
   pcbDrc: number;
@@ -108,6 +110,7 @@ interface Phase2TraceSegment {
 
 interface Phase2bRouteOutput {
   engineUsed: RoutingProfile;
+  routeAttempts: number;
   routeDurationMs: number;
   routeStatus: unknown;
   nativePcb: NativePcbCheck;
@@ -131,6 +134,7 @@ export function isUnconfirmedLifecycleError(msg: string): boolean {
  * Exported so unit tests execute the literal headless JS logic against deterministic mocks.
  */
 export const HEADLESS_PHASE2_HELPERS_JS = `
+const WIDTH_EPS_MIL = ${WIDTH_EPS_MIL};
 ${READ_FINITE_STATE_JS_FN}
 function isAutoJobTerminal(s) {
   return s != null && (s.state === 'completed' || s.state === 'failed' || s.state === 'canceled');
@@ -213,7 +217,7 @@ function checkPowerTraceWidthsInJs(rawLines, requiredPowerWidthsMil) {
       continue;
     }
     const segs = postRoutePowerTraces.filter((t) => t.net === railNet && (t.layer === 1 || t.layer === 2));
-    if (segs.length === 0 || segs.some((t) => t.width + 0.001 < reqMil)) {
+    if (segs.length === 0 || segs.some((t) => t.width + WIDTH_EPS_MIL < reqMil)) {
       passed = false;
     }
   }
@@ -269,6 +273,23 @@ function verifyPostSnapPoseAndE06InJs(postSnapComponents, capMap, decouplingSnap
   return Number(measuredMaxE06Mm.toFixed(3));
 }
 
+async function readSettledWidthCheck() {
+  let consecutive = 0;
+  let last = null;
+  for (const delay of [200, 350, 600, 1000]) {
+    await waitMs(delay);
+    last = await readNativePcbCheck();
+    consecutive = last.passed ? consecutive + 1 : 0;
+    if (consecutive >= 2) return { stable: true, last };
+  }
+  return { stable: false, last };
+}
+
+async function readStableNative() {
+  const { stable, last } = await readSettledWidthCheck();
+  return stable ? last : { ...last, passed: false };
+}
+
 async function runDualEngineProfileLoop(pcbDoc, lineApi, viaApi, routingProfile, routeClasses, requiredPowerWidthsMil) {
   function buildEngineProps(profile) {
     if (profile === 'completion') {
@@ -293,17 +314,23 @@ async function runDualEngineProfileLoop(pcbDoc, lineApi, viaApi, routingProfile,
     };
   }
 
-  const profilesToRun = routingProfile === 'completion' ? ['completion'] : ['ultra_fast', 'completion'];
+  const profilesToRun = routingProfile === 'completion'
+    ? ['completion', 'completion', 'completion']
+    : ['ultra_fast', 'completion'];
   let engineUsed = profilesToRun[0];
+  let routeAttempts = 0;
   let routeStatus = null;
   let routeDurationMs = 0;
   let nativePcb = null;
   let postRoutePowerTraces = [];
 
   for (let pIdx = 0; pIdx < profilesToRun.length; pIdx++) {
+    routeAttempts = pIdx + 1;
     const prof = profilesToRun[pIdx];
     if (pIdx > 0) {
-      await pcbDoc.clearRouting('all');
+      if (await pcbDoc.clearRouting('all') !== true) {
+        throw new Error('CLEAR_ROUTING_REJECTED');
+      }
       await waitMs(600);
       const remLines = await lineApi.getAll();
       const remVias = await viaApi.getAll();
@@ -322,11 +349,13 @@ async function runDualEngineProfileLoop(pcbDoc, lineApi, viaApi, routingProfile,
     const budgetSec = prof === 'completion' ? 180 : 90;
     const jobRes = await runBoundedAutoRouteJob(pcbDoc, buildEngineProps(prof), budgetSec);
     engineUsed = prof;
-    routeStatus = jobRes.status;
+    routeStatus = jobRes.status?.cancelRequested
+      ? { ...jobRes.status, state: 'canceled', terminalState: jobRes.status.state }
+      : jobRes.status;
     routeDurationMs += jobRes.durationMs;
     await waitMs(1200);
 
-    nativePcb = await readNativePcbCheck();
+    nativePcb = await readStableNative();
     const rawLines = await lineApi.getAll();
     if (!Array.isArray(rawLines)) {
       throw new Error('PCB_LINES_UNAVAILABLE');
@@ -341,6 +370,7 @@ async function runDualEngineProfileLoop(pcbDoc, lineApi, viaApi, routingProfile,
 
   return {
     engineUsed,
+    routeAttempts,
     routeStatus,
     routeDurationMs,
     nativePcb,
@@ -349,7 +379,7 @@ async function runDualEngineProfileLoop(pcbDoc, lineApi, viaApi, routingProfile,
 }
 `;
 
-const BARRIER_HELPERS_JS = `
+export const BARRIER_HELPERS_JS = `
 async function ensureSchAllDocsConsistent(timeoutMs) {
   if (typeof eda.sch_Document?.waitForAllDocsConsistent !== 'function') {
     throw new Error('SCH_CONSISTENCY_BARRIER_API_MISSING');
@@ -419,6 +449,16 @@ async function attachAlignedNetPort(pinInfo, netName) {
   await eda.sch_PrimitiveWire.create([[pinInfo.x, pinInfo.y, endX, endY]]);
 }
 
+let sysLibReady = '';
+for (let libTry = 0; libTry < 8; libTry++) {
+  sysLibReady = String((await eda.lib_LibrariesList.getSystemLibraryUuid().catch(() => '')) || '');
+  if (sysLibReady.length >= 16) break;
+  await waitMs(600);
+}
+if (sysLibReady.length < 16) {
+  throw new Error('READINESS_TIMEOUT: system library UUID unavailable after 8 retries');
+}
+
 const projUuid = await eda.dmt_Project.createProject(
   plan.projectSlug,
   plan.projectSlug,
@@ -470,6 +510,7 @@ const pcbUuid = pcbs[0].uuid;
 
 const schTab = await eda.dmt_EditorControl.openDocument(pageUuid);
 await eda.dmt_EditorControl.waitForDocumentReady(schTab, 30000);
+await waitMs(1500);
 
 const pinLookup = {};
 for (const slot of plan.schematicSlots) {
@@ -478,18 +519,45 @@ for (const slot of plan.schematicSlots) {
     libraryUuid: slot.libraryUuid,
     uuid: slot.deviceUuid,
   };
-  const c = await eda.sch_PrimitiveComponent.create(
-    libRef,
-    slot.x,
-    slot.y,
-    undefined,
-    slot.rotation,
-    false,
-    true,
-    true
-  );
+  let c = null;
+  let lastCreateErr = null;
+  for (let createTry = 0; createTry < 3; createTry++) {
+    try {
+      c = await eda.sch_PrimitiveComponent.create(
+        libRef,
+        slot.x,
+        slot.y,
+        undefined,
+        slot.rotation,
+        false,
+        true,
+        true
+      );
+      if (c && typeof c.getState_PrimitiveId === 'function') break;
+    } catch (e) {
+      lastCreateErr = e;
+    }
+    await waitMs(700);
+  }
+  if (!c || typeof c.getState_PrimitiveId !== 'function') {
+    throw new Error(
+      'SCH_CREATE_FAILED: ' +
+        slot.designator +
+        (lastCreateErr ? ' (' + String(lastCreateErr?.message || lastCreateErr) + ')' : '')
+    );
+  }
   const pid = c.getState_PrimitiveId();
-  const pre = (await eda.sch_PrimitiveComponent.get(pid)).getState_OtherProperty() || {};
+  let fetched = await eda.sch_PrimitiveComponent.get(pid).catch(() => null);
+  if (!fetched) {
+    await waitMs(300);
+    fetched = await eda.sch_PrimitiveComponent.get(pid).catch(() => null);
+  }
+  const pre =
+    (fetched && typeof fetched.getState_OtherProperty === 'function'
+      ? fetched.getState_OtherProperty()
+      : typeof c.getState_OtherProperty === 'function'
+        ? c.getState_OtherProperty()
+        : null) || {};
   pre['Value'] = slot.valueText;
   await eda.sch_PrimitiveComponent.modify(pid, { designator: slot.designator, otherProperty: pre });
 
@@ -780,8 +848,20 @@ await eda.pcb_Document.save();
 await ensureProjectPersistReady(projUuid);
 await waitMs(1000);
 
+if (loopRes.routeStatus?.state === 'completed' && loopRes.nativePcb.passed) {
+  const persisted = await readStableNative();
+  if (!persisted.passed) {
+    throw new Error('POST_PERSIST_NATIVE_FAILED: ' + JSON.stringify({
+      totalCount: persisted.totalCount, ratlines: persisted.ratlines,
+      strict: persisted.strict, sample: persisted.sample.slice(0, 3),
+    }));
+  }
+  loopRes.nativePcb = persisted;
+}
+
 return {
   engineUsed: loopRes.engineUsed,
+  routeAttempts: loopRes.routeAttempts,
   routeDurationMs: loopRes.routeDurationMs,
   routeStatus: loopRes.routeStatus,
   nativePcb: loopRes.nativePcb,
@@ -791,17 +871,22 @@ return {
 };
 `;
 
-function isTransientReadinessError(msg: string): boolean {
-  if (isUnconfirmedLifecycleError(msg)) {
+export function isTransientReadinessError(msg: string): boolean {
+  if (isUnconfirmedLifecycleError(msg)) return false;
+  if (msg.includes("phase 2b")) return false;
+
+  const earlyPhase =
+    msg.startsWith("Circuit synthesis phase 1 failed:") ||
+    msg.startsWith("Circuit synthesis phase 2a (snap/readback) failed:");
+
+  const openFailure = msg.startsWith("Failed to open headless JLCEDA session:");
+  if (!earlyPhase && !openFailure) return false;
+
+  if (/INVALID_PARAM|ACCESS_DENIED|PERMISSION_DENIED|ENOENT|EACCES/.test(msg)) {
     return false;
   }
-  return (
-    msg.includes("reading '0'") ||
-    msg.includes('reading "0"') ||
-    msg.includes("READINESS_TIMEOUT") ||
-    msg.includes("NOT_READY") ||
-    msg.includes("尚未初始化")
-  );
+  return openFailure ||
+    /READINESS_TIMEOUT|NOT_READY|尚未初始化|没有相关订阅|SCH_CREATE_FAILED|reading ['"]0['"]/.test(msg);
 }
 
 function verifyPostSnapGeometryInNode(
@@ -1190,7 +1275,7 @@ async function runSingleTwoPhaseSession(
 
     // Phase 2b: Dual-engine auto-routing, native DRC, active-tab SCH DRC, and persist barrier
     const phase2bTimeoutMs =
-      plan.routingProfile === "completion" ? 420_000 : 540_000;
+      plan.routingProfile === "completion" ? 900_000 : 540_000;
     const phase2b = await adapter.invokeCode<Phase2bRouteOutput>(
       sid,
       PHASE2B_ROUTE_DRC_AND_PERSIST_JS,
@@ -1254,7 +1339,7 @@ async function runSingleTwoPhaseSession(
         continue;
       }
       for (const seg of segs) {
-        if (!Number.isFinite(seg.width) || seg.width + 0.001 < requiredMil) {
+        if (!Number.isFinite(seg.width) || seg.width + WIDTH_EPS_MIL < requiredMil) {
           powerWidthFailures.push(
             `${railNet}: segment width ${seg.width}mil < IPC-2221 required ${requiredMil}mil`
           );
@@ -1285,6 +1370,7 @@ async function runSingleTwoPhaseSession(
       routeStatus: phase2b.value.routeStatus,
       selfCheck: {
         engineUsed: phase2b.value.engineUsed,
+        routeAttempts: phase2b.value.routeAttempts,
         routeDurationMs: phase2b.value.routeDurationMs,
         ratlines: nativePcb.ratlines,
         pcbDrc: nativePcb.totalCount,
@@ -1326,6 +1412,8 @@ export async function executeCompiledSynthesisPlan(
     if (!isTransientReadinessError(msg)) {
       throw err;
     }
+    console.warn(`[synthesis] SAME_VARIANT_RETRY variant=${plan.variant} cause=${msg.slice(0, 500)}`);
+    await new Promise<void>((resolve) => setTimeout(resolve, 1500));
     const retryPlan: CompiledSynthesisPlan = {
       ...plan,
       projectSlug: `${plan.projectSlug}-r1`,

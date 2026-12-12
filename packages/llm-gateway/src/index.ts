@@ -276,7 +276,7 @@ async function invokeCodexProvider(
   );
   if (exitCode !== 0 && stdout.trim().length === 0) {
     throw new Error(
-      `Codex CLI exited with code ${exitCode}: ${stderr.trim().slice(0, 400)}`
+      `Codex CLI exited with code ${exitCode}: ${stderr.trim().slice(-600)}`
     );
   }
   return {
@@ -344,7 +344,7 @@ async function invokeClaudeProvider(
   timeoutMs: number
 ): Promise<LlmProviderOutput> {
   const startMs = Date.now();
-  const effectiveTimeoutMs = Math.max(timeoutMs, 300_000);
+  const effectiveTimeoutMs = Math.max(timeoutMs, 540_000);
   const args = [
     "-p",
     "--tools",
@@ -393,7 +393,7 @@ async function invokeClaudeProvider(
 
   if (res.exitCode !== 0 && res.stdout.trim().length === 0) {
     throw new Error(
-      `Claude CLI exited with code ${res.exitCode}: ${res.stderr.trim().slice(0, 400)}`
+      `Claude CLI exited with code ${res.exitCode}: ${res.stderr.trim().slice(-600)}`
     );
   }
 

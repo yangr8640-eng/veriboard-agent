@@ -3,9 +3,10 @@
  * Deterministic PCB Physical (P09, P10), JLC Manufacturing DFM (M11), and Supply-Chain BOM (S12) rules.
  */
 
-import type {
-  HardwareContractDocument,
-  RuleViolation,
+import {
+  WIDTH_EPS_MIL,
+  type HardwareContractDocument,
+  type RuleViolation,
 } from "../../../contract-ir/src/index.ts";
 
 /**
@@ -193,7 +194,7 @@ export function evaluateM11JlcDfm(contract: HardwareContractDocument): RuleViola
     });
   }
 
-  if (dfm.minTrackWidthMil !== undefined && dfm.minTrackWidthMil < 5) {
+  if (dfm.minTrackWidthMil !== undefined && dfm.minTrackWidthMil + WIDTH_EPS_MIL < 5) {
     out.push({
       id: "M11-MINWIDTH",
       rule: "M11_JLC_DFM",

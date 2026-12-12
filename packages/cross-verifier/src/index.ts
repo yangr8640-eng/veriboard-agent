@@ -11,12 +11,19 @@
  * 4. In --llm=off mode, proposals are explicitly labeled `vemre-deterministic` (never impersonating an LLM).
  */
 
-import type {
-  EcoOperation,
-  HardwareContractDocument,
-  RuleDomain,
-  RuleViolation,
+import {
+  WIDTH_EPS_MIL,
+  type EcoOperation,
+  type HardwareContractDocument,
+  type PcbTraceSegment,
+  type PowerRailContract,
+  type RuleDomain,
+  type RuleViolation,
 } from "../../contract-ir/src/index.ts";
+import {
+  computeIpc2221CurrentMa,
+  computeRequiredWidthMilForCurrentMa,
+} from "../../vemre/src/rules/physical-dfm-supply.ts";
 import {
   callLlm,
   canonicalJsonStringify,
@@ -240,6 +247,328 @@ export function arbitrateDualModelProposals(
   };
 }
 
+export const CRITIC_PHYSICAL_SCHEMA = "physical-v2";
+export const CRITIC_DFM_FLOOR_MIL = 5;
+export const CRITIC_TRUNK_MIN_MIL = 80;
+
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function traceLengthMil(t: PcbTraceSegment): number {
+  return Math.hypot(
+    t.endXMil - t.startXMil,
+    t.endYMil - t.startYMil
+  );
+}
+
+function assertValidTrace(t: PcbTraceSegment): void {
+  if (
+    ![
+      t.startXMil,
+      t.startYMil,
+      t.endXMil,
+      t.endYMil,
+      t.widthMil,
+      t.layerId,
+    ].every(Number.isFinite) ||
+    t.widthMil <= 0 ||
+    !Number.isSafeInteger(t.layerId) ||
+    t.layerId <= 0
+  ) {
+    throw new Error(`CRITIC_INVALID_TRACE: ${t.netName}`);
+  }
+}
+
+function canonicalWidthFloor(width: number | undefined) {
+  if (width === undefined) {
+    return { dfmFloorPassed: null };
+  }
+
+  if (!Number.isFinite(width) || width <= 0) {
+    throw new Error("CRITIC_INVALID_TRACK_WIDTH");
+  }
+
+  return width + WIDTH_EPS_MIL >= CRITIC_DFM_FLOOR_MIL
+    ? {
+        dfmFloorPassed: true,
+        widthAtLeastMil: CRITIC_DFM_FLOOR_MIL,
+      }
+    : {
+        dfmFloorPassed: false,
+        actualBottleneckMil: width,
+      };
+}
+
+export function summarizeRailPhysics(
+  traces: readonly PcbTraceSegment[],
+  rail: PowerRailContract,
+  copperOz: number
+) {
+  const demandMa = rail.maxPeakCurrentMa;
+  const maxDropMv = rail.maxAllowedDropMv ?? 50;
+
+  if (
+    !Number.isFinite(demandMa) ||
+    demandMa <= 0 ||
+    !Number.isFinite(maxDropMv) ||
+    maxDropMv <= 0 ||
+    !Number.isFinite(copperOz) ||
+    copperOz <= 0
+  ) {
+    throw new Error(`CRITIC_INVALID_RAIL: ${rail.netName}`);
+  }
+
+  const base = {
+    demandMa,
+    copperOz,
+    temperatureRiseC: 10,
+    maxDropMv,
+  };
+
+  if (traces.length === 0) {
+    return {
+      ...base,
+      evidenceAvailable: false,
+      ampacityPassed: null,
+      irDropPassed: null,
+    };
+  }
+
+  for (const t of traces) assertValidTrace(t);
+
+  const long = traces.filter(
+    (t) => traceLengthMil(t) >= CRITIC_TRUNK_MIN_MIL
+  );
+  const effective = long.length > 0 ? long : [...traces];
+
+  const marked = effective.filter(
+    (t) => t.isMainTrunk || t.expectedCurrentMa !== undefined
+  );
+  const candidates = marked.length > 0 ? marked : effective;
+
+  const evaluate = (t: PcbTraceSegment) => {
+    const internal =
+      t.isInternalLayer ?? (t.layerId !== 1 && t.layerId !== 2);
+
+    const currentMa = t.expectedCurrentMa ?? demandMa;
+    if (!Number.isFinite(currentMa) || currentMa < 0) {
+      throw new Error(`CRITIC_INVALID_CURRENT: ${rail.netName}`);
+    }
+
+    const capacityMa = computeIpc2221CurrentMa(
+      t.widthMil,
+      copperOz,
+      10,
+      internal
+    );
+
+    const dropMv =
+      (currentMa / 1000) *
+      (0.5 / copperOz) *
+      (traceLengthMil(t) / Math.max(t.widthMil, 0.5));
+
+    return {
+      widthMil: t.widthMil,
+      currentMa,
+      internal,
+      capacityMa,
+      dropMv,
+      ampacityPassed: capacityMa >= currentMa,
+      irDropPassed: dropMv <= maxDropMv,
+    };
+  };
+
+  const evaluated = candidates.map(evaluate);
+  const insufficient = evaluated.filter((t) => !t.ampacityPassed);
+  const excessiveDrop = evaluated.filter((t) => !t.irDropPassed);
+
+  const faults = new Map<string, Record<string, unknown>>();
+
+  for (const t of [...insufficient, ...excessiveDrop]) {
+    const evidence = {
+      actualBottleneckMil: t.widthMil,
+      demandMa: t.currentMa,
+      capacityMa: Math.round(t.capacityMa),
+      internalLayer: t.internal,
+      ampacityPassed: t.ampacityPassed,
+      irDropPassed: t.irDropPassed,
+      ...(!t.irDropPassed
+        ? { actualDropMv: Number(t.dropMv.toFixed(3)) }
+        : {}),
+    };
+    faults.set(canonicalJsonStringify(evidence), evidence);
+  }
+
+  const ampacityPassed = insufficient.length === 0;
+  const irDropPassed = excessiveDrop.length === 0;
+
+  const allExternal = evaluated.every((t) => !t.internal);
+  const allInternal = evaluated.every((t) => t.internal);
+
+  const requiredMil = computeRequiredWidthMilForCurrentMa(
+    demandMa,
+    copperOz,
+    10,
+    !allExternal
+  );
+
+  const measuredMin = Math.min(...evaluated.map((t) => t.widthMil));
+  const conservativeFloor = Math.max(
+    CRITIC_DFM_FLOOR_MIL,
+    requiredMil
+  );
+
+  return {
+    ...base,
+    evidenceAvailable: true,
+    layerClass: allExternal
+      ? "external"
+      : allInternal
+        ? "internal"
+        : "mixed",
+    ampacityPassed,
+    irDropPassed,
+    ...(ampacityPassed &&
+    irDropPassed &&
+    measuredMin + WIDTH_EPS_MIL >= conservativeFloor
+      ? { widthAtLeastMil: conservativeFloor }
+      : {
+          actualBottleneckMil: measuredMin,
+          ...(!ampacityPassed
+            ? {
+                capacityMa: Math.round(
+                  Math.min(...insufficient.map((t) => t.capacityMa))
+                ),
+              }
+            : {}),
+        }),
+    ...(faults.size > 0
+      ? {
+          bottlenecks: [...faults.entries()]
+            .sort(([a], [b]) => compareText(a, b))
+            .map(([, v]) => v),
+        }
+      : {}),
+  };
+}
+
+export function buildCanonicalRoutingEvidence(
+  contract: HardwareContractDocument
+) {
+  const physical = contract.pcbPhysical;
+  const groups = new Map<string, PcbTraceSegment[]>();
+  const endpoints = new Map<string, Set<string>>();
+  const rails = new Map(
+    contract.powerRails.map((r) => [r.netName, r])
+  );
+
+  for (const c of contract.components) {
+    for (const p of c.pcbPlacement?.pads ?? []) {
+      const net = p.netName.trim();
+      if (!net) continue;
+
+      const refs = endpoints.get(net) ?? new Set<string>();
+      refs.add(`${c.designator}.${p.padNumber}`);
+      endpoints.set(net, refs);
+    }
+  }
+
+  for (const t of physical?.traces ?? []) {
+    assertValidTrace(t);
+
+    if (
+      contract.boardConstraints.layers === 2 &&
+      t.layerId !== 1 &&
+      t.layerId !== 2
+    ) {
+      continue;
+    }
+
+    const net = t.netName.trim() || "UNASSIGNED";
+    const group = groups.get(net) ?? [];
+    group.push(t);
+    groups.set(net, group);
+  }
+
+  const nets = new Set([
+    ...groups.keys(),
+    ...endpoints.keys(),
+    ...rails.keys(),
+  ]);
+
+  const native = physical?.dfm;
+
+  const traceSummaryByNet = [...nets].sort(compareText).map((net) => {
+    const segs = groups.get(net) ?? [];
+    const rail = rails.get(net);
+    const endpointCount = endpoints.get(net)?.size ?? 0;
+
+    const minWidth =
+      segs.length > 0
+        ? Math.min(...segs.map((t) => t.widthMil))
+        : undefined;
+
+    const routed =
+      endpointCount < 2
+        ? null
+        : native?.unroutedRatlineCount === 0 &&
+            native.nativePcbDrcErrorCount === 0 &&
+            segs.length > 0
+          ? true
+          : null;
+
+    return {
+      net,
+      endpointCount,
+      routed,
+      copperObserved: segs.length > 0,
+      ...canonicalWidthFloor(minWidth),
+      ...(rail
+        ? {
+            power: summarizeRailPhysics(
+              segs,
+              rail,
+              contract.boardConstraints.copperWeightOz
+            ),
+          }
+        : {}),
+    };
+  });
+
+  const observedWidths = [
+    ...[...groups.values()].flat().map((t) => t.widthMil),
+    ...(native?.minTrackWidthMil !== undefined
+      ? [native.minTrackWidthMil]
+      : []),
+  ];
+
+  const measuredFloor = observedWidths.length
+    ? Math.min(...observedWidths)
+    : undefined;
+
+  return {
+    physicalSummarySchema: CRITIC_PHYSICAL_SCHEMA,
+    traceSummaryByNet,
+    dfm: native
+      ? {
+          nativeSchDrcErrorCount: native.nativeSchDrcErrorCount,
+          nativePcbDrcErrorCount: native.nativePcbDrcErrorCount,
+          unroutedRatlineCount: native.unroutedRatlineCount,
+          ...canonicalWidthFloor(measuredFloor),
+          minClearanceMil: native.minClearanceMil,
+          minViaHoleMil: native.minViaHoleMil,
+          minAnnularRingMil: native.minAnnularRingMil,
+          minCopperToBoardEdgeMil: native.minCopperToBoardEdgeMil,
+          silkscreenOnPadDesignators:
+            native.silkscreenOnPadDesignators?.slice().sort(compareText),
+          acuteAngleNets:
+            native.acuteAngleNets?.slice().sort(compareText),
+        }
+      : undefined,
+  };
+}
+
 /**
  * Builds a deterministic, run-independent canonical summary of a HardwareContractDocument
  * for blind LLM review and reproducible SHA-256 record/replay caching.
@@ -249,19 +578,20 @@ export function arbitrateDualModelProposals(
  */
 export function buildCanonicalCriticSummary(contract: HardwareContractDocument): Record<string, unknown> {
   const powerRails = [...contract.powerRails]
-    .sort((a, b) => a.netName.localeCompare(b.netName))
+    .sort((a, b) => compareText(a.netName, b.netName))
     .map((r) => ({
       netName: r.netName,
       nominalVoltageV: r.nominalVoltageV,
       tolerancePct: r.tolerancePct,
       maxPeakCurrentMa: r.maxPeakCurrentMa,
       continuousCurrentMa: r.continuousCurrentMa,
+      maxAllowedDropMv: r.maxAllowedDropMv,
       sourcePinRef: r.sourcePinRef,
-      loadPinRefs: [...r.loadPinRefs].sort(),
+      loadPinRefs: [...r.loadPinRefs].sort(compareText),
     }));
 
   const interfaces = [...contract.interfaces]
-    .sort((a, b) => a.id.localeCompare(b.id))
+    .sort((a, b) => compareText(a.id, b.id))
     .map((iface) => ({
       id: iface.id,
       protocol: iface.protocol,
@@ -271,22 +601,24 @@ export function buildCanonicalCriticSummary(contract: HardwareContractDocument):
     }));
 
   const components = [...contract.components]
-    .sort((a, b) => a.designator.localeCompare(b.designator))
+    .sort((a, b) => compareText(a.designator, b.designator))
     .map((c) => {
       const pins = [...c.pins]
-        .sort((a, b) => a.pinNumber.localeCompare(b.pinNumber))
+        .sort((a, b) => compareText(a.pinNumber, b.pinNumber))
         .map((p) => ({
           pin: p.pinNumber,
           name: p.logicalName,
           type: p.electricalType,
           net: p.connectedNet.observed ?? p.connectedNet.required ?? "",
+          voltageDomainV: p.voltageDomainV,
+          requiresThermalPadGnd: p.requiresThermalPadGnd,
         }));
 
       const pads = [...(c.pcbPlacement?.pads ?? [])]
         .sort((a, b) =>
           a.padNumber !== b.padNumber
-            ? a.padNumber.localeCompare(b.padNumber)
-            : a.netName.localeCompare(b.netName)
+            ? compareText(a.padNumber, b.padNumber)
+            : compareText(a.netName, b.netName)
         )
         .map((pad) => ({
           designator: c.designator,
@@ -315,27 +647,6 @@ export function buildCanonicalCriticSummary(contract: HardwareContractDocument):
       };
     });
 
-  // Aggregate traces by net (no raw segment IDs or router-specific geometry)
-  const netTraceMap = new Map<string, { minWidthMil: number; segmentCount: number }>();
-  for (const seg of contract.pcbPhysical?.traces ?? []) {
-    const net = seg.netName || "UNASSIGNED";
-    const w = Number(seg.widthMil.toFixed(1));
-    const cur = netTraceMap.get(net);
-    if (!cur) {
-      netTraceMap.set(net, { minWidthMil: w, segmentCount: 1 });
-    } else {
-      cur.minWidthMil = Math.min(cur.minWidthMil, w);
-      cur.segmentCount += 1;
-    }
-  }
-  const traceSummaryByNet = [...netTraceMap.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([net, stats]) => ({
-      net,
-      minWidthMil: stats.minWidthMil,
-      segmentCount: stats.segmentCount,
-    }));
-
   const bounds = contract.pcbPhysical?.outlineBoundsMil;
   const outlineBoundsMil = bounds
     ? {
@@ -346,18 +657,6 @@ export function buildCanonicalCriticSummary(contract: HardwareContractDocument):
       }
     : undefined;
 
-  const dfm = contract.pcbPhysical?.dfm
-    ? {
-        nativeSchDrcErrorCount: contract.pcbPhysical.dfm.nativeSchDrcErrorCount,
-        nativePcbDrcErrorCount: contract.pcbPhysical.dfm.nativePcbDrcErrorCount,
-        unroutedRatlineCount: contract.pcbPhysical.dfm.unroutedRatlineCount,
-        minTrackWidthMil:
-          contract.pcbPhysical.dfm.minTrackWidthMil !== undefined
-            ? Number(contract.pcbPhysical.dfm.minTrackWidthMil.toFixed(1))
-            : undefined,
-      }
-    : undefined;
-
   return {
     mode: contract.mode,
     boardConstraints: contract.boardConstraints,
@@ -365,8 +664,7 @@ export function buildCanonicalCriticSummary(contract: HardwareContractDocument):
     interfaces,
     components,
     outlineBoundsMil,
-    traceSummaryByNet,
-    dfm,
+    ...buildCanonicalRoutingEvidence(contract),
   };
 }
 
@@ -566,14 +864,14 @@ export async function runDualModelBlindAudit(
       purpose: `${options.purposePrefix}-critic-a`,
       reasoningEffort: "medium",
       cacheDir: options.cacheDir,
-      timeoutMs: options.timeoutMs ?? 180_000,
+      timeoutMs: options.timeoutMs ?? 300_000,
     }),
     invokeBlindCritic(contract, {
       providerId: criticBProvider,
       mode: options.llmMode,
       purpose: `${options.purposePrefix}-critic-b`,
       cacheDir: options.cacheDir,
-      timeoutMs: options.timeoutMs ?? 300_000,
+      timeoutMs: options.timeoutMs ?? 540_000,
     }),
   ]);
 

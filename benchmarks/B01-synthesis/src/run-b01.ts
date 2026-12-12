@@ -33,9 +33,13 @@ import {
 import { synthesizeBoardFromContract } from "../../../packages/circuit-synthesis/src/index.ts";
 import {
   bindRequiredContractToObserved,
-  extractLiveProjectContract,
-  inspectOfflineEprj3Folder,
 } from "../../../packages/project-reader/src/index.ts";
+import {
+  must,
+  requireStrictStreams,
+  extractStrictBoard,
+  requireRailPhysics,
+} from "../../shared/physical-gates.ts";
 import { createDefaultVemreEngine } from "../../../packages/vemre/src/index.ts";
 import {
   runDualModelBlindAudit,
@@ -147,16 +151,28 @@ export async function runBenchmarkB01(
     targetWidthMm: spec.targetWidthMm,
     targetHeightMm: spec.targetHeightMm,
   });
+  await writeFile(
+    join(outputDir, "synthesis-telemetry.json"),
+    JSON.stringify(
+      {
+        variantUsed: synthesized.variantUsed,
+        routeAttempts: synthesized.selfCheck.routeAttempts ?? 1,
+        routeDurationMs: synthesized.selfCheck.routeDurationMs,
+        engineUsed: synthesized.selfCheck.engineUsed,
+        variantAttempts: synthesized.attempts.length,
+        attempts: synthesized.attempts,
+      },
+      null,
+      2
+    ),
+    "utf8"
+  );
 
   console.error(`[B01] 3/5 Validating on-disk .eprj3 (.esch2 / .epcb2) stream integrity via 'lceda-pro format validate'...`);
-  const diskSummary = await inspectOfflineEprj3Folder(synthesized.projectDir);
-  let formatValidatePassed = diskSummary.esch2Files.length > 0 && diskSummary.epcb2Files.length > 0;
-  for (const f of [...diskSummary.esch2Files, ...diskSummary.epcb2Files]) {
-    const valRes = await adapter.validateFormat(f, true);
-    if (!valRes.ok) {
-      formatValidatePassed = false;
-    }
-  }
+  const formatValidatePassed = await requireStrictStreams(
+    adapter,
+    synthesized.projectDir
+  );
 
   console.error(
     `[B01] 4/5 Opening independent verification session for closed-loop readback, VEMRE 12-rule audit & manufacturing export...`
@@ -164,12 +180,18 @@ export async function runBenchmarkB01(
   const vemre = createDefaultVemreEngine();
   const { verifiedContract, violations, mfg } = await adapter.withHeadlessSession(
     async (sid) => {
-      const { contract: liveObserved } = await extractLiveProjectContract(
+      const { contract: liveObserved } = await extractStrictBoard(
         adapter,
         sid,
-        synthesized.eprj3Path
+        synthesized.eprj3Path,
+        requiredContract,
+        {
+          requiredPowerWidthsMil: synthesized.plan.requiredPowerWidthsMil,
+          decouplingSnaps: synthesized.plan.decouplingSnaps,
+        }
       );
       const merged = bindRequiredContractToObserved(requiredContract, liveObserved);
+      requireRailPhysics(merged);
       const foundViolations = vemre.evaluateAll(merged);
       const exportedMfg = await exportManufacturingAndScreenshots(adapter, sid, outputDir);
       return {
@@ -195,6 +217,12 @@ export async function runBenchmarkB01(
   );
 
   const llmMode: LlmMode = options.llmMode ?? (options.liveDualModel ? "live" : "off");
+  if (
+    llmMode === "live" &&
+    (options.promptText === undefined || options.promptText === DEFAULT_B01_NATURAL_LANGUAGE_SPEC)
+  ) {
+    must(synthesized.variantUsed === "v0", "B01_RECORDING_REQUIRES_PRIMARY_LAYOUT");
+  }
   const verificationMode =
     llmMode === "live"
       ? "live_dual_model_blind"
@@ -245,6 +273,50 @@ export async function runBenchmarkB01(
   const ratlines = verifiedContract.pcbPhysical?.dfm.unroutedRatlineCount ?? -1;
   const measuredW = reqCoverage.measuredBoardWidthMm ?? 0;
   const measuredH = reqCoverage.measuredBoardHeightMm ?? 0;
+
+  const isDefaultSpec =
+    options.promptText === undefined ||
+    options.promptText === DEFAULT_B01_NATURAL_LANGUAGE_SPEC;
+
+  if (isDefaultSpec) {
+    must(preflight.gates.length === 11, "B01_PREFLIGHT_GATE_COUNT");
+    must(
+      preflight.gates.every((g) => g.verdict === "PASS"),
+      "B01_PREFLIGHT_NOT_ALL_GREEN"
+    );
+    must(verifiedContract.components.length === 21, "B01_COMPONENT_COUNT");
+
+    must(
+      verifiedContract.components.every(
+        (c) => /^C[0-9]+$/.test(c.lcscPartNumber.observed ?? "")
+      ),
+      "B01_MISSING_REAL_LCSC"
+    );
+
+    must(
+      synthesized.plan.decouplingSnaps.filter(
+        (s) => !/NRST|RESET/i.test(
+          verifiedContract.components
+            .find((c) => c.designator === s.icDesignator)
+            ?.pins.find((p) => p.pinNumber === s.icPowerPinNumber)
+            ?.logicalName ?? ""
+        )
+      ).length === 4,
+      "B01_DECOUPLING_COUNT"
+    );
+
+    must(
+      reqCoverage.verifiedClauses === 9 &&
+        reqCoverage.totalClauses === 9,
+      "B01_REQUIREMENT_COUNT"
+    );
+
+    must(
+      Math.abs(measuredW - 48) <= 0.01 &&
+        Math.abs(measuredH - 36) <= 0.01,
+      "B01_BOARD_DIMENSIONS"
+    );
+  }
 
   const benchmarkPassed =
     preflight.passed &&

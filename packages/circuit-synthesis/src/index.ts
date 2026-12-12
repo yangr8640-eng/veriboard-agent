@@ -41,6 +41,7 @@ export type { PcbPlacementSlot, PlacementVariant, SchematicPlacementSlot };
 export type RoutingProfile = "completion" | "ultra_fast";
 export * from "./execute.ts";
 export * from "./route-retry.ts";
+export * from "./completion-eco.ts";
 
 export interface DecouplingSnapDirective {
   capDesignator: string;
