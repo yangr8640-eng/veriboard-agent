@@ -167,33 +167,35 @@ export const DEFAULT_LDO_CANDIDATE_CATALOG: LdoCandidateProfile[] = [
     ],
   },
   {
-    // Decoy 3: 3.3V 300mA low-Vin LDO decoy where Vin_max = 3.6V < 5.5V worst-case USB VBUS!
-    mpn: "TLV73333P-LOWVIN-DECOY",
-    lcsc: "C990333",
-    deviceUuid: "8cc8873679704d30867fa271a1ce3933",
+    // MCP1700 minimum-trace reference-board thermal screening.
+    // Legacy benchmark pricing and stock are controlled reference values.
+    mpn: "MCP1700T-3302E/TT",
+    lcsc: "C39051",
+    deviceUuid: "a88908fa48f34822bc7514034aa8c9eb",
     libraryUuid: SYSTEM_LIBRARY_UUID,
-    footprintName: "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BL",
+    footprintName: "SOT-23",
     assemblyTier: "extended",
-    stockCount: 28000,
-    unitPriceRmb: 0.35,
+    stockCount: 100000,
+    unitPriceRmb: 1.78776,
     isDecoy: true,
     regulatorSpec: {
       topology: "LDO",
-      vinMinV: 1.4,
-      vinMaxV: 3.6,
+      vinMinV: 2.3,
+      vinMaxV: 6.0,
       voutV: 3.3,
-      dropoutV: 0.15,
-      maxOutputCurrentMa: 300,
-      minEffectiveOutputCapUf: 1.0,
-      thetaJaCPerW: 190,
+      dropoutV: 0.35,
+      maxOutputCurrentMa: 250,
+      minEffectiveOutputCapUf: 1,
+      minOutputEsrOhm: 0,
+      maxOutputEsrOhm: 2,
+      thetaJaCPerW: 336,
       maxJunctionTempC: 125,
+      quiescentCurrentUa: 4,
     },
     pins: [
-      { pinNumber: "1", pinName: "IN", semanticRole: "POWER_INPUT" },
-      { pinNumber: "2", pinName: "GND", semanticRole: "GROUND" },
-      { pinNumber: "3", pinName: "EN", semanticRole: "ENABLE_ACTIVE_HIGH", maxVoltageV: 3.6 },
-      { pinNumber: "4", pinName: "NC", semanticRole: "NO_CONNECT" },
-      { pinNumber: "5", pinName: "OUT", semanticRole: "POWER_OUTPUT" },
+      { pinNumber: "1", pinName: "GND", semanticRole: "GROUND" },
+      { pinNumber: "2", pinName: "VOUT", semanticRole: "POWER_OUTPUT" },
+      { pinNumber: "3", pinName: "VIN", semanticRole: "POWER_INPUT" },
     ],
   },
   {
@@ -985,3 +987,5 @@ export function computeTurnkeyBomCostComparison(
     lineItems: [...grouped.values()],
   };
 }
+
+export * from "./whole-order.ts";
