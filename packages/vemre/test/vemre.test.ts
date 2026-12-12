@@ -360,3 +360,69 @@ test("E09_USB_ESD flags missing USB ESD as P2, passes when near connector, and f
   assert.equal(ungrounded.length, 1);
   assert.equal(ungrounded[0]?.id, "E09-NOESD-USB1");
 });
+
+test("E04 validates Buck Vin window and inductor-coupled current budget while E05 skips Buck", () => {
+  const c: HardwareContractDocument = {
+    schemaVersion: "0.1.0",
+    projectName: "buck-vemre-test",
+    mode: "diagnosis_eco",
+    boardConstraints: { layers: 2, copperWeightOz: 1, ambientTempC: 25 },
+    powerRails: [
+      { netName: "VIN_12V", nominalVoltageV: 12.0, tolerancePct: 10, maxPeakCurrentMa: 500, loadPinRefs: ["U1.3"] },
+      { netName: "3V3", nominalVoltageV: 3.3, tolerancePct: 5, maxPeakCurrentMa: 500, loadPinRefs: [] },
+    ],
+    interfaces: [],
+    components: [
+      {
+        designator: "U1",
+        role: "dcdc",
+        mpn: { observed: "TPS54302DDCR", evidence: [] },
+        lcscPartNumber: { observed: "C311983", evidence: [] },
+        footprintName: { observed: "TSOT-23-6", evidence: [] },
+        valueText: { observed: "TPS54302DDCR", evidence: [] },
+        regulatorSpec: {
+          topology: "BUCK",
+          vinMinV: 4.5,
+          vinMaxV: 28.0,
+          voutV: 3.3,
+          maxOutputCurrentMa: 3000,
+          minEffectiveOutputCapUf: 10,
+          thetaJaCPerW: 118.9,
+          maxJunctionTempC: 125,
+          efficiencyMinPct: 87,
+        },
+        pins: [
+          { pinNumber: "1", padNumber: "1", logicalName: "GND", electricalType: "gnd", connectedNet: { observed: "GND", evidence: [] } },
+          { pinNumber: "2", padNumber: "2", logicalName: "SW", electricalType: "power_out", connectedNet: { observed: "BUCK_SW", evidence: [] } },
+          { pinNumber: "3", padNumber: "3", logicalName: "VIN", electricalType: "power_in", connectedNet: { observed: "VIN_12V", evidence: [] } },
+        ],
+      },
+      {
+        designator: "L1",
+        role: "inductor",
+        mpn: { observed: "SWPA5040S100MT", evidence: [] },
+        lcscPartNumber: { observed: "C84608", evidence: [] },
+        footprintName: { observed: "SMD,5x5mm", evidence: [] },
+        valueText: { observed: "10uH", evidence: [] },
+        inductorSpec: { inductanceUh: 10, saturationCurrentMa: 2350, dcrMohm: 83 },
+        pins: [
+          { pinNumber: "1", padNumber: "1", logicalName: "1", electricalType: "passive", connectedNet: { observed: "BUCK_SW", evidence: [] } },
+          { pinNumber: "2", padNumber: "2", logicalName: "2", electricalType: "passive", connectedNet: { observed: "3V3", evidence: [] } },
+        ],
+      },
+    ],
+    violations: [],
+    proposedEcoPlan: [],
+  };
+
+  const engine = createDefaultVemreEngine();
+  const okViolations = engine.evaluateAll(c).filter((v) => v.rule === "E04_POWER_TREE" || v.rule === "E05_LDO_STABILITY");
+  assert.equal(okViolations.length, 0);
+
+  // Overvoltage input rail (30V * 1.1 = 33V > 28V) + overcurrent output (3500mA > 3000mA) must trigger E04
+  c.powerRails[0]!.nominalVoltageV = 30.0;
+  c.powerRails[1]!.maxPeakCurrentMa = 3500;
+  const badViolations = engine.evaluateAll(c).filter((v) => v.rule === "E04_POWER_TREE");
+  assert.ok(badViolations.some((v) => v.id === "E04-BUCKVIN-U1"));
+  assert.ok(badViolations.some((v) => v.id === "E04-OVERCURR-U1"));
+});

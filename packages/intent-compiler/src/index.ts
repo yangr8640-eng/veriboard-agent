@@ -18,6 +18,11 @@ import type {
 } from "../../contract-ir/src/index.ts";
 import { createDefaultVemreEngine } from "../../vemre/src/index.ts";
 import type { RequirementTraceabilityEntry } from "../../eco-engine/src/index.ts";
+import {
+  evaluateRegulatorThermal,
+  evaluateRegulatorVoltageWindow,
+  findRegulatorOutputRailNet,
+} from "./power-budget.ts";
 
 export const SYSTEM_LIBRARY_UUID = "0819f05c4eef4c71ace90d822a990e87";
 
@@ -943,13 +948,20 @@ export function projectRequiredToObservedForSimulation(
   };
 }
 
+export const PLACEMENT_DENSITY_FACTOR = 1.8; // Screening area factor (courtyard + routing corridor heuristic)
+
+export interface ContractPreflightOptions {
+  footprintSizeMmByDesignator?: Record<string, { w: number; h: number }>;
+}
+
 /**
- * Runs the 10-Gate Contract-Level Preflight (`G01`–`G10`) co-designed with GPT 6.3-Astra
+ * Runs the 11-Gate Contract-Level Preflight (`G01`–`G11`) co-designed with GPT 6.3-Astra
  * before invoking headless JLCEDA Pro synthesis.
  */
 export function runContractPreflight(
   contract: HardwareContractDocument,
-  spec?: Pick<HardwareIntentSpec, "targetWidthMm" | "targetHeightMm" | "parameters">
+  spec?: Pick<HardwareIntentSpec, "targetWidthMm" | "targetHeightMm" | "parameters">,
+  options?: ContractPreflightOptions
 ): ContractPreflightReport {
   const gates: PreflightGateResult[] = [];
 
@@ -977,59 +989,60 @@ export function runContractPreflight(
   const vemre = createDefaultVemreEngine();
   const simulatedVemreViolations = vemre.evaluateAll(projected);
 
-  // G02: Power Tree & Dropout / Input Overvoltage Interval
+  // G02: Power Tree & Dropout / Input Overvoltage Interval (LDO & Buck aware)
   const e04Violations = simulatedVemreViolations.filter((v) => v.rule === "E04_POWER_TREE");
-  let g02FailReason = e04Violations.map((v) => v.title).join("; ");
+  const g02Reasons: string[] = e04Violations.map((v) => v.title);
   for (const reg of contract.components) {
     if (!reg.regulatorSpec) continue;
     const inNet = reg.pins.find((p) => p.electricalType === "power_in")?.connectedNet.required;
     const inRail = contract.powerRails.find((r) => r.netName === inNet);
     if (inRail) {
-      const vinMaxWorst = inRail.nominalVoltageV * (1 + inRail.tolerancePct / 100);
-      const vinMinWorst = inRail.nominalVoltageV * (1 - inRail.tolerancePct / 100);
-      if (vinMaxWorst > reg.regulatorSpec.vinMaxV) {
-        g02FailReason += `${reg.designator} 最大输入电压 ${vinMaxWorst.toFixed(2)}V 超过额定耐压 ${reg.regulatorSpec.vinMaxV}V; `;
-      }
-      const dropout = reg.regulatorSpec.dropoutV ?? 0;
-      if (vinMinWorst - reg.regulatorSpec.voutV < dropout - 1e-6) {
-        g02FailReason += `${reg.designator} 最低输入 ${vinMinWorst.toFixed(2)}V 不满足压差要求 (${reg.regulatorSpec.voutV}V + ${dropout}V); `;
+      const check = evaluateRegulatorVoltageWindow(reg, inRail);
+      if (!check.passed) {
+        g02Reasons.push(...check.reasons);
       }
     }
   }
+  const g02FailReason = g02Reasons.join("; ");
   gates.push({
     gateId: "G02_POWER_BUDGET",
     title: "电源树电压区间、压差裕量与峰值电流预算校验",
     verdict: g02FailReason.length === 0 ? "PASS" : "FAIL",
-    detail: g02FailReason || `电源轨 [${contract.powerRails.map((r) => `${r.netName}:${r.nominalVoltageV}V/${r.maxPeakCurrentMa}mA`).join(", ")}] 裕量充足。`,
+    detail:
+      g02FailReason ||
+      `电源轨 [${contract.powerRails.map((r) => `${r.netName}:${r.nominalVoltageV}V/${r.maxPeakCurrentMa}mA`).join(", ")}] 裕量充足。`,
   });
 
-  // G03: Worst-Case Thermal Envelope (VBUS_max, sustained current, 5°C margin)
-  let g03Fail = "";
-  let g03Summary = "";
+  // G03: Worst-Case Thermal Envelope across ALL regulators (LDO linear loss & Buck efficiency loss)
+  const g03Fails: string[] = [];
+  const g03Summaries: string[] = [];
+  const tAmb = contract.boardConstraints.ambientTempC ?? 25;
   for (const reg of contract.components) {
     if (!reg.regulatorSpec?.thetaJaCPerW) continue;
     const inNet = reg.pins.find((p) => p.electricalType === "power_in")?.connectedNet.required;
-    const outNet = reg.pins.find((p) => p.electricalType === "power_out")?.connectedNet.required;
+    const outNet = findRegulatorOutputRailNet(reg, contract);
     const inRail = contract.powerRails.find((r) => r.netName === inNet);
-    const outRail = contract.powerRails.find((r) => r.netName === outNet);
+    const outRail = outNet ? contract.powerRails.find((r) => r.netName === outNet) : undefined;
     if (inRail && outRail) {
-      const vinWorst = inRail.nominalVoltageV * (1 + inRail.tolerancePct / 100);
-      const iSustainedA = (outRail.continuousCurrentMa ?? outRail.maxPeakCurrentMa) / 1000;
-      const pDissW = (vinWorst - reg.regulatorSpec.voutV) * iSustainedA;
-      const tAmb = contract.boardConstraints.ambientTempC ?? 25;
-      const tJ = tAmb + pDissW * reg.regulatorSpec.thetaJaCPerW;
-      const tLimit = (reg.regulatorSpec.maxJunctionTempC ?? 125) - 5;
-      g03Summary = `${reg.designator} 最坏稳态功耗 ${pDissW.toFixed(2)}W @ Vin_max=${vinWorst.toFixed(1)}V, 预计结温 ${tJ.toFixed(1)}°C ≤ ${tLimit}°C`;
-      if (tJ > tLimit) {
-        g03Fail = `${reg.designator} 最坏稳态结温 ${tJ.toFixed(1)}°C 超过安全门限 ${tLimit}°C`;
+      const evalRes = evaluateRegulatorThermal(reg, inRail, outRail, tAmb);
+      if (evalRes) {
+        g03Summaries.push(evalRes.summary);
+        if (!evalRes.passed) {
+          g03Fails.push(
+            `${evalRes.designator}(${evalRes.topology}) 最坏稳态结温 ${evalRes.junctionTempC.toFixed(1)}°C 超过安全门限 ${evalRes.junctionLimitC}°C (${evalRes.formula})`
+          );
+        }
       }
     }
   }
   gates.push({
     gateId: "G03_THERMAL",
     title: "稳压器最坏输入电压与稳态结温安全裕量校核",
-    verdict: g03Fail ? "FAIL" : "PASS",
-    detail: g03Fail || g03Summary || "无线性稳压热耗散风险。",
+    verdict: g03Fails.length > 0 ? "FAIL" : "PASS",
+    detail:
+      g03Fails.length > 0
+        ? g03Fails.join("; ")
+        : g03Summaries.join("; ") || "无稳压器热耗散风险。",
   });
 
   // G04: Pin Completeness & EPAD Grounding
@@ -1047,32 +1060,67 @@ export function runContractPreflight(
         : `引脚/焊盘异常: ${[...e08Violations.map((v) => v.title), ...unboundRequiredPins].join(", ")}`,
   });
 
-  // G05: Interface Logic Domain & LED GPIO Current Limit
+  // G05: Interface Logic Domain & ALL LED Current Limits (using actual drive rail / GPIO domain voltage)
   const e02Violations = simulatedVemreViolations.filter((v) => v.rule === "E02_UART_IO");
-  let ledCheckFail = "";
-  const ledComp = contract.components.find((c) => c.role === "led");
-  if (ledComp) {
-    const anodeNet = ledComp.pins.find((p) => p.pinNumber === "2" || p.logicalName === "A")?.connectedNet.required;
-    const limRes = contract.components.find(
-      (c) =>
-        c.role === "resistor" &&
-        c.pins.some((p) => p.connectedNet.required === anodeNet)
-    );
+  const ledFails: string[] = [];
+  const ledSummaries: string[] = [];
+  const railByNet = new Map(contract.powerRails.map((r) => [r.netName, r]));
+  const ledComps = contract.components.filter((c) => c.role === "led");
+  for (const ledComp of ledComps) {
+    const anodePin =
+      ledComp.pins.find((p) => p.datasheetFunction === "LED_ANODE" || /^A(NODE)?$/i.test(p.logicalName)) ??
+      ledComp.pins.find((p) => p.pinNumber === "2");
+    const anodeNet = anodePin?.connectedNet.required?.trim();
+    const limRes = anodeNet
+      ? contract.components.find(
+          (c) =>
+            c.role === "resistor" &&
+            c.pins.some((p) => p.connectedNet.required?.trim() === anodeNet)
+        )
+      : undefined;
+    const driveNet = limRes?.pins
+      .map((p) => p.connectedNet.required?.trim())
+      .find((n) => n && n !== anodeNet);
+
+    let driveV = 3.3;
+    if (driveNet) {
+      const rail = railByNet.get(driveNet);
+      if (rail) {
+        driveV = rail.nominalVoltageV;
+      } else {
+        for (const c of contract.components) {
+          const drvPin = c.pins.find(
+            (p) =>
+              p.connectedNet.required?.trim() === driveNet &&
+              p.voltageDomainV?.nominal !== undefined
+          );
+          if (drvPin?.voltageDomainV?.nominal !== undefined) {
+            driveV = drvPin.voltageDomainV.nominal;
+            break;
+          }
+        }
+      }
+    }
+
     const rOhm = limRes?.resistorSpec?.resistanceOhms ?? 0;
     const vf = spec?.parameters.ledForwardVoltageV ?? 2.0;
-    const iMa = rOhm > 0 ? ((3.3 - vf) / rOhm) * 1000 : Number.POSITIVE_INFINITY;
+    const iMa = rOhm > 0 ? ((driveV - vf) / rOhm) * 1000 : Number.POSITIVE_INFINITY;
     if (iMa < 0.3 || iMa > 10.0) {
-      ledCheckFail = `LED 驱动电流异常 (${Number.isFinite(iMa) ? `${iMa.toFixed(2)}mA` : "无串联限流电阻"})，需在 [0.3mA, 10mA] 安全区间`;
+      ledFails.push(
+        `${ledComp.designator} 驱动电流异常 (${Number.isFinite(iMa) ? `${iMa.toFixed(2)}mA @ ${driveV}V/${rOhm}Ω` : "无串联限流电阻"})，需在 [0.3mA, 10mA] 安全区间`
+      );
+    } else {
+      ledSummaries.push(`${ledComp.designator}=${iMa.toFixed(2)}mA@${driveV}V`);
     }
   }
   gates.push({
     gateId: "G05_INTERFACE_LEVELS",
-    title: "UART 方向/跨电压域兼容与 GPIO LED 限流安全校核",
-    verdict: e02Violations.length === 0 && !ledCheckFail ? "PASS" : "FAIL",
+    title: "UART 方向/跨电压域兼容与 GPIO/电源 LED 限流安全校核",
+    verdict: e02Violations.length === 0 && ledFails.length === 0 ? "PASS" : "FAIL",
     detail:
-      e02Violations.length === 0 && !ledCheckFail
-        ? "UART TX/RX 交叉互联且同处 3.3V CMOS 域，LED 限流电流处于安全可视范围。"
-        : [...e02Violations.map((v) => v.title), ledCheckFail].filter(Boolean).join("; "),
+      e02Violations.length === 0 && ledFails.length === 0
+        ? `接口逻辑域兼容无冲突${ledSummaries.length > 0 ? `，LED 限流 [${ledSummaries.join(", ")}] 处于安全可视范围` : ""}。`
+        : [...e02Violations.map((v) => v.title), ...ledFails].join("; "),
   });
 
   // G06: Protocol Topology (E01 USB-C Dual CC Rd, E03 I2C Pull-Up Rise Time, E07 MCU BOOT0/NRST/SWD)
@@ -1085,7 +1133,7 @@ export function runContractPreflight(
     verdict: topoViolations.length === 0 ? "PASS" : "FAIL",
     detail:
       topoViolations.length === 0
-        ? "双 CC 独立 5.1kΩ、1.5kΩ I²C 上拉 (t_r≈153ns≤300ns) 及 BOOT0/SWCLK 10kΩ 复用下拉全部达标。"
+        ? "USB-C CC、I²C 上拉与 MCU 最小系统拓扑全部达标。"
         : topoViolations.map((v) => v.title).join("; "),
   });
 
@@ -1099,23 +1147,50 @@ export function runContractPreflight(
     verdict: analogViolations.length === 0 ? "PASS" : "FAIL",
     detail:
       analogViolations.length === 0
-        ? "LDO 输出有效电容 5.50µF ≥ 4.7µF，MCU/CH340N/SHT40 均已分配独立 100nF X7R 高频去耦电容。"
+        ? "全部 LDO 偏压降额有效电容与 IC 高频去耦电容配置达标。"
         : analogViolations.map((v) => v.title).join("; "),
   });
 
-  // G08: Mechanical Board Envelope & Stackup
+  // G08: Mechanical Board Envelope, Per-Footprint Fit (allowing 90° rotation), & Screening Area Density
   const maxW = contract.boardConstraints.maxWidthMm ?? 100;
   const maxH = contract.boardConstraints.maxHeightMm ?? 100;
   const targetW = spec?.targetWidthMm ?? maxW;
   const targetH = spec?.targetHeightMm ?? maxH;
-  const sizeOk = targetW > 15 && targetH > 15 && targetW <= maxW + 1e-6 && targetH <= maxH + 1e-6;
+  const g08Fails: string[] = [];
+  if (!(targetW > 0 && targetH > 0 && targetW <= maxW + 1e-6 && targetH <= maxH + 1e-6)) {
+    g08Fails.push(`目标板框 ${targetW}×${targetH}mm 超出上限 ${maxW}×${maxH}mm 或尺寸非法`);
+  }
+
+  let areaDetail = "";
+  if (options?.footprintSizeMmByDesignator && targetW > 0 && targetH > 0) {
+    let totalFpArea = 0;
+    for (const [des, sz] of Object.entries(options.footprintSizeMmByDesignator)) {
+      const fits0 = sz.w <= targetW + 1e-6 && sz.h <= targetH + 1e-6;
+      const fits90 = sz.h <= targetW + 1e-6 && sz.w <= targetH + 1e-6;
+      if (!fits0 && !fits90) {
+        g08Fails.push(
+          `器件 ${des} 封装外框 ${sz.w.toFixed(2)}×${sz.h.toFixed(2)}mm 无法放入板框 ${targetW}×${targetH}mm（允许 90° 旋转）`
+        );
+      }
+      totalFpArea += sz.w * sz.h;
+    }
+    const boardArea = targetW * targetH;
+    const screenedArea = totalFpArea * PLACEMENT_DENSITY_FACTOR;
+    areaDetail = `；封装总面积 ${totalFpArea.toFixed(1)}mm² × ${PLACEMENT_DENSITY_FACTOR} = ${screenedArea.toFixed(1)}mm² vs 板面积 ${boardArea.toFixed(1)}mm²`;
+    if (screenedArea > boardArea + 1e-6) {
+      g08Fails.push(
+        `封装筛查面积 ${screenedArea.toFixed(1)}mm² (${totalFpArea.toFixed(1)}×${PLACEMENT_DENSITY_FACTOR}) 超过板面积 ${boardArea.toFixed(1)}mm²`
+      );
+    }
+  }
   gates.push({
     gateId: "G08_BOARD_ENVELOPE",
     title: "PCB 机械外框尺寸与叠层工艺包络校验",
-    verdict: sizeOk ? "PASS" : "FAIL",
-    detail: sizeOk
-      ? `目标板框 ${targetW}×${targetH}mm 满足 ≤${maxW}×${maxH}mm 约束 (${contract.boardConstraints.layers}L ${contract.boardConstraints.copperWeightOz}oz)。`
-      : `目标板框 ${targetW}×${targetH}mm 超出上限 ${maxW}×${maxH}mm 或尺寸非法。`,
+    verdict: g08Fails.length === 0 ? "PASS" : "FAIL",
+    detail:
+      g08Fails.length === 0
+        ? `目标板框 ${targetW}×${targetH}mm 满足 ≤${maxW}×${maxH}mm 约束 (${contract.boardConstraints.layers}L ${contract.boardConstraints.copperWeightOz}oz)${areaDetail}。`
+        : g08Fails.join("; "),
   });
 
   // G09: Supply-Chain Stock Readiness
@@ -1128,7 +1203,7 @@ export function runContractPreflight(
     verdict: s12Blocking.length === 0 ? "PASS" : "FAIL",
     detail:
       s12Blocking.length === 0
-        ? "全部选型器件立创商城库存充足，零缺货阻断项。"
+        ? "全部选型器件具备有效料号且零缺货阻断项。"
         : s12Blocking.map((v) => v.title).join("; "),
   });
 
@@ -1145,32 +1220,36 @@ export function runContractPreflight(
         : "存在缺少手册或规格书证据支撑的需求条款。",
   });
 
-  // G11: USB Data-Line ESD Protection Gate
+  // G11: USB Data-Line ESD Protection Gate (derived from actual USB2_FS interfaces & usb_c_receptacle diff_p/diff_n pins)
+  const usb2InterfaceNets = contract.interfaces
+    .filter((i) => i.protocol === "USB2_FS")
+    .flatMap((i) => Object.values(i.nets))
+    .map((n) => n.trim())
+    .filter((n) => n.length > 0);
   const usbConns = contract.components.filter((c) => c.role === "usb_c_receptacle");
-  const activeUsbDataNets = [
-    ...new Set(
-      usbConns.flatMap((u) =>
-        u.pins
-          .filter((p) => ["A6", "B6", "A7", "B7"].includes(p.pinNumber.toUpperCase()))
-          .map((p) => p.connectedNet.required?.trim() ?? "")
-          .filter((n) => n.length > 0)
-      )
-    ),
-  ];
-  const esdRequired = activeUsbDataNets.length > 0 && spec?.features.usbEsdProtection !== false;
+  const usbDiffPinNets = usbConns.flatMap((u) =>
+    u.pins
+      .filter((p) => p.electricalType === "diff_p" || p.electricalType === "diff_n")
+      .map((p) => p.connectedNet.required?.trim() ?? "")
+      .filter((n) => n.length > 0)
+  );
+  const activeUsbDataNets = [...new Set([...usb2InterfaceNets, ...usbDiffPinNets])];
+  const esdRequired = activeUsbDataNets.length > 0;
   const esdCoversAll =
     !esdRequired ||
-    contract.components.some((c) => {
-      if (c.role !== "esd_diode") return false;
-      const nets = new Set(c.pins.map((p) => p.connectedNet.required?.trim() ?? ""));
-      return activeUsbDataNets.every((n) => nets.has(n));
-    });
+    activeUsbDataNets.every((net) =>
+      contract.components.some(
+        (c) =>
+          c.role === "esd_diode" &&
+          c.pins.some((p) => p.connectedNet.required?.trim() === net)
+      )
+    );
   gates.push({
     gateId: "G11_USB_ESD",
     title: "USB D+/D- 静电保护 (ESD/TVS) 覆盖预检",
     verdict: esdCoversAll ? "PASS" : "FAIL",
     detail: !esdRequired
-      ? "未启用 USB 数据线 ESD 约束或无 USB 数据网络，跳过。"
+      ? "无活跃 USB 数据网络，跳过。"
       : esdCoversAll
         ? `已部署低电容 ESD 保护器件覆盖全部 USB 数据网络 (${activeUsbDataNets.join(", ")})。`
         : `缺少覆盖 ${activeUsbDataNets.join(", ")} 的 esd_diode 器件。`,
@@ -1317,3 +1396,6 @@ export function verifySynthesizedContractAgainstRequirements(
     entries,
   };
 }
+
+export * from "./power-budget.ts";
+export * from "./expand-blocks.ts";

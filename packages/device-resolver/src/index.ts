@@ -17,6 +17,7 @@ export * from "./decode.ts";
 export * from "./geometry.ts";
 export * from "./pin-binding.ts";
 export * from "./snapshot.ts";
+export * from "./catalog.ts";
 
 /**
  * Shared headless JS body to open a scratch project (required for `getGeometry`)

@@ -404,11 +404,68 @@ export function evaluateE04PowerTree(contract: HardwareContractDocument): RuleVi
     }
   }
 
-  // Check regulator max current vs connected rail peak current
+  // Check regulator Vin range (Buck/DC-DC) and max current vs connected output rail peak current
   for (const reg of contract.components) {
     if (!reg.regulatorSpec) continue;
-    const outPin = reg.pins.find((p) => p.electricalType === "power_out");
-    const outNet = outPin?.connectedNet.observed?.trim();
+
+    // For BUCK / DC-DC regulators, validate Vin range directly (no LDO dropout check)
+    if (reg.role === "dcdc" || reg.regulatorSpec.topology === "BUCK") {
+      const inPin = reg.pins.find((p) => p.electricalType === "power_in");
+      const inNet = inPin?.connectedNet.observed?.trim();
+      const inRail = inNet ? railMap.get(inNet) : undefined;
+      if (inRail) {
+        const vinMaxWorst = inRail.nominalVoltageV * (1 + inRail.tolerancePct / 100);
+        const vinMinWorst = inRail.nominalVoltageV * (1 - inRail.tolerancePct / 100);
+        if (
+          vinMaxWorst > reg.regulatorSpec.vinMaxV + 1e-6 ||
+          vinMinWorst < reg.regulatorSpec.vinMinV - 1e-6
+        ) {
+          out.push({
+            id: `E04-BUCKVIN-${reg.designator}`,
+            rule: "E04_POWER_TREE",
+            severity: "P0",
+            title: `${reg.designator} DC-DC 输入电压范围 [${vinMinWorst.toFixed(2)}V, ${vinMaxWorst.toFixed(2)}V] 超出额定区间 [${reg.regulatorSpec.vinMinV}V, ${reg.regulatorSpec.vinMaxV}V]`,
+            detail: `输入电源轨 '${inNet}' 最坏工况超出 Buck 转换器输入窗口。`,
+            affectedDesignators: [reg.designator],
+            affectedNets: inNet ? [inNet] : [],
+            evidence: [
+              {
+                sourceType: "vemre_formula",
+                documentId: "VEMRE-E04",
+                quoteOrFormula: `Vin_worst=[${vinMinWorst.toFixed(2)}, ${vinMaxWorst.toFixed(2)}]V vs [${reg.regulatorSpec.vinMinV}, ${reg.regulatorSpec.vinMaxV}]V`,
+              },
+            ],
+            suggestedFix: `更换宽输入耐压 DC-DC 或修正输入电源轨电压区间。`,
+          });
+        }
+      }
+    }
+
+    const outPins = reg.pins.filter((p) => p.electricalType === "power_out");
+    let outNet = outPins
+      .map((p) => p.connectedNet.observed?.trim())
+      .find((n) => n && railMap.has(n));
+
+    // Trace through series inductor for BUCK/DC-DC whose power_out pin is SW
+    if (!outNet && (reg.role === "dcdc" || reg.regulatorSpec.topology === "BUCK")) {
+      const swNets = new Set(
+        outPins.map((p) => p.connectedNet.observed?.trim()).filter((n): n is string => Boolean(n))
+      );
+      for (const comp of contract.components) {
+        if (comp.role !== "inductor") continue;
+        const nets = comp.pins
+          .map((p) => p.connectedNet.observed?.trim())
+          .filter((n): n is string => Boolean(n));
+        if (nets.some((n) => swNets.has(n))) {
+          const railHit = nets.find((n) => !swNets.has(n) && railMap.has(n));
+          if (railHit) {
+            outNet = railHit;
+            break;
+          }
+        }
+      }
+    }
+
     if (!outNet) continue;
     const rail = railMap.get(outNet);
     if (rail && rail.maxPeakCurrentMa > reg.regulatorSpec.maxOutputCurrentMa) {
@@ -456,7 +513,7 @@ export function evaluateE05LdoStability(contract: HardwareContractDocument): Rul
   const railMap = new Map(contract.powerRails.map((r) => [r.netName, r]));
 
   for (const ldo of contract.components) {
-    if (ldo.role !== "ldo" || !ldo.regulatorSpec) continue;
+    if (ldo.role !== "ldo" || !ldo.regulatorSpec || ldo.regulatorSpec.topology !== "LDO") continue;
     const spec = ldo.regulatorSpec;
     const outNets = [
       ...new Set(
