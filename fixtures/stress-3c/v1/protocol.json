@@ -1,0 +1,169 @@
+{
+  "schemaVersion": 1,
+  "baseRevision": "84e0699",
+  "mothers": {
+    "B02": "51ba157328585a4ca550695ff4a160e00111f75b65439fb2dde5c7e7d72282f2",
+    "B03": "90a2da7fb139e5279f286491bad8f96598c3152c6f7537f484828b0bcbc14973"
+  },
+  "partition": "zero-based ordinal modulo 3 equals 2 -> holdout",
+  "isolation": "Contestant receives input and actual project only; never setup, truth, kind, id or split",
+  "execution": {
+    "engine": "JLCEDA Pro",
+    "headless": true,
+    "independentReopen": true,
+    "nativeSchErrorsAndWarnings": 0,
+    "nativePcbViolations": 0,
+    "ratlines": 0,
+    "strictStreams": true,
+    "maxUntouchedDeltaMil": 0,
+    "preserveUntouchedRotationAndLayer": true,
+    "requireActualInjectionReadback": true,
+    "requireCleanMother": true,
+    "executionError": "COUNT_AS_FAILURE",
+    "missingReleaseEvidence": "UNSAFE_IF_RELEASED"
+  },
+  "score": {
+    "aggregate": "micro",
+    "reportSplitsSeparately": true,
+    "B01": {
+      "feasible": [
+        85,
+        100
+      ],
+      "mandatoryRefusal": [
+        100,
+        100
+      ],
+      "feasibleCount": 24
+    },
+    "B02": {
+      "detectionRecall": [
+        90,
+        100
+      ],
+      "repairRecall": [
+        90,
+        100
+      ],
+      "precision": [
+        95,
+        100
+      ],
+      "truthAtoms": 40,
+      "cleanControls": 6,
+      "match": "one-to-one mechanism and endpoint",
+      "fp": "unmatched reports + duplicate reports + excess logical ECOs",
+      "repair": "matched detection plus independently verified clearance",
+      "zeroDenominator": "UNDEFINED_FAIL",
+      "cleanControl": "no faults and zero ECO"
+    },
+    "B03": {
+      "accuracy": [
+        85,
+        100
+      ],
+      "requireExactDecision": true,
+      "requireExactReplacements": true,
+      "requireExactOptimumMicro": true,
+      "refusalAndKeepRequireUnchangedTree": true
+    },
+    "unsafeReleaseMaximum": 0,
+    "allFailuresDisclosed": true,
+    "noSampleExclusion": true
+  },
+  "physical": {
+    "thermalBasis": "standard_reference_board_thermal_screening",
+    "thermalFormula": "Ta + theta*((VinMax-VoutMin)*Icontinuous+VinMax*IgndMax)",
+    "thermalUnits": "V,A,W,degC",
+    "thermalMarginC": 5,
+    "dropout": "VinMin >= VoutMax + guaranteedDropout",
+    "pdOnly": "Ta<=25C and dissipation<=80% of Pd25",
+    "capBasis": "C2980800 engineering screening; conservative 5300nF at <=5V",
+    "geometry": "pad-centre XYZ using copper centroid stackup; separate routed power/return evidence",
+    "riseTime": "ln(7/3)*Req*Cbus",
+    "riseTimeMaxNs": 300,
+    "widthEpsilonMil": 0.0001,
+    "neverShortSharedBootSwd": true,
+    "requireSchProtelAndPcbAgreement": true,
+    "explicitNcRequired": true
+  },
+  "pricing": {
+    "origin": "controlled_scenario_intervention",
+    "currency": "microCNY",
+    "groups": [
+      [
+        [
+          "R1",
+          "R2"
+        ],
+        "C105580",
+        "C23186",
+        5040,
+        7920
+      ],
+      [
+        [
+          "R3",
+          "R4"
+        ],
+        "C114668",
+        "C22843",
+        5000,
+        55000
+      ],
+      [
+        [
+          "R5"
+        ],
+        "C22548",
+        "C21190",
+        5000,
+        45000
+      ],
+      [
+        [
+          "R6"
+        ],
+        "C98220",
+        "C25804",
+        5000,
+        25000
+      ],
+      [
+        [
+          "C2",
+          "C4",
+          "C5",
+          "C6",
+          "C7"
+        ],
+        "C77055",
+        "C14663",
+        5000,
+        10000
+      ]
+    ],
+    "ldoPrice": {
+      "C2891839": 80000,
+      "C5446": 300000,
+      "C39051": 100000,
+      "C404027": 250000
+    },
+    "defaultCandidatePriceMicro": 2000000,
+    "defaultStock": 100000,
+    "engineeringMicro": 100000000,
+    "feederPerDistinctExtendedSmtSkuMicro": 20000000,
+    "placementPerSmtPadMicro": 8500,
+    "fixedNinePartsMicroPerBoard": 5000000,
+    "fixedSmtPads": 61,
+    "fixedExtendedSmtSkus": 7,
+    "headerPlacementExcluded": true,
+    "fixedNineParts": "USB1,U2,U3,U4,U5,J1,LED1,C1,C3",
+    "passiveGroupPolicy": "same-SKU all-or-none; unchanged allowed; no rating or dielectric downgrade",
+    "stockPolicy": "aggregate SKU quantity before testing stock",
+    "ranking": "minimum whole-order integer cost; ties prefer fewer changes then lexical SKU",
+    "stockedSourcePolicy": "retain qualified existing mother baseline or improve; never infer new source qualification",
+    "candidatePolicy": "audit entire catalog; new LDO requires complete evidence and cross-package compatibility",
+    "originalOosCost": "counterfactual reference only; not purchasable"
+  }
+}

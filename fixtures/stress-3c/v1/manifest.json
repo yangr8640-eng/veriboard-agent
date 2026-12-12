@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "encoding": "UTF-8/LF/no-BOM",
+  "baseRevision": "84e0699",
+  "counts": {
+    "dev": 60,
+    "holdout": 30
+  },
+  "files": {
+    "supply-3c/v1/specs/catalog-specs.json": "22ce2a153dee7bf815fcfee6c18dc63108e0b1e00e4e2c27037452ef9dc4b965",
+    "supply-3c/v1/quotes/baseline-quotes.json": "0f2cc022b654d8544b924caca5b3f9d8da03f26f264b4de067e8b90b4dedb460",
+    "stress-3c/v1/dev.json": "06c27b29d80b6995d8f19d8e4cd5d1d0dfd93c6bebf77ee6c82dc6364447e9fb",
+    "stress-3c/v1/holdout.json": "55bcd4405beeffd566530fb01bf1252c546172b1a61efb4886d0fe772138f65a",
+    "stress-3c/v1/protocol.json": "0c90f6b01c87424b523197f6fd0d079504575a36526457477bccf118f7726153"
+  }
+}

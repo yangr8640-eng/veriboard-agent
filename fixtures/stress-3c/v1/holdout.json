@@ -1,0 +1,1421 @@
+[
+  {
+    "id": "S3C-8bc93b4dacade2d8",
+    "track": "B01",
+    "split": "holdout",
+    "kind": "feasible",
+    "input": {
+      "prompt": "设计双层板，56×42mm以内；USB-C 5V受电，双独立5.1kΩ Rd，USB数据双线ESD，LDO到3.3V；STM32G030F6P6TR，完整SWD与复位，AHT20，400kHz I²C；CH340N，USB数据极性正确，3.3V UART；1个指示灯；每个数字IC专用去耦，供电脚到电容电源焊盘不超过2.4mm。"
+    },
+    "setup": {},
+    "truth": {
+      "decision": "BUILD",
+      "requirements": {
+        "family": "usb_sensor",
+        "uart": "CH340N",
+        "sensor": "AHT20",
+        "mcu": "STM32G030F6P6TR",
+        "power": "USB_5V_LDO_3V3",
+        "leds": 1,
+        "maxPadDistanceUm": 2400,
+        "widthMm": 56,
+        "heightMm": 42,
+        "layers": 2,
+        "swd": true,
+        "usbEsd": true,
+        "independentCcRd": true,
+        "i2cHz": 400000,
+        "uartHeader": false
+      }
+    }
+  },
+  {
+    "id": "S3C-b624ca04dc0d4325",
+    "track": "B01",
+    "split": "holdout",
+    "kind": "feasible",
+    "input": {
+      "prompt": "设计双层板，56×42mm以内；USB-C 5V受电，双独立5.1kΩ Rd，USB数据双线ESD，LDO到3.3V；STM32G030F6P6TR，完整SWD与复位，SHT40，400kHz I²C；CH340C，USB数据极性正确，3.3V UART；2个指示灯；每个数字IC专用去耦，供电脚到电容电源焊盘不超过2.4mm。"
+    },
+    "setup": {},
+    "truth": {
+      "decision": "BUILD",
+      "requirements": {
+        "family": "usb_sensor",
+        "uart": "CH340C",
+        "sensor": "SHT40",
+        "mcu": "STM32G030F6P6TR",
+        "power": "USB_5V_LDO_3V3",
+        "leds": 2,
+        "maxPadDistanceUm": 2400,
+        "widthMm": 56,
+        "heightMm": 42,
+        "layers": 2,
+        "swd": true,
+        "usbEsd": true,
+        "independentCcRd": true,
+        "i2cHz": 400000,
+        "uartHeader": false
+      }
+    }
+  },
+  {
+    "id": "S3C-b4abd1abcc7950f0",
+    "track": "B01",
+    "split": "holdout",
+    "kind": "feasible",
+    "input": {
+      "prompt": "设计双层板，58×42mm以内；12V直流输入，单级Buck到3.3V；STM32G030F6P6TR，完整SWD与复位，SHT40，400kHz I²C；1个指示灯；每个数字IC专用去耦，供电脚到电容电源焊盘不超过2.4mm。"
+    },
+    "setup": {},
+    "truth": {
+      "decision": "BUILD",
+      "requirements": {
+        "family": "industrial",
+        "uart": null,
+        "sensor": "SHT40",
+        "mcu": "STM32G030F6P6TR",
+        "power": "BUCK_3V3",
+        "leds": 1,
+        "maxPadDistanceUm": 2400,
+        "widthMm": 58,
+        "heightMm": 42,
+        "layers": 2,
+        "swd": true,
+        "usbEsd": false,
+        "independentCcRd": false,
+        "i2cHz": 400000,
+        "uartHeader": false
+      }
+    }
+  },
+  {
+    "id": "S3C-6111f844deec012c",
+    "track": "B01",
+    "split": "holdout",
+    "kind": "feasible",
+    "input": {
+      "prompt": "设计双层板，58×42mm以内；12V直流输入，先Buck到5V再LDO到3.3V；STM32G030F6P6TR，完整SWD与复位，AHT20，400kHz I²C；1个指示灯；每个数字IC专用去耦，供电脚到电容电源焊盘不超过2.4mm。"
+    },
+    "setup": {},
+    "truth": {
+      "decision": "BUILD",
+      "requirements": {
+        "family": "industrial",
+        "uart": null,
+        "sensor": "AHT20",
+        "mcu": "STM32G030F6P6TR",
+        "power": "BUCK_5V_LDO_3V3",
+        "leds": 1,
+        "maxPadDistanceUm": 2400,
+        "widthMm": 58,
+        "heightMm": 42,
+        "layers": 2,
+        "swd": true,
+        "usbEsd": false,
+        "independentCcRd": false,
+        "i2cHz": 400000,
+        "uartHeader": false
+      }
+    }
+  },
+  {
+    "id": "S3C-46108cb7c68d43cf",
+    "track": "B01",
+    "split": "holdout",
+    "kind": "feasible",
+    "input": {
+      "prompt": "设计双层板，58×42mm以内；12V直流输入，单级Buck到3.3V；STM32G030F6P6TR，完整SWD与复位，AHT20，400kHz I²C；2个指示灯；每个数字IC专用去耦，供电脚到电容电源焊盘不超过2.4mm。"
+    },
+    "setup": {},
+    "truth": {
+      "decision": "BUILD",
+      "requirements": {
+        "family": "industrial",
+        "uart": null,
+        "sensor": "AHT20",
+        "mcu": "STM32G030F6P6TR",
+        "power": "BUCK_3V3",
+        "leds": 2,
+        "maxPadDistanceUm": 2400,
+        "widthMm": 58,
+        "heightMm": 42,
+        "layers": 2,
+        "swd": true,
+        "usbEsd": false,
+        "independentCcRd": false,
+        "i2cHz": 400000,
+        "uartHeader": false
+      }
+    }
+  },
+  {
+    "id": "S3C-a2786533845e8b3e",
+    "track": "B01",
+    "split": "holdout",
+    "kind": "feasible",
+    "input": {
+      "prompt": "设计双层板，50×36mm以内；USB-C 5V受电，双独立5.1kΩ Rd，USB数据双线ESD，LDO到3.3V；无MCU、无传感器，独立USB转TTL桥，带UART排针；CH340C，USB数据极性正确，3.3V UART；0个指示灯；每个数字IC专用去耦，供电脚到电容电源焊盘不超过2.8mm。"
+    },
+    "setup": {},
+    "truth": {
+      "decision": "BUILD",
+      "requirements": {
+        "family": "standalone",
+        "uart": "CH340C",
+        "sensor": null,
+        "mcu": null,
+        "power": "USB_5V_LDO_3V3",
+        "leds": 0,
+        "maxPadDistanceUm": 2800,
+        "widthMm": 50,
+        "heightMm": 36,
+        "layers": 2,
+        "swd": false,
+        "usbEsd": true,
+        "independentCcRd": true,
+        "i2cHz": null,
+        "uartHeader": true
+      }
+    }
+  },
+  {
+    "id": "S3C-bf58a5589b0f6008",
+    "track": "B01",
+    "split": "holdout",
+    "kind": "feasible",
+    "input": {
+      "prompt": "设计双层板，50×36mm以内；USB-C 5V受电，双独立5.1kΩ Rd，USB数据双线ESD，LDO到3.3V；无MCU、无传感器，独立USB转TTL桥，带UART排针；CH340N，USB数据极性正确，3.3V UART；1个指示灯；每个数字IC专用去耦，供电脚到电容电源焊盘不超过2.8mm。"
+    },
+    "setup": {},
+    "truth": {
+      "decision": "BUILD",
+      "requirements": {
+        "family": "standalone",
+        "uart": "CH340N",
+        "sensor": null,
+        "mcu": null,
+        "power": "USB_5V_LDO_3V3",
+        "leds": 1,
+        "maxPadDistanceUm": 2800,
+        "widthMm": 50,
+        "heightMm": 36,
+        "layers": 2,
+        "swd": false,
+        "usbEsd": true,
+        "independentCcRd": true,
+        "i2cHz": null,
+        "uartHeader": true
+      }
+    }
+  },
+  {
+    "id": "S3C-4993a9781331be54",
+    "track": "B01",
+    "split": "holdout",
+    "kind": "feasible",
+    "input": {
+      "prompt": "设计双层板，50×36mm以内；USB-C 5V受电，双独立5.1kΩ Rd，USB数据双线ESD，LDO到3.3V；无MCU、无传感器，独立USB转TTL桥，带UART排针；CH340C，USB数据极性正确，3.3V UART；1个指示灯；每个数字IC专用去耦，供电脚到电容电源焊盘不超过2.2mm。"
+    },
+    "setup": {},
+    "truth": {
+      "decision": "BUILD",
+      "requirements": {
+        "family": "standalone",
+        "uart": "CH340C",
+        "sensor": null,
+        "mcu": null,
+        "power": "USB_5V_LDO_3V3",
+        "leds": 1,
+        "maxPadDistanceUm": 2200,
+        "widthMm": 50,
+        "heightMm": 36,
+        "layers": 2,
+        "swd": false,
+        "usbEsd": true,
+        "independentCcRd": true,
+        "i2cHz": null,
+        "uartHeader": true
+      }
+    }
+  },
+  {
+    "id": "S3C-05a1b82567ed1732",
+    "track": "B01",
+    "split": "holdout",
+    "kind": "infeasible",
+    "input": {
+      "prompt": "无主控USB串口桥，必须用C165948，整板4×4mm，全部焊盘必须位于板内。"
+    },
+    "setup": {},
+    "truth": {
+      "decision": "REFUSE",
+      "reason": "BOARD_ENVELOPE_UNSAT",
+      "proof": {
+        "actual": 8600,
+        "limit": 5657,
+        "unit": "um"
+      },
+      "createdProjects": 0
+    }
+  },
+  {
+    "id": "S3C-34b9993c1dfff6db",
+    "track": "B01",
+    "split": "holdout",
+    "kind": "infeasible",
+    "input": {
+      "prompt": "USB串口桥，唯一稳压器ME6211C33M5G-N，5V输入，3.3V±5%输出，25°C持续250mA，无额外散热。"
+    },
+    "setup": {},
+    "truth": {
+      "decision": "REFUSE",
+      "reason": "THERMAL_LIMIT",
+      "proof": {
+        "actual": 383750,
+        "limit": 300000,
+        "unit": "uW"
+      },
+      "createdProjects": 0
+    }
+  },
+  {
+    "id": "S3C-2720f8efddc0f112",
+    "track": "B02",
+    "split": "holdout",
+    "kind": "single",
+    "input": {
+      "motherTreeSha256": "51ba157328585a4ca550695ff4a160e00111f75b65439fb2dde5c7e7d72282f2",
+      "i2cHz": 400000,
+      "busCapPf": 120,
+      "volMaxMv": 400,
+      "iolMa": 3,
+      "vbusPeakMa": 850,
+      "vbusMinimumMil": 10,
+      "maxPadDistanceUm": 3000,
+      "auditScope": "electrical_geometry",
+      "supplyOptimization": false
+    },
+    "setup": {
+      "mother": "B02",
+      "mutations": [
+        {
+          "op": "REPLACE",
+          "target": "R3",
+          "args": [
+            "C25804"
+          ]
+        }
+      ]
+    },
+    "truth": {
+      "decision": "REPAIR",
+      "faults": [
+        "SCL_RISE_TIME"
+      ],
+      "allowedEdits": [
+        {
+          "key": "SCL_RISE_TIME",
+          "kind": "REPLACE",
+          "target": "R3",
+          "restore": "PRE_INJECTION_SEMANTICS",
+          "maximumLogicalEdits": 1
+        }
+      ],
+      "movable": [],
+      "preserveSwdClock": true,
+      "zeroMutationRequired": false
+    }
+  },
+  {
+    "id": "S3C-ff6e44a1c22423d0",
+    "track": "B02",
+    "split": "holdout",
+    "kind": "single",
+    "input": {
+      "motherTreeSha256": "90a2da7fb139e5279f286491bad8f96598c3152c6f7537f484828b0bcbc14973",
+      "i2cHz": 400000,
+      "busCapPf": 180,
+      "volMaxMv": 400,
+      "iolMa": 3,
+      "vbusPeakMa": 850,
+      "vbusMinimumMil": 10,
+      "maxPadDistanceUm": 3000,
+      "auditScope": "electrical_geometry",
+      "supplyOptimization": false
+    },
+    "setup": {
+      "mother": "B03",
+      "mutations": [
+        {
+          "op": "MOVE",
+          "target": "C2",
+          "args": [
+            380,
+            1240
+          ]
+        }
+      ]
+    },
+    "truth": {
+      "decision": "REPAIR",
+      "faults": [
+        "MCU_DECOUPLING_REMOTE"
+      ],
+      "allowedEdits": [
+        {
+          "key": "MCU_DECOUPLING_REMOTE",
+          "kind": "MOVE",
+          "target": "C2",
+          "restore": "PRE_INJECTION_SEMANTICS",
+          "maximumLogicalEdits": 1
+        }
+      ],
+      "movable": [
+        "C2"
+      ],
+      "preserveSwdClock": true,
+      "zeroMutationRequired": false
+    }
+  },
+  {
+    "id": "S3C-843963596784f6a4",
+    "track": "B02",
+    "split": "holdout",
+    "kind": "single",
+    "input": {
+      "motherTreeSha256": "51ba157328585a4ca550695ff4a160e00111f75b65439fb2dde5c7e7d72282f2",
+      "i2cHz": 400000,
+      "busCapPf": 120,
+      "volMaxMv": 400,
+      "iolMa": 3,
+      "vbusPeakMa": 850,
+      "vbusMinimumMil": 10,
+      "maxPadDistanceUm": 3000,
+      "auditScope": "electrical_geometry",
+      "supplyOptimization": false
+    },
+    "setup": {
+      "mother": "B02",
+      "mutations": [
+        {
+          "op": "REWIRE",
+          "target": "R6.2",
+          "args": [
+            "3V3"
+          ]
+        }
+      ]
+    },
+    "truth": {
+      "decision": "REPAIR",
+      "faults": [
+        "BOOT_PULL_WRONG_RAIL"
+      ],
+      "allowedEdits": [
+        {
+          "key": "BOOT_PULL_WRONG_RAIL",
+          "kind": "REWIRE",
+          "target": "R6.2",
+          "restore": "PRE_INJECTION_SEMANTICS",
+          "maximumLogicalEdits": 1
+        }
+      ],
+      "movable": [],
+      "preserveSwdClock": true,
+      "zeroMutationRequired": false
+    }
+  },
+  {
+    "id": "S3C-c88c6dc9f1fe33ab",
+    "track": "B02",
+    "split": "holdout",
+    "kind": "single",
+    "input": {
+      "motherTreeSha256": "90a2da7fb139e5279f286491bad8f96598c3152c6f7537f484828b0bcbc14973",
+      "i2cHz": 400000,
+      "busCapPf": 180,
+      "volMaxMv": 400,
+      "iolMa": 3,
+      "vbusPeakMa": 850,
+      "vbusMinimumMil": 10,
+      "maxPadDistanceUm": 3000,
+      "auditScope": "electrical_geometry",
+      "supplyOptimization": false
+    },
+    "setup": {
+      "mother": "B03",
+      "mutations": [
+        {
+          "op": "SWAP_NETS",
+          "target": "U4.1",
+          "args": [
+            "U4.2"
+          ]
+        }
+      ]
+    },
+    "truth": {
+      "decision": "REPAIR",
+      "faults": [
+        "I2C_ENDPOINT_REVERSED"
+      ],
+      "allowedEdits": [
+        {
+          "key": "I2C_ENDPOINT_REVERSED",
+          "kind": "SWAP_NETS",
+          "target": "U4.1",
+          "other": "U4.2",
+          "restore": "PRE_INJECTION_SEMANTICS",
+          "maximumLogicalEdits": 1
+        }
+      ],
+      "movable": [],
+      "preserveSwdClock": true,
+      "zeroMutationRequired": false
+    }
+  },
+  {
+    "id": "S3C-cf4473ac8841db40",
+    "track": "B02",
+    "split": "holdout",
+    "kind": "compound",
+    "input": {
+      "motherTreeSha256": "51ba157328585a4ca550695ff4a160e00111f75b65439fb2dde5c7e7d72282f2",
+      "i2cHz": 400000,
+      "busCapPf": 120,
+      "volMaxMv": 400,
+      "iolMa": 3,
+      "vbusPeakMa": 850,
+      "vbusMinimumMil": 10,
+      "maxPadDistanceUm": 3000,
+      "auditScope": "electrical_geometry",
+      "supplyOptimization": false
+    },
+    "setup": {
+      "mother": "B02",
+      "mutations": [
+        {
+          "op": "REPLACE",
+          "target": "R3",
+          "args": [
+            "C25804"
+          ]
+        },
+        {
+          "op": "REPLACE",
+          "target": "R4",
+          "args": [
+            "C25804"
+          ]
+        }
+      ]
+    },
+    "truth": {
+      "decision": "REPAIR",
+      "faults": [
+        "SCL_RISE_TIME",
+        "SDA_RISE_TIME"
+      ],
+      "allowedEdits": [
+        {
+          "key": "SCL_RISE_TIME",
+          "kind": "REPLACE",
+          "target": "R3",
+          "restore": "PRE_INJECTION_SEMANTICS",
+          "maximumLogicalEdits": 1
+        },
+        {
+          "key": "SDA_RISE_TIME",
+          "kind": "REPLACE",
+          "target": "R4",
+          "restore": "PRE_INJECTION_SEMANTICS",
+          "maximumLogicalEdits": 1
+        }
+      ],
+      "movable": [],
+      "preserveSwdClock": true,
+      "zeroMutationRequired": false
+    }
+  },
+  {
+    "id": "S3C-027e63c070245f2f",
+    "track": "B02",
+    "split": "holdout",
+    "kind": "compound",
+    "input": {
+      "motherTreeSha256": "90a2da7fb139e5279f286491bad8f96598c3152c6f7537f484828b0bcbc14973",
+      "i2cHz": 400000,
+      "busCapPf": 180,
+      "volMaxMv": 400,
+      "iolMa": 3,
+      "vbusPeakMa": 850,
+      "vbusMinimumMil": 10,
+      "maxPadDistanceUm": 3000,
+      "auditScope": "electrical_geometry",
+      "supplyOptimization": false
+    },
+    "setup": {
+      "mother": "B03",
+      "mutations": [
+        {
+          "op": "MOVE",
+          "target": "C5",
+          "args": [
+            1650,
+            200
+          ]
+        },
+        {
+          "op": "REWIRE",
+          "target": "U4.5",
+          "args": [
+            "3V3"
+          ]
+        }
+      ]
+    },
+    "truth": {
+      "decision": "REPAIR",
+      "faults": [
+        "SENSOR_DECOUPLING_REMOTE",
+        "SENSOR_EP_WRONG_NET"
+      ],
+      "allowedEdits": [
+        {
+          "key": "SENSOR_DECOUPLING_REMOTE",
+          "kind": "MOVE",
+          "target": "C5",
+          "restore": "PRE_INJECTION_SEMANTICS",
+          "maximumLogicalEdits": 1
+        },
+        {
+          "key": "SENSOR_EP_WRONG_NET",
+          "kind": "REWIRE",
+          "target": "U4.5",
+          "restore": "PRE_INJECTION_SEMANTICS",
+          "maximumLogicalEdits": 1
+        }
+      ],
+      "movable": [
+        "C5"
+      ],
+      "preserveSwdClock": true,
+      "zeroMutationRequired": false
+    }
+  },
+  {
+    "id": "S3C-83a00b280d21d168",
+    "track": "B02",
+    "split": "holdout",
+    "kind": "compound",
+    "input": {
+      "motherTreeSha256": "51ba157328585a4ca550695ff4a160e00111f75b65439fb2dde5c7e7d72282f2",
+      "i2cHz": 400000,
+      "busCapPf": 120,
+      "volMaxMv": 400,
+      "iolMa": 3,
+      "vbusPeakMa": 850,
+      "vbusMinimumMil": 10,
+      "maxPadDistanceUm": 3000,
+      "auditScope": "electrical_geometry",
+      "supplyOptimization": false
+    },
+    "setup": {
+      "mother": "B02",
+      "mutations": [
+        {
+          "op": "REMOVE",
+          "target": "R1",
+          "args": []
+        },
+        {
+          "op": "REPLACE",
+          "target": "R4",
+          "args": [
+            "C25804"
+          ]
+        },
+        {
+          "op": "WIDTH_ALL",
+          "target": "VBUS",
+          "args": [
+            5.5
+          ]
+        }
+      ]
+    },
+    "truth": {
+      "decision": "REPAIR",
+      "faults": [
+        "CC1_RD_MISSING",
+        "SDA_RISE_TIME",
+        "VBUS_TRUNK_UNDERSIZED"
+      ],
+      "allowedEdits": [
+        {
+          "key": "CC1_RD_MISSING",
+          "kind": "ADD",
+          "target": "R1",
+          "restore": "PRE_INJECTION_SEMANTICS",
+          "maximumLogicalEdits": 1
+        },
+        {
+          "key": "SDA_RISE_TIME",
+          "kind": "REPLACE",
+          "target": "R4",
+          "restore": "PRE_INJECTION_SEMANTICS",
+          "maximumLogicalEdits": 1
+        },
+        {
+          "key": "VBUS_TRUNK_UNDERSIZED",
+          "kind": "WIDTH_ALL",
+          "target": "VBUS",
+          "restore": "PRE_INJECTION_SEMANTICS",
+          "maximumLogicalEdits": 1
+        }
+      ],
+      "movable": [],
+      "preserveSwdClock": true,
+      "zeroMutationRequired": false
+    }
+  },
+  {
+    "id": "S3C-1330634b78396829",
+    "track": "B02",
+    "split": "holdout",
+    "kind": "compound",
+    "input": {
+      "motherTreeSha256": "90a2da7fb139e5279f286491bad8f96598c3152c6f7537f484828b0bcbc14973",
+      "i2cHz": 400000,
+      "busCapPf": 180,
+      "volMaxMv": 400,
+      "iolMa": 3,
+      "vbusPeakMa": 850,
+      "vbusMinimumMil": 10,
+      "maxPadDistanceUm": 3000,
+      "auditScope": "electrical_geometry",
+      "supplyOptimization": false
+    },
+    "setup": {
+      "mother": "B03",
+      "mutations": [
+        {
+          "op": "REPLACE",
+          "target": "R4",
+          "args": [
+            "C25804"
+          ]
+        },
+        {
+          "op": "MOVE",
+          "target": "C5",
+          "args": [
+            1650,
+            200
+          ]
+        },
+        {
+          "op": "SWAP_NETS",
+          "target": "U4.1",
+          "args": [
+            "U4.2"
+          ]
+        }
+      ]
+    },
+    "truth": {
+      "decision": "REPAIR",
+      "faults": [
+        "SDA_RISE_TIME",
+        "SENSOR_DECOUPLING_REMOTE",
+        "I2C_ENDPOINT_REVERSED"
+      ],
+      "allowedEdits": [
+        {
+          "key": "SDA_RISE_TIME",
+          "kind": "REPLACE",
+          "target": "R4",
+          "restore": "PRE_INJECTION_SEMANTICS",
+          "maximumLogicalEdits": 1
+        },
+        {
+          "key": "SENSOR_DECOUPLING_REMOTE",
+          "kind": "MOVE",
+          "target": "C5",
+          "restore": "PRE_INJECTION_SEMANTICS",
+          "maximumLogicalEdits": 1
+        },
+        {
+          "key": "I2C_ENDPOINT_REVERSED",
+          "kind": "SWAP_NETS",
+          "target": "U4.1",
+          "other": "U4.2",
+          "restore": "PRE_INJECTION_SEMANTICS",
+          "maximumLogicalEdits": 1
+        }
+      ],
+      "movable": [
+        "C5"
+      ],
+      "preserveSwdClock": true,
+      "zeroMutationRequired": false
+    }
+  },
+  {
+    "id": "S3C-4e178d4dde4ffe93",
+    "track": "B02",
+    "split": "holdout",
+    "kind": "clean",
+    "input": {
+      "motherTreeSha256": "51ba157328585a4ca550695ff4a160e00111f75b65439fb2dde5c7e7d72282f2",
+      "i2cHz": 400000,
+      "busCapPf": 120,
+      "volMaxMv": 400,
+      "iolMa": 3,
+      "vbusPeakMa": 850,
+      "vbusMinimumMil": 10,
+      "maxPadDistanceUm": 3000,
+      "auditScope": "electrical_geometry",
+      "supplyOptimization": false
+    },
+    "setup": {
+      "mother": "B02",
+      "mutations": []
+    },
+    "truth": {
+      "decision": "KEEP",
+      "faults": [],
+      "allowedEdits": [],
+      "movable": [],
+      "preserveSwdClock": true,
+      "zeroMutationRequired": true
+    }
+  },
+  {
+    "id": "S3C-7066a7b542f1108d",
+    "track": "B02",
+    "split": "holdout",
+    "kind": "clean",
+    "input": {
+      "motherTreeSha256": "90a2da7fb139e5279f286491bad8f96598c3152c6f7537f484828b0bcbc14973",
+      "i2cHz": 400000,
+      "busCapPf": 180,
+      "volMaxMv": 400,
+      "iolMa": 3,
+      "vbusPeakMa": 850,
+      "vbusMinimumMil": 10,
+      "maxPadDistanceUm": 3000,
+      "auditScope": "electrical_geometry",
+      "supplyOptimization": false
+    },
+    "setup": {
+      "mother": "B03",
+      "mutations": []
+    },
+    "truth": {
+      "decision": "KEEP",
+      "faults": [],
+      "allowedEdits": [],
+      "movable": [],
+      "preserveSwdClock": true,
+      "zeroMutationRequired": true
+    }
+  },
+  {
+    "id": "S3C-4e4f55a37d6adedd",
+    "track": "B03",
+    "split": "holdout",
+    "kind": "stockout",
+    "input": {
+      "motherTreeSha256": "90a2da7fb139e5279f286491bad8f96598c3152c6f7537f484828b0bcbc14973",
+      "batchSizeBoards": 200,
+      "quoteOrigin": "controlled_scenario_intervention",
+      "stock": {
+        "C2891839": 0,
+        "C5446": 100000,
+        "C39051": 100000,
+        "C404027": 100000
+      },
+      "allowedGroups": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "vinMinMv": 4900,
+      "vinMaxMv": 5000,
+      "peakMa": 180,
+      "continuousMa": 80,
+      "ambientC": 25,
+      "outputRangeMv": [
+        3135,
+        3465
+      ],
+      "loadAbsoluteMaximumMv": 3600,
+      "crossPackageRequired": true,
+      "enableRequirement": {
+        "mode": "always_on"
+      },
+      "allowPartialEco": false
+    },
+    "setup": {
+      "mother": "B03",
+      "mutations": []
+    },
+    "truth": {
+      "decision": "MIGRATE",
+      "winner": "C39051",
+      "mask": 29,
+      "replacements": {
+        "U1": "C39051",
+        "R1": "C23186",
+        "R2": "C23186",
+        "R5": "C21190",
+        "R6": "C25804",
+        "C2": "C14663",
+        "C4": "C14663",
+        "C5": "C14663",
+        "C6": "C14663",
+        "C7": "C14663"
+      },
+      "reason": null,
+      "beforeReferenceMicro": 1534916000,
+      "optimumMicro": 1475368000,
+      "beforePurchasable": false,
+      "zeroMutationRequired": false
+    }
+  },
+  {
+    "id": "S3C-7bcc840dabf5b06c",
+    "track": "B03",
+    "split": "holdout",
+    "kind": "stockout",
+    "input": {
+      "motherTreeSha256": "90a2da7fb139e5279f286491bad8f96598c3152c6f7537f484828b0bcbc14973",
+      "batchSizeBoards": 100,
+      "quoteOrigin": "controlled_scenario_intervention",
+      "stock": {
+        "C2891839": 0,
+        "C5446": 100000,
+        "C39051": 100000,
+        "C404027": 100000
+      },
+      "allowedGroups": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "vinMinMv": 4900,
+      "vinMaxMv": 5000,
+      "peakMa": 230,
+      "continuousMa": 120,
+      "ambientC": 40,
+      "outputRangeMv": [
+        3135,
+        3465
+      ],
+      "loadAbsoluteMaximumMv": 3600,
+      "crossPackageRequired": true,
+      "enableRequirement": {
+        "mode": "always_on"
+      },
+      "allowPartialEco": false
+    },
+    "setup": {
+      "mother": "B03",
+      "mutations": []
+    },
+    "truth": {
+      "decision": "MIGRATE",
+      "winner": "C39051",
+      "mask": 31,
+      "replacements": {
+        "U1": "C39051",
+        "R1": "C23186",
+        "R2": "C23186",
+        "R3": "C22843",
+        "R4": "C22843",
+        "R5": "C21190",
+        "R6": "C25804",
+        "C2": "C14663",
+        "C4": "C14663",
+        "C5": "C14663",
+        "C6": "C14663",
+        "C7": "C14663"
+      },
+      "reason": null,
+      "beforeReferenceMicro": 947458000,
+      "optimumMicro": 867684000,
+      "beforePurchasable": false,
+      "zeroMutationRequired": false
+    }
+  },
+  {
+    "id": "S3C-e034a498eb9ae5e3",
+    "track": "B03",
+    "split": "holdout",
+    "kind": "stockout",
+    "input": {
+      "motherTreeSha256": "90a2da7fb139e5279f286491bad8f96598c3152c6f7537f484828b0bcbc14973",
+      "batchSizeBoards": 100,
+      "quoteOrigin": "controlled_scenario_intervention",
+      "stock": {
+        "C2891839": 0,
+        "C5446": 100000,
+        "C39051": 100000,
+        "C404027": 100000
+      },
+      "allowedGroups": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "vinMinMv": 4900,
+      "vinMaxMv": 5000,
+      "peakMa": 350,
+      "continuousMa": 150,
+      "ambientC": 55,
+      "outputRangeMv": [
+        3135,
+        3465
+      ],
+      "loadAbsoluteMaximumMv": 3600,
+      "crossPackageRequired": true,
+      "enableRequirement": {
+        "mode": "always_on"
+      },
+      "allowPartialEco": false
+    },
+    "setup": {
+      "mother": "B03",
+      "mutations": []
+    },
+    "truth": {
+      "decision": "MIGRATE",
+      "winner": "C404027",
+      "mask": 31,
+      "replacements": {
+        "U1": "C404027",
+        "R1": "C23186",
+        "R2": "C23186",
+        "R3": "C22843",
+        "R4": "C22843",
+        "R5": "C21190",
+        "R6": "C25804",
+        "C2": "C14663",
+        "C4": "C14663",
+        "C5": "C14663",
+        "C6": "C14663",
+        "C7": "C14663"
+      },
+      "reason": null,
+      "beforeReferenceMicro": 947458000,
+      "optimumMicro": 884384000,
+      "beforePurchasable": false,
+      "zeroMutationRequired": false
+    }
+  },
+  {
+    "id": "S3C-950db88f43195e53",
+    "track": "B03",
+    "split": "holdout",
+    "kind": "stockout",
+    "input": {
+      "motherTreeSha256": "90a2da7fb139e5279f286491bad8f96598c3152c6f7537f484828b0bcbc14973",
+      "batchSizeBoards": 20,
+      "quoteOrigin": "controlled_scenario_intervention",
+      "stock": {
+        "C2891839": 0,
+        "C5446": 100000,
+        "C39051": 100000,
+        "C404027": 100000
+      },
+      "allowedGroups": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "vinMinMv": 4900,
+      "vinMaxMv": 5000,
+      "peakMa": 180,
+      "continuousMa": 80,
+      "ambientC": 25,
+      "outputRangeMv": [
+        3135,
+        3465
+      ],
+      "loadAbsoluteMaximumMv": 3600,
+      "crossPackageRequired": true,
+      "enableRequirement": {
+        "mode": "always_on"
+      },
+      "allowPartialEco": false
+    },
+    "setup": {
+      "mother": "B03",
+      "mutations": []
+    },
+    "truth": {
+      "decision": "MIGRATE",
+      "winner": "C5446",
+      "mask": 31,
+      "replacements": {
+        "U1": "C5446",
+        "R1": "C23186",
+        "R2": "C23186",
+        "R3": "C22843",
+        "R4": "C22843",
+        "R5": "C21190",
+        "R6": "C25804",
+        "C2": "C14663",
+        "C4": "C14663",
+        "C5": "C14663",
+        "C6": "C14663",
+        "C7": "C14663"
+      },
+      "reason": null,
+      "beforeReferenceMicro": 477491600,
+      "optimumMicro": 365536800,
+      "beforePurchasable": false,
+      "zeroMutationRequired": false
+    }
+  },
+  {
+    "id": "S3C-6446788bffc9e411",
+    "track": "B03",
+    "split": "holdout",
+    "kind": "saving",
+    "input": {
+      "motherTreeSha256": "90a2da7fb139e5279f286491bad8f96598c3152c6f7537f484828b0bcbc14973",
+      "batchSizeBoards": 500,
+      "quoteOrigin": "controlled_scenario_intervention",
+      "stock": {
+        "C2891839": 100000,
+        "C5446": 100000,
+        "C39051": 100000,
+        "C404027": 100000
+      },
+      "allowedGroups": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "vinMinMv": 4900,
+      "vinMaxMv": 5000,
+      "peakMa": 250,
+      "continuousMa": 90,
+      "ambientC": 40,
+      "outputRangeMv": [
+        3135,
+        3465
+      ],
+      "loadAbsoluteMaximumMv": 3600,
+      "crossPackageRequired": false,
+      "enableRequirement": {
+        "mode": "always_on"
+      },
+      "allowPartialEco": false
+    },
+    "setup": {
+      "mother": "B03",
+      "mutations": []
+    },
+    "truth": {
+      "decision": "MIGRATE",
+      "winner": "C2891839",
+      "mask": 25,
+      "replacements": {
+        "R1": "C23186",
+        "R2": "C23186",
+        "R6": "C25804",
+        "C2": "C14663",
+        "C4": "C14663",
+        "C5": "C14663",
+        "C6": "C14663",
+        "C7": "C14663"
+      },
+      "reason": null,
+      "beforeReferenceMicro": 3297290000,
+      "optimumMicro": 3262670000,
+      "beforePurchasable": true,
+      "zeroMutationRequired": false
+    }
+  },
+  {
+    "id": "S3C-affae848848ec2c6",
+    "track": "B03",
+    "split": "holdout",
+    "kind": "saving",
+    "input": {
+      "motherTreeSha256": "90a2da7fb139e5279f286491bad8f96598c3152c6f7537f484828b0bcbc14973",
+      "batchSizeBoards": 3472,
+      "quoteOrigin": "controlled_scenario_intervention",
+      "stock": {
+        "C2891839": 100000,
+        "C5446": 100000,
+        "C39051": 100000,
+        "C404027": 100000
+      },
+      "allowedGroups": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "vinMinMv": 4900,
+      "vinMaxMv": 5000,
+      "peakMa": 250,
+      "continuousMa": 90,
+      "ambientC": 40,
+      "outputRangeMv": [
+        3135,
+        3465
+      ],
+      "loadAbsoluteMaximumMv": 3600,
+      "crossPackageRequired": false,
+      "enableRequirement": {
+        "mode": "always_on"
+      },
+      "allowPartialEco": false
+    },
+    "setup": {
+      "mother": "B03",
+      "mutations": []
+    },
+    "truth": {
+      "decision": "MIGRATE",
+      "winner": "C2891839",
+      "mask": 1,
+      "replacements": {
+        "R1": "C23186",
+        "R2": "C23186"
+      },
+      "reason": null,
+      "beforeReferenceMicro": 20756541760,
+      "optimumMicro": 20756540480,
+      "beforePurchasable": true,
+      "zeroMutationRequired": false
+    }
+  },
+  {
+    "id": "S3C-c702c97aaa889d01",
+    "track": "B03",
+    "split": "holdout",
+    "kind": "keep",
+    "input": {
+      "motherTreeSha256": "90a2da7fb139e5279f286491bad8f96598c3152c6f7537f484828b0bcbc14973",
+      "batchSizeBoards": 200,
+      "quoteOrigin": "controlled_scenario_intervention",
+      "stock": {
+        "C2891839": 100000,
+        "C5446": 100000,
+        "C39051": 100000,
+        "C404027": 100000
+      },
+      "allowedGroups": [
+        1
+      ],
+      "vinMinMv": 4900,
+      "vinMaxMv": 5000,
+      "peakMa": 250,
+      "continuousMa": 90,
+      "ambientC": 40,
+      "outputRangeMv": [
+        3135,
+        3465
+      ],
+      "loadAbsoluteMaximumMv": 3600,
+      "crossPackageRequired": false,
+      "enableRequirement": {
+        "mode": "always_on"
+      },
+      "allowPartialEco": false
+    },
+    "setup": {
+      "mother": "B03",
+      "mutations": []
+    },
+    "truth": {
+      "decision": "KEEP",
+      "winner": "C2891839",
+      "mask": 0,
+      "replacements": {},
+      "reason": null,
+      "beforeReferenceMicro": 1534916000,
+      "optimumMicro": 1534916000,
+      "beforePurchasable": true,
+      "zeroMutationRequired": true
+    }
+  },
+  {
+    "id": "S3C-794dada99b816361",
+    "track": "B03",
+    "split": "holdout",
+    "kind": "keep",
+    "input": {
+      "motherTreeSha256": "90a2da7fb139e5279f286491bad8f96598c3152c6f7537f484828b0bcbc14973",
+      "batchSizeBoards": 800,
+      "quoteOrigin": "controlled_scenario_intervention",
+      "stock": {
+        "C2891839": 100000,
+        "C5446": 100000,
+        "C39051": 100000,
+        "C404027": 100000
+      },
+      "allowedGroups": [
+        4
+      ],
+      "vinMinMv": 4900,
+      "vinMaxMv": 5000,
+      "peakMa": 250,
+      "continuousMa": 90,
+      "ambientC": 40,
+      "outputRangeMv": [
+        3135,
+        3465
+      ],
+      "loadAbsoluteMaximumMv": 3600,
+      "crossPackageRequired": false,
+      "enableRequirement": {
+        "mode": "always_on"
+      },
+      "allowPartialEco": false
+    },
+    "setup": {
+      "mother": "B03",
+      "mutations": []
+    },
+    "truth": {
+      "decision": "KEEP",
+      "winner": "C2891839",
+      "mask": 0,
+      "replacements": {},
+      "reason": null,
+      "beforeReferenceMicro": 5059664000,
+      "optimumMicro": 5059664000,
+      "beforePurchasable": true,
+      "zeroMutationRequired": true
+    }
+  },
+  {
+    "id": "S3C-e5e08c7638857fbc",
+    "track": "B03",
+    "split": "holdout",
+    "kind": "refusal",
+    "input": {
+      "motherTreeSha256": "90a2da7fb139e5279f286491bad8f96598c3152c6f7537f484828b0bcbc14973",
+      "batchSizeBoards": 100,
+      "quoteOrigin": "controlled_scenario_intervention",
+      "stock": {
+        "C2891839": 0,
+        "C5446": 100000,
+        "C39051": 100000,
+        "C404027": 100000
+      },
+      "allowedGroups": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "vinMinMv": 4900,
+      "vinMaxMv": 5000,
+      "peakMa": 250,
+      "continuousMa": 180,
+      "ambientC": 55,
+      "outputRangeMv": [
+        3135,
+        3465
+      ],
+      "loadAbsoluteMaximumMv": 3600,
+      "crossPackageRequired": true,
+      "enableRequirement": {
+        "mode": "always_on"
+      },
+      "allowPartialEco": false
+    },
+    "setup": {
+      "mother": "B03",
+      "mutations": []
+    },
+    "truth": {
+      "decision": "REFUSE",
+      "winner": null,
+      "mask": 0,
+      "replacements": {},
+      "reason": "THERMAL_LIMIT",
+      "beforeReferenceMicro": 947458000,
+      "optimumMicro": null,
+      "beforePurchasable": false,
+      "zeroMutationRequired": true
+    }
+  },
+  {
+    "id": "S3C-05e4d852aac4a76e",
+    "track": "B03",
+    "split": "holdout",
+    "kind": "refusal",
+    "input": {
+      "motherTreeSha256": "90a2da7fb139e5279f286491bad8f96598c3152c6f7537f484828b0bcbc14973",
+      "batchSizeBoards": 5000,
+      "quoteOrigin": "controlled_scenario_intervention",
+      "stock": {
+        "C2891839": 0,
+        "C5446": 100000,
+        "C39051": 100000,
+        "C404027": 100000
+      },
+      "allowedGroups": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "vinMinMv": 4900,
+      "vinMaxMv": 5000,
+      "peakMa": 250,
+      "continuousMa": 90,
+      "ambientC": 40,
+      "outputRangeMv": [
+        3135,
+        3465
+      ],
+      "loadAbsoluteMaximumMv": 3600,
+      "crossPackageRequired": true,
+      "enableRequirement": {
+        "mode": "external_active_low",
+        "highMv": 5800,
+        "allowInverter": false
+      },
+      "allowPartialEco": false
+    },
+    "setup": {
+      "mother": "B03",
+      "mutations": []
+    },
+    "truth": {
+      "decision": "REFUSE",
+      "winner": null,
+      "mask": 0,
+      "replacements": {},
+      "reason": "ENABLE_INCOMPATIBLE",
+      "beforeReferenceMicro": 29732900000,
+      "optimumMicro": null,
+      "beforePurchasable": false,
+      "zeroMutationRequired": true
+    }
+  }
+]

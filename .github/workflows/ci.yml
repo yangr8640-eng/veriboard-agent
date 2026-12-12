@@ -66,3 +66,10 @@ jobs:
           assert.equal(s.records.length,16);
           assert.ok(s.records.every(r=>r.status==='LLM_REQUIRED' && r.synthesisCalls===0));
           "
+
+      - name: Verify frozen Sprint 3C 90-scenario manifest and holdout SHA-256
+        env:
+          VB3C_MANIFEST_SHA256: "2551cef103cd147ce46492422d01d1cbb8540601c6e2455924c59891234a485c"
+        run: |
+          echo "55bcd4405beeffd566530fb01bf1252c546172b1a61efb4886d0fe772138f65a  fixtures/stress-3c/v1/holdout.json" | sha256sum --check --strict
+          npm run verify:3c:freeze

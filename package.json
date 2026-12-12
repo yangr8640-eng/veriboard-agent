@@ -24,6 +24,7 @@
     "bench:all:replay": "node apps/cli/src/index.ts bench all --llm=replay",
     "bench:all:live": "node apps/cli/src/index.ts bench all --llm=live",
     "verify:cache": "node scripts/verify-llm-cache.ts",
+    "verify:3c:freeze": "node scripts/3c/verify-freeze.ts",
     "test:3b": "node --test packages/planner/test/enumerate.test.ts scripts/test-eval-3b-negatives.ts",
     "eval:3b:off": "node scripts/eval-unseen-3b.ts --llm=off",
     "eval:3b:live": "node scripts/eval-unseen-3b.ts --llm=live",
