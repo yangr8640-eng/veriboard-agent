@@ -163,8 +163,49 @@ export function synthesizeRepairEcoPlan(
 
       case "E06_DECOUPLING_3D": {
         const icDes = v.affectedDesignators[0];
-        const capDes = v.affectedDesignators[1];
-        if (icDes && capDes) {
+        const railNet = v.affectedNets[0];
+        const e05TargetCaps = new Set(
+          violations
+            .filter((ov) => ov.rule === "E05_LDO_STABILITY")
+            .map((ov) => ov.affectedDesignators.find((d) => d.startsWith("C")))
+            .filter((d): d is string => Boolean(d))
+        );
+
+        let chosenCapDes = v.affectedDesignators[1];
+        if (icDes && railNet) {
+          const otherIcs = contract.components.filter(
+            (c) =>
+              c.designator !== icDes &&
+              (c.role === "mcu" || c.role === "sensor" || c.role === "usb_uart_bridge")
+          );
+          const candidateCaps = contract.components.filter((c) => {
+            if (c.role !== "capacitor" || e05TargetCaps.has(c.designator)) return false;
+            if ((c.capacitorSpec?.nominalUf ?? 0.1) > 2.2) return false;
+            const n0 = c.pins[0]?.connectedNet.observed?.trim() ?? "";
+            const n1 = c.pins[1]?.connectedNet.observed?.trim() ?? "";
+            const onRail =
+              (n0 === railNet && /^GND|VSS/i.test(n1)) ||
+              (n1 === railNet && /^GND|VSS/i.test(n0));
+            if (!onRail) return false;
+
+            // Do not steal a decoupling cap already anchored <=3.0mm to another IC!
+            const capPad =
+              c.pcbPlacement?.pads.find((p) => p.netName === railNet) ?? c.pcbPlacement?.pads[0];
+            if (!capPad) return true;
+            const anchoredElsewhere = otherIcs.some((oic) =>
+              (oic.pcbPlacement?.pads ?? []).some((opad) => {
+                if (opad.netName !== railNet) return false;
+                return Math.hypot(capPad.xMil - opad.xMil, capPad.yMil - opad.yMil) * 0.0254 <= 3.0;
+              })
+            );
+            return !anchoredElsewhere;
+          });
+          if (candidateCaps[0]) {
+            chosenCapDes = candidateCaps[0].designator;
+          }
+        }
+
+        if (icDes && chosenCapDes) {
           const ic = contract.components.find((c) => c.designator === icDes);
           const targetPad = ic?.pcbPlacement?.pads.find((p) =>
             v.affectedNets.includes(p.netName)
@@ -172,9 +213,9 @@ export function synthesizeRepairEcoPlan(
           ops.push({
             opId: nextId(),
             kind: "MOVE_PCB_COMPONENT",
-            rationale: `将远离电源脚的去耦电容 ${capDes} 贴近移动至 ${icDes} 供电焊盘 ≤1.8mm 范围内，最小化高频去耦回路电感`,
+            rationale: `将远离电源脚的孤立去耦电容 ${chosenCapDes} 贴近移动至 ${icDes} 供电焊盘 ≤2.2mm 范围内（不挪用其他芯片已就位去耦电容），最小化高频去耦回路电感`,
             addressesViolationIds: [v.id],
-            targetRef: capDes,
+            targetRef: chosenCapDes,
             payload: {
               anchorComponent: icDes,
               targetXMil: (targetPad?.xMil ?? ic?.pcbPlacement?.xMil ?? 500) - 55,

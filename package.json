@@ -15,7 +15,12 @@
   "scripts": {
     "veriboard": "node apps/cli/src/index.ts",
     "doctor": "node apps/cli/src/index.ts doctor",
+    "create": "node apps/cli/src/index.ts create",
+    "migrate": "node apps/cli/src/index.ts migrate",
+    "bench:b01": "node apps/cli/src/index.ts bench B01",
     "bench:b02": "node apps/cli/src/index.ts bench B02",
+    "bench:b03": "node apps/cli/src/index.ts bench B03",
+    "bench:all": "node apps/cli/src/index.ts bench all",
     "test": "node --test \"packages/**/test/*.test.ts\""
   }
 }

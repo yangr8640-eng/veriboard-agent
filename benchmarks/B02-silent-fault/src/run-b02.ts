@@ -142,7 +142,16 @@ async function runAutoRouteJob(pcbDoc, engineConfig) {
 }
 
 async function attachAlignedNetPort(pinInfo, netName) {
-  const isHorizontal = Math.abs(pinInfo.dx) >= Math.abs(pinInfo.dy) && pinInfo.dx !== 0;
+  let isHorizontal;
+  if (Math.abs(pinInfo.dx) < 5) {
+    isHorizontal = false;
+  } else if (Math.abs(pinInfo.dy) < 5 || (pinInfo.sameXCount ?? 0) > (pinInfo.sameYCount ?? 0)) {
+    isHorizontal = true;
+  } else if ((pinInfo.sameYCount ?? 0) > (pinInfo.sameXCount ?? 0)) {
+    isHorizontal = false;
+  } else {
+    isHorizontal = Math.abs(pinInfo.dx) >= Math.abs(pinInfo.dy);
+  }
   const rot = isHorizontal ? (pinInfo.dx > 0 ? 0 : 180) : (pinInfo.dy >= 0 ? 90 : 270);
   const endX = isHorizontal ? pinInfo.x + (pinInfo.dx > 0 ? 20 : -20) : pinInfo.x;
   const endY = isHorizontal ? pinInfo.y : pinInfo.y + (pinInfo.dy >= 0 ? 20 : -20);
@@ -213,14 +222,22 @@ for (const [des, libRef, cx, cy, valText] of placements) {
   await eda.sch_PrimitiveComponent.modify(pid, { designator: des, otherProperty: pre });
 
   const pins = await eda.sch_PrimitiveComponent.getAllPinsByPrimitiveId(pid);
+  const rawPinCoords = pins.map((p) => ({
+    p,
+    num: String(p.getState_PinNumber()),
+    x: Number(p.getState_X()),
+    y: Number(p.getState_Y()),
+  }));
   pinLookup[des] = {};
-  for (const p of pins) {
-    pinLookup[des][String(p.getState_PinNumber())] = {
-      pinObj: p,
-      x: Number(p.getState_X()),
-      y: Number(p.getState_Y()),
-      dx: Number(p.getState_X()) - cx,
-      dy: Number(p.getState_Y()) - cy,
+  for (const item of rawPinCoords) {
+    pinLookup[des][item.num] = {
+      pinObj: item.p,
+      x: item.x,
+      y: item.y,
+      dx: item.x - cx,
+      dy: item.y - cy,
+      sameXCount: rawPinCoords.filter((o) => Math.abs(o.x - item.x) < 1).length,
+      sameYCount: rawPinCoords.filter((o) => Math.abs(o.y - item.y) < 1).length,
     };
   }
 }
@@ -433,7 +450,16 @@ async function runAutoRouteJob(pcbDoc, engineConfig) {
 }
 
 async function attachAlignedNetPort(pinInfo, netName) {
-  const isHorizontal = Math.abs(pinInfo.dx) >= Math.abs(pinInfo.dy) && pinInfo.dx !== 0;
+  let isHorizontal;
+  if (Math.abs(pinInfo.dx) < 5) {
+    isHorizontal = false;
+  } else if (Math.abs(pinInfo.dy) < 5 || (pinInfo.sameXCount ?? 0) > (pinInfo.sameYCount ?? 0)) {
+    isHorizontal = true;
+  } else if ((pinInfo.sameYCount ?? 0) > (pinInfo.sameXCount ?? 0)) {
+    isHorizontal = false;
+  } else {
+    isHorizontal = Math.abs(pinInfo.dx) >= Math.abs(pinInfo.dy);
+  }
   const rot = isHorizontal ? (pinInfo.dx > 0 ? 0 : 180) : (pinInfo.dy >= 0 ? 90 : 270);
   const endX = isHorizontal ? pinInfo.x + (pinInfo.dx > 0 ? 20 : -20) : pinInfo.x;
   const endY = isHorizontal ? pinInfo.y : pinInfo.y + (pinInfo.dy >= 0 ? 20 : -20);
@@ -502,7 +528,18 @@ async function rewirePinNetInPlace(des, pinNum, newNetName) {
   const py = Number(pin.getState_Y());
   const dx = px - cx;
   const dy = py - cy;
-  const isHorizontal = Math.abs(dx) >= Math.abs(dy) && dx !== 0;
+  const sameXCount = pins.filter((o) => Math.abs(Number(o.getState_X()) - px) < 1).length;
+  const sameYCount = pins.filter((o) => Math.abs(Number(o.getState_Y()) - py) < 1).length;
+  let isHorizontal;
+  if (Math.abs(dx) < 5) {
+    isHorizontal = false;
+  } else if (Math.abs(dy) < 5 || sameXCount > sameYCount) {
+    isHorizontal = true;
+  } else if (sameYCount > sameXCount) {
+    isHorizontal = false;
+  } else {
+    isHorizontal = Math.abs(dx) >= Math.abs(dy);
+  }
   const endX = isHorizontal ? px + (dx > 0 ? 20 : -20) : px;
   const endY = isHorizontal ? py : py + (dy >= 0 ? 20 : -20);
 

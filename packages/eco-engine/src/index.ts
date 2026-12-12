@@ -454,10 +454,12 @@ export async function writeEvidencePack(params: {
 </body>
 </html>`;
 
-  await writeFile(htmlReportPath, html, "utf8");
+    await writeFile(htmlReportPath, html, "utf8");
   return {
     outputDir: params.outputDir,
     htmlReportPath,
     manufacturing: params.manufacturing,
   };
 }
+
+export * from "./ablation-report.ts";
