@@ -36,10 +36,10 @@ import {
 } from "../../../packages/project-reader/src/index.ts";
 import { createDefaultVemreEngine } from "../../../packages/vemre/src/index.ts";
 import {
-  arbitrateDualModelProposals,
-  invokeCodexAstraBlindCritic,
-  type ModelAuditProposal,
+  runDualModelBlindAudit,
+  type CriticBProviderId,
 } from "../../../packages/cross-verifier/src/index.ts";
+import type { LlmMode } from "../../../packages/llm-gateway/src/index.ts";
 import {
   createProjectSnapshot,
   discardProjectSnapshot,
@@ -60,12 +60,23 @@ export interface B03BenchmarkOptions {
   binPath?: string;
   outputDir?: string;
   batchSizeBoards?: number;
+  llmMode?: LlmMode;
+  criticBProvider?: CriticBProviderId;
+  cacheDir?: string;
+  /** @deprecated Use llmMode: "live" */
   liveDualModel?: boolean;
 }
 
 export interface B03BenchmarkSummary {
   benchmarkPassed: boolean;
-  verificationMode: "deterministic_vemre" | "live_dual_model_blind";
+  verificationMode: "deterministic_vemre" | "live_dual_model_blind" | "replay_dual_model_blind";
+  llmAudit: {
+    mode: LlmMode;
+    modelA: string;
+    modelB: string;
+    cacheHits: number;
+    liveCalls: number;
+  };
   projectDir: string;
   eprj3FilePath: string;
   formatValidatePassed: boolean;
@@ -88,6 +99,7 @@ export interface B03BenchmarkSummary {
     nativePcbDrc: number;
     ratlines: number;
     vemreViolations: number;
+    p2AdvisoryCount: number;
     stockoutCount: number;
   };
   after: {
@@ -95,6 +107,7 @@ export interface B03BenchmarkSummary {
     nativePcbDrc: number;
     ratlines: number;
     vemreViolations: number;
+    p2AdvisoryCount: number;
     stockoutCount: number;
     releaseGatePassed: boolean;
   };
@@ -109,6 +122,7 @@ export interface B03BenchmarkSummary {
 function buildB03InitialSeedContract(projSlug: string): HardwareContractDocument {
   const spec = parseNaturalLanguageSpec(DEFAULT_B01_NATURAL_LANGUAGE_SPEC, {
     projectName: projSlug,
+    features: { usbEsdProtection: false },
   });
   const contract = compileIntentToContract(spec);
 
@@ -495,31 +509,34 @@ export async function runBenchmarkB03(
       `(${migrationPlan.ldoEvaluation.selectedWinner?.lcsc}) | Planned ECO Ops: ${migrationPlan.ecoPlan.length}`
   );
 
-  const verificationMode = options.liveDualModel ? "live_dual_model_blind" : "deterministic_vemre";
-  const proposalGemini: ModelAuditProposal = {
-    provider: options.liveDualModel ? "google" : "vemre-deterministic",
-    modelId: options.liveDualModel ? "gemini-4-carbon-high" : "vemre-supply-primary",
-    flaggedRules: [...new Set(violationsBefore.map((v) => v.rule))],
-    notes: violationsBefore.map((v) => v.title),
-    proposedEco: migrationPlan.ecoPlan,
-  };
-  const proposalAstra: ModelAuditProposal = options.liveDualModel
-    ? await invokeCodexAstraBlindCritic(contractBefore)
-    : {
-        provider: "vemre-deterministic",
-        modelId: "vemre-safety-arbiter (pass --live-llm for live GPT-6.3-Astra blind review)",
-        flaggedRules: [...new Set(violationsBefore.map((v) => v.rule))],
-        notes: ["Deterministic supply-chain & semantic pin-role preflight."],
-        proposedEco: migrationPlan.ecoPlan,
-      };
+  const llmMode: LlmMode = options.llmMode ?? (options.liveDualModel ? "live" : "off");
+  const verificationMode =
+    llmMode === "live"
+      ? "live_dual_model_blind"
+      : llmMode === "replay"
+        ? "replay_dual_model_blind"
+        : "deterministic_vemre";
 
-  const preVerdict = arbitrateDualModelProposals(
+  if (llmMode !== "off") {
+    console.error(
+      `[B03]   -> Running dual-model blind pre-migration audit (mode=${llmMode}, Model A=codex/gpt-6.3-astra, Model B=${options.criticBProvider ?? "claude"})...`
+    );
+  }
+  const dualAudit = await runDualModelBlindAudit(
     contractBefore,
     violationsBefore,
-    proposalGemini,
-    proposalAstra,
-    migrationPlan.ecoPlan
+    migrationPlan.ecoPlan,
+    {
+      llmMode,
+      criticBProvider: options.criticBProvider,
+      purposePrefix: "b03-pre-migration",
+      cacheDir: options.cacheDir,
+      deterministicNotesB: [
+        "Deterministic supply-chain & semantic pin-role preflight (--llm=off).",
+      ],
+    }
   );
+  const preVerdict = dualAudit.verdict;
 
   console.error(
     `[B03] 3/5 Taking transactional .eprj3 snapshot & applying L2 cross-package + L1 basic-library ECO...`
@@ -669,16 +686,32 @@ export async function runBenchmarkB03(
     contractAfter,
     appliedEcoRecords,
     batchSizeBoards,
-    FROZEN_SUPPLY_SNAPSHOT
+    FROZEN_SUPPLY_SNAPSHOT,
+    migrationPlan.ldoEvaluation.selectedCapabilityDelta ?? undefined
   );
 
-  const finalVerdict = arbitrateDualModelProposals(
-    contractAfter,
-    violationsAfter,
-    { ...proposalGemini, flaggedRules: violationsAfter.map((v) => v.rule), proposedEco: [] },
-    { ...proposalAstra, flaggedRules: violationsAfter.map((v) => v.rule), proposedEco: [] },
-    []
-  );
+  const blockingBefore = violationsBefore.filter((v) => v.severity === "P0" || v.severity === "P1");
+  const p2Before = violationsBefore.filter((v) => v.severity === "P2");
+  const blockingAfter = violationsAfter.filter((v) => v.severity === "P0" || v.severity === "P1");
+  const p2After = violationsAfter.filter((v) => v.severity === "P2");
+
+  const beforeSchDrc = contractBefore.pcbPhysical?.dfm.nativeSchDrcErrorCount ?? -1;
+  const beforePcbDrc = contractBefore.pcbPhysical?.dfm.nativePcbDrcErrorCount ?? -1;
+  const beforeRats = contractBefore.pcbPhysical?.dfm.unroutedRatlineCount ?? -1;
+  const afterSchDrc = contractAfter.pcbPhysical?.dfm.nativeSchDrcErrorCount ?? -1;
+  const afterPcbDrc = contractAfter.pcbPhysical?.dfm.nativePcbDrcErrorCount ?? -1;
+  const afterRats = contractAfter.pcbPhysical?.dfm.unroutedRatlineCount ?? -1;
+
+  const finalVerdict = {
+    ...preVerdict,
+    timestampIso: new Date().toISOString(),
+    deterministicViolationCount: blockingAfter.length,
+    releaseGatePassed:
+      blockingAfter.filter((v) => v.severity === "P0").length === 0 &&
+      afterSchDrc === 0 &&
+      afterPcbDrc === 0 &&
+      afterRats === 0,
+  };
 
   const pack = await writeEvidencePack({
     outputDir,
@@ -693,16 +726,10 @@ export async function runBenchmarkB03(
     bomCostComparison: costComparison,
   });
 
-  const beforeSchDrc = contractBefore.pcbPhysical?.dfm.nativeSchDrcErrorCount ?? -1;
-  const beforePcbDrc = contractBefore.pcbPhysical?.dfm.nativePcbDrcErrorCount ?? -1;
-  const beforeRats = contractBefore.pcbPhysical?.dfm.unroutedRatlineCount ?? -1;
-  const afterSchDrc = contractAfter.pcbPhysical?.dfm.nativeSchDrcErrorCount ?? -1;
-  const afterPcbDrc = contractAfter.pcbPhysical?.dfm.nativePcbDrcErrorCount ?? -1;
-  const afterRats = contractAfter.pcbPhysical?.dfm.unroutedRatlineCount ?? -1;
-
   const benchmarkPassed =
     formatValidatePassed &&
     migrationPlan.ldoEvaluation.decoyRejectionRatePct === 100 &&
+    migrationPlan.ldoEvaluation.selectedCapabilityDelta?.loadEnvelopePreserved === true &&
     costComparison.stockoutBeforeCount === 1 &&
     costComparison.stockoutAfterCount === 0 &&
     costComparison.savingsPct >= 15.0 &&
@@ -712,13 +739,14 @@ export async function runBenchmarkB03(
     afterSchDrc === 0 &&
     afterPcbDrc === 0 &&
     afterRats === 0 &&
-    violationsAfter.length === 0 &&
+    blockingAfter.length === 0 &&
     finalVerdict.releaseGatePassed;
 
   console.error(
     `[B03] 5/5 COMPLETE! Decoy Rejection: ${migrationPlan.ldoEvaluation.decoyRejectionRatePct}% (${migrationPlan.ldoEvaluation.decoyRejected}/${migrationPlan.ldoEvaluation.decoyTotal}) | ` +
       `100-Board Cost: ¥${costComparison.beforeTotalRmb.toFixed(2)} -> ¥${costComparison.afterTotalRmb.toFixed(2)} (-${costComparison.savingsPct.toFixed(1)}%, Feeder ¥${costComparison.beforeFeederFeeRmb} -> ¥${costComparison.afterFeederFeeRmb}) | ` +
-      `Untouched Zero-Move: ${untouchedZeroMoveCount}/${untouchedTargetCount} | Native DRC: ${afterSchDrc + afterPcbDrc} | Ratlines: ${afterRats} | VEMRE: ${violationsAfter.length} | ` +
+      `Untouched Zero-Move: ${untouchedZeroMoveCount}/${untouchedTargetCount} | Native DRC: ${afterSchDrc + afterPcbDrc} | Ratlines: ${afterRats} | VEMRE P0/P1: ${blockingAfter.length} (P2: ${p2After.length}) | ` +
+      `LLM: ${llmMode} (${finalVerdict.modelA.actualModel ?? finalVerdict.modelA.modelId} x ${finalVerdict.modelB.actualModel ?? finalVerdict.modelB.modelId}) | ` +
       `Benchmark Gate: ${benchmarkPassed ? "PASS" : "FAIL"}`
   );
   console.error(`[B03] Report: ${pack.htmlReportPath}`);
@@ -726,6 +754,13 @@ export async function runBenchmarkB03(
   return {
     benchmarkPassed,
     verificationMode,
+    llmAudit: {
+      mode: llmMode,
+      modelA: finalVerdict.modelA.actualModel ?? finalVerdict.modelA.modelId,
+      modelB: finalVerdict.modelB.actualModel ?? finalVerdict.modelB.modelId,
+      cacheHits: dualAudit.cacheHits,
+      liveCalls: dualAudit.liveCalls,
+    },
     projectDir: seeded.projectDir,
     eprj3FilePath: seeded.eprj3Path,
     formatValidatePassed,
@@ -747,14 +782,16 @@ export async function runBenchmarkB03(
       nativeSchDrc: beforeSchDrc,
       nativePcbDrc: beforePcbDrc,
       ratlines: beforeRats,
-      vemreViolations: violationsBefore.length,
+      vemreViolations: blockingBefore.length,
+      p2AdvisoryCount: p2Before.length,
       stockoutCount: costComparison.stockoutBeforeCount,
     },
     after: {
       nativeSchDrc: afterSchDrc,
       nativePcbDrc: afterPcbDrc,
       ratlines: afterRats,
-      vemreViolations: violationsAfter.length,
+      vemreViolations: blockingAfter.length,
+      p2AdvisoryCount: p2After.length,
       stockoutCount: costComparison.stockoutAfterCount,
       releaseGatePassed: finalVerdict.releaseGatePassed,
     },

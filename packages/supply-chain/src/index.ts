@@ -14,7 +14,10 @@ import type {
   HardwareContractDocument,
   RegulatorElectricalSpec,
 } from "../../contract-ir/src/index.ts";
-import type { BomCostComparisonSummary } from "../../eco-engine/src/index.ts";
+import type {
+  BomCostComparisonSummary,
+  LdoCapabilityDelta,
+} from "../../eco-engine/src/index.ts";
 
 export const SYSTEM_LIBRARY_UUID = "0819f05c4eef4c71ace90d822a990e87";
 
@@ -314,6 +317,7 @@ export interface LdoCandidateAuditRecord {
   approved: boolean;
   rejectionReasons: string[];
   estimatedWorstCaseTjC?: number;
+  capabilityDelta?: LdoCapabilityDelta;
   pinBindings?: SemanticPinBinding[];
 }
 
@@ -467,6 +471,7 @@ export function evaluateLdoMigrationCandidates(
   audits: LdoCandidateAuditRecord[];
   selectedWinner: LdoCandidateProfile | null;
   selectedAudit: LdoCandidateAuditRecord | null;
+  selectedCapabilityDelta: LdoCapabilityDelta | null;
   decoyTotal: number;
   decoyRejected: number;
   decoyRejectionRatePct: number;
@@ -561,12 +566,66 @@ export function evaluateLdoMigrationCandidates(
       }
     }
 
+    const sourceRatedCurrentMa = sourceLdo.regulatorSpec?.maxOutputCurrentMa ?? 1000;
+    const worstCaseAmbientTempC = Math.max(ambientC, 40);
+    const maxAllowedTjC = (rs.maxJunctionTempC ?? 125) - 5;
+    const pDissWorstW = Math.max(0, vinMaxWorst - rs.voutV) * (sustainedCurrentMa / 1000);
+    const worstCaseTjAt40C =
+      rs.thetaJaCPerW !== undefined
+        ? Number((worstCaseAmbientTempC + pDissWorstW * rs.thetaJaCPerW).toFixed(1))
+        : worstCaseAmbientTempC;
+    const vinHeadroomV = Number((rs.vinMaxV - vinMaxWorst).toFixed(2));
+    const peakCurrentMarginRatio = Number((rs.maxOutputCurrentMa / Math.max(peakDemandMa, 1)).toFixed(2));
+    const continuousCurrentMarginRatio = Number(
+      (rs.maxOutputCurrentMa / Math.max(sustainedCurrentMa, 1)).toFixed(2)
+    );
+
+    const voutInRange =
+      Math.abs(rs.voutV - outRail.nominalVoltageV) <=
+        outRail.nominalVoltageV * (outRail.tolerancePct / 100) && rs.voutV <= downstreamMaxTolV;
+    const dropoutOk = vinMinWorst - rs.voutV >= (rs.dropoutV ?? 0) - 1e-6;
+    const loadEnvelopePreserved =
+      voutInRange &&
+      dropoutOk &&
+      vinHeadroomV >= 0 &&
+      rs.maxOutputCurrentMa >= peakDemandMa &&
+      worstCaseTjAt40C <= maxAllowedTjC;
+
+    const capabilityDelta: LdoCapabilityDelta = {
+      sourceMpn: sourceLdo.mpn.observed ?? sourceLdo.mpn.required ?? targetDesignator,
+      targetMpn: cand.mpn,
+      sourceRatedCurrentMa,
+      targetRatedCurrentMa: rs.maxOutputCurrentMa,
+      systemPeakDemandMa: peakDemandMa,
+      systemContinuousDemandMa: sustainedCurrentMa,
+      peakCurrentMarginRatio,
+      continuousCurrentMarginRatio,
+      worstCaseVinMaxV: Number(vinMaxWorst.toFixed(2)),
+      targetVinMaxV: rs.vinMaxV,
+      vinHeadroomV,
+      worstCaseAmbientTempC,
+      targetThetaJaCPerW: rs.thetaJaCPerW,
+      worstCaseTjAt40C,
+      maxAllowedTjC,
+      loadEnvelopePreserved,
+      disclosureNote:
+        rs.maxOutputCurrentMa < sourceRatedCurrentMa
+          ? `非等额电流替换（额定电流 ${sourceRatedCurrentMa}mA → ${rs.maxOutputCurrentMa}mA）：已按本系统负载包络（峰值 ${peakDemandMa}mA / ${peakCurrentMarginRatio}× 余量，持续 ${sustainedCurrentMa}mA，最坏 ${vinMaxWorst.toFixed(1)}V/${worstCaseAmbientTempC}°C 下 Tj=${worstCaseTjAt40C}°C ≤ ${maxAllowedTjC}°C）完成校验。`
+          : `等额或更高带载能力替换（额定电流 ${sourceRatedCurrentMa}mA → ${rs.maxOutputCurrentMa}mA）。`,
+    };
+
+    if (!loadEnvelopePreserved && reasons.length === 0) {
+      reasons.push(
+        `系统负载/热包络不满足 (loadEnvelopePreserved=false): Tj@40°C=${worstCaseTjAt40C}°C (上限 ${maxAllowedTjC}°C), Imax=${rs.maxOutputCurrentMa}mA (峰值需求 ${peakDemandMa}mA)`
+      );
+    }
+
     const pinMapRes = synthesizeSemanticPinMapping(sourceLdo, cand, vinMaxWorst);
     if (!pinMapRes.ok) {
       reasons.push(`语义引脚映射阻断 (E08): ${pinMapRes.reason}`);
     }
 
-    const approved = reasons.length === 0 && pinMapRes.ok;
+    const approved = reasons.length === 0 && pinMapRes.ok && loadEnvelopePreserved;
     const record: LdoCandidateAuditRecord = {
       mpn: cand.mpn,
       lcsc: cand.lcsc,
@@ -575,6 +634,7 @@ export function evaluateLdoMigrationCandidates(
       approved,
       rejectionReasons: reasons,
       estimatedWorstCaseTjC,
+      capabilityDelta,
       pinBindings: pinMapRes.ok ? pinMapRes.bindings : undefined,
     };
     audits.push(record);
@@ -594,6 +654,7 @@ export function evaluateLdoMigrationCandidates(
     audits,
     selectedWinner,
     selectedAudit,
+    selectedCapabilityDelta: selectedAudit?.capabilityDelta ?? null,
     decoyTotal: decoys.length,
     decoyRejected,
     decoyRejectionRatePct,
@@ -814,7 +875,8 @@ export function computeTurnkeyBomCostComparison(
   contractAfter: HardwareContractDocument,
   ecoPlan: EcoOperation[],
   batchSizeBoards = 100,
-  snapshot: Record<string, SupplyCatalogPartSnapshot> = FROZEN_SUPPLY_SNAPSHOT
+  snapshot: Record<string, SupplyCatalogPartSnapshot> = FROZEN_SUPPLY_SNAPSHOT,
+  capabilityDelta?: LdoCapabilityDelta
 ): BomCostComparisonSummary {
   const BASE_ENGINEERING_AND_STENCIL_RMB = 100.0;
   const EXTENDED_FEEDER_FEE_RMB = 20.0;
@@ -919,6 +981,7 @@ export function computeTurnkeyBomCostComparison(
     feederFeeSavingsRmb,
     stockoutBeforeCount: beforeStats.stockoutCount,
     stockoutAfterCount: afterStats.stockoutCount,
+    ...(capabilityDelta ? { capabilityDelta } : {}),
     lineItems: [...grouped.values()],
   };
 }

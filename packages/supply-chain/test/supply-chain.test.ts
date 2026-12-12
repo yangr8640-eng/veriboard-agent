@@ -61,3 +61,31 @@ test("GPT 6.3-Astra regression checks: thermal overload at 250mA@40C, split VOUT
   const l1Res = planPassiveBasicConsolidation(contract);
   assert.ok(l1Res.rejectedPassiveSwaps.some((r) => r.designator === "C2"));
 });
+
+test("capabilityDelta discloses 800mA->500mA load envelope and blocks migration when loadEnvelopePreserved is false", () => {
+  const spec = parseNaturalLanguageSpec(DEFAULT_B01_NATURAL_LANGUAGE_SPEC);
+  const contract = projectRequiredToObservedForSimulation(compileIntentToContract(spec));
+  bindSupplySnapshotToContract(contract);
+
+  const okEval = evaluateLdoMigrationCandidates(contract, "U1", DEFAULT_LDO_CANDIDATE_CATALOG);
+  const delta = okEval.selectedCapabilityDelta;
+  assert.ok(delta);
+  assert.equal(delta.sourceRatedCurrentMa, 800);
+  assert.equal(delta.targetRatedCurrentMa, 500);
+  assert.equal(delta.systemPeakDemandMa, 250);
+  assert.equal(delta.systemContinuousDemandMa, 150);
+  assert.equal(delta.peakCurrentMarginRatio, 2);
+  assert.equal(delta.vinHeadroomV, 0.5);
+  assert.equal(delta.worstCaseTjAt40C, 99.4);
+  assert.equal(delta.loadEnvelopePreserved, true);
+
+  // Increase peak demand above 500mA -> loadEnvelopePreserved must become false and reject migration
+  const rail3v3 = contract.powerRails.find((r) => r.netName === "3V3")!;
+  rail3v3.maxPeakCurrentMa = 600;
+  const overEval = evaluateLdoMigrationCandidates(contract, "U1", DEFAULT_LDO_CANDIDATE_CATALOG);
+  assert.equal(overEval.selectedWinner, null);
+  const meAudit = overEval.audits.find((a) => a.lcsc === "C82942");
+  assert.ok(meAudit?.capabilityDelta);
+  assert.equal(meAudit.capabilityDelta.loadEnvelopePreserved, false);
+  assert.equal(meAudit.approved, false);
+});

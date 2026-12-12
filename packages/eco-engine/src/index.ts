@@ -42,6 +42,26 @@ export interface RequirementTraceabilityEntry {
   measuredEvidence: string;
 }
 
+export interface LdoCapabilityDelta {
+  sourceMpn: string;
+  targetMpn: string;
+  sourceRatedCurrentMa: number;
+  targetRatedCurrentMa: number;
+  systemPeakDemandMa: number;
+  systemContinuousDemandMa: number;
+  peakCurrentMarginRatio: number;
+  continuousCurrentMarginRatio: number;
+  worstCaseVinMaxV: number;
+  targetVinMaxV: number;
+  vinHeadroomV: number;
+  worstCaseAmbientTempC: number;
+  targetThetaJaCPerW?: number;
+  worstCaseTjAt40C: number;
+  maxAllowedTjC: number;
+  loadEnvelopePreserved: boolean;
+  disclosureNote: string;
+}
+
 export interface BomCostComparisonSummary {
   batchSizeBoards: number;
   beforeTotalRmb: number;
@@ -53,6 +73,7 @@ export interface BomCostComparisonSummary {
   feederFeeSavingsRmb: number;
   stockoutBeforeCount: number;
   stockoutAfterCount: number;
+  capabilityDelta?: LdoCapabilityDelta;
   lineItems: Array<{
     designators: string[];
     beforeMpn: string;
@@ -273,6 +294,8 @@ export async function writeEvidencePack(params: {
     ratlines: params.contractBefore?.pcbPhysical?.dfm.unroutedRatlineCount ?? 0,
     vemreTotal: params.violationsBefore.length,
     vemreP0: params.violationsBefore.filter((v) => v.severity === "P0").length,
+    vemreP1: params.violationsBefore.filter((v) => v.severity === "P1").length,
+    vemreP2: params.violationsBefore.filter((v) => v.severity === "P2").length,
   };
   const drcAfter = {
     nativeSchDrc: params.contractAfter.pcbPhysical?.dfm.nativeSchDrcErrorCount ?? 0,
@@ -280,6 +303,8 @@ export async function writeEvidencePack(params: {
     ratlines: params.contractAfter.pcbPhysical?.dfm.unroutedRatlineCount ?? 0,
     vemreTotal: params.violationsAfter.length,
     vemreP0: params.violationsAfter.filter((v) => v.severity === "P0").length,
+    vemreP1: params.violationsAfter.filter((v) => v.severity === "P1").length,
+    vemreP2: params.violationsAfter.filter((v) => v.severity === "P2").length,
   };
 
   await writeFile(
@@ -349,10 +374,27 @@ export async function writeEvidencePack(params: {
   </section>`
     : "";
 
+  const capDeltaHtml = params.bomCostComparison?.capabilityDelta
+    ? (() => {
+        const d = params.bomCostComparison.capabilityDelta;
+        return `<h3>器件带载能力与热包络如实披露 (Capability Delta)</h3>
+    <p>${escapeHtml(d.disclosureNote)}</p>
+    <table>
+      <thead><tr><th>指标</th><th>原器件 (${escapeHtml(d.sourceMpn)})</th><th>替代器件 (${escapeHtml(d.targetMpn)})</th><th>系统需求 / 裕量与判定</th></tr></thead>
+      <tbody>
+        <tr><td>额定输出电流</td><td>${d.sourceRatedCurrentMa} mA</td><td>${d.targetRatedCurrentMa} mA</td><td>峰值 ${d.systemPeakDemandMa} mA (${d.peakCurrentMarginRatio}× 余量) ｜ 持续 ${d.systemContinuousDemandMa} mA (${d.continuousCurrentMarginRatio}× 余量)</td></tr>
+        <tr><td>输入耐压裕量</td><td>—</td><td>Vin_max = ${d.targetVinMaxV} V</td><td>最坏 VBUS=${d.worstCaseVinMaxV} V ｜ 余量 +${d.vinHeadroomV} V</td></tr>
+        <tr><td>最坏稳态结温 (${d.worstCaseVinMaxV}V / ${d.worstCaseAmbientTempC}°C / ${d.systemContinuousDemandMa}mA)</td><td>—</td><td>Tj = ${d.worstCaseTjAt40C} °C (θJA=${d.targetThetaJaCPerW ?? "-"} °C/W)</td><td>安全上限 ≤ ${d.maxAllowedTjC} °C ｜ 负载包络保留：<strong class="${d.loadEnvelopePreserved ? "pass" : "fail"}">${d.loadEnvelopePreserved ? "TRUE (PASS)" : "FALSE (REJECTED)"}</strong></td></tr>
+      </tbody>
+    </table>`;
+      })()
+    : "";
+
   const bomSectionHtml = params.bomCostComparison
     ? `<section>
     <h2>100 片量产 BOM + 嘉立创 SMT 整单降本核算 (总成本 ¥${params.bomCostComparison.beforeTotalRmb.toFixed(2)} → ¥${params.bomCostComparison.afterTotalRmb.toFixed(2)}，降幅 ${params.bomCostComparison.savingsPct.toFixed(1)}%，缺料 ${params.bomCostComparison.stockoutBeforeCount} → ${params.bomCostComparison.stockoutAfterCount})</h2>
     <p>扩展库换料上料费 (Feeder Fee)：<strong>¥${params.bomCostComparison.beforeFeederFeeRmb.toFixed(2)} → ¥${params.bomCostComparison.afterFeederFeeRmb.toFixed(2)}</strong>（节省 ¥${params.bomCostComparison.feederFeeSavingsRmb.toFixed(2)}）｜ 整单净节省：<strong>¥${params.bomCostComparison.netSavingsRmb.toFixed(2)}</strong></p>
+    ${capDeltaHtml}
     <table>
       <thead><tr><th>位号</th><th>变更等级</th><th>原型号 / C编号 (库别)</th><th>新型号 / C编号 (库别)</th><th>工程说明</th></tr></thead>
       <tbody>${params.bomCostComparison.lineItems
@@ -402,7 +444,7 @@ export async function writeEvidencePack(params: {
 <body>
   <header>
     <h1>VeriBoard（真源造板）制造级验证证据报告</h1>
-    <p>工程：${escapeHtml(params.projectName)} ｜ 双模型验证：${escapeHtml(params.crossVerification.modelA.modelId)} × ${escapeHtml(params.crossVerification.modelB.modelId)} ｜ 生成时间：${escapeHtml(params.crossVerification.timestampIso)}</p>
+    <p>工程：${escapeHtml(params.projectName)} ｜ LLM 模式：${escapeHtml(params.crossVerification.llmMode ?? "off")} ｜ 双模型验证：${escapeHtml(params.crossVerification.modelA.actualModel ?? params.crossVerification.modelA.modelId)} × ${escapeHtml(params.crossVerification.modelB.actualModel ?? params.crossVerification.modelB.modelId)} ｜ 生成时间：${escapeHtml(params.crossVerification.timestampIso)}</p>
   </header>
 
   <div class="cards">
@@ -411,8 +453,8 @@ export async function writeEvidencePack(params: {
       <div class="val ${drcAfter.nativeSchDrc + drcAfter.nativePcbDrc === 0 ? "pass" : "fail"}">${drcBefore.nativeSchDrc + drcBefore.nativePcbDrc} → ${drcAfter.nativeSchDrc + drcAfter.nativePcbDrc}</div>
     </div>
     <div class="card">
-      <div class="label">VEMRE 硬件语义违规</div>
-      <div class="val ${drcAfter.vemreTotal === 0 ? "pass" : "fail"}">${drcBefore.vemreTotal} → ${drcAfter.vemreTotal}</div>
+      <div class="label">VEMRE 硬件语义 (P0/P1 ｜ P2 提示)</div>
+      <div class="val ${drcAfter.vemreP0 + drcAfter.vemreP1 === 0 ? "pass" : "fail"}">${drcBefore.vemreP0 + drcBefore.vemreP1} → ${drcAfter.vemreP0 + drcAfter.vemreP1} <small style="font-size:13px;color:#64748b;">(P2: ${drcAfter.vemreP2})</small></div>
     </div>
     <div class="card">
       <div class="label">未布通飞线 (Ratlines)</div>
