@@ -15,6 +15,6 @@
   "scripts": {
     "veriboard": "node apps/cli/src/index.ts",
     "doctor": "node apps/cli/src/index.ts doctor",
-    "test": "node --test packages/*/test/*.test.ts"
+    "test": "node --test \"packages/**/test/*.test.ts\""
   }
 }

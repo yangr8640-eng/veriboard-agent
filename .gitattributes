@@ -1,0 +1,8 @@
+# Enforce LF line endings across all files — CRITICAL for JLCEDA Pro V3 (.eprj3 / .esch2 / .epcb2)
+* text=auto eol=lf
+*.eprj3 text eol=lf
+*.esch2 text eol=lf
+*.epcb2 text eol=lf
+*.epan2 text eol=lf
+*.ecfg text eol=lf
+*.evar text eol=lf
