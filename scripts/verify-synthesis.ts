@@ -154,7 +154,7 @@ async function main(): Promise<void> {
     let plannedCompCount = 0;
 
     try {
-      const planned = await planBoard(c.text, { mode: "replay" });
+      const planned = await planBoard(c.text, { mode: "replay", reasoningEffort: "medium" });
       if (planned.status !== "FEASIBLE") {
         throw new Error(`planBoard(replay) returned ${planned.status}`);
       }

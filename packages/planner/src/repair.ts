@@ -47,6 +47,7 @@ export interface PlanBoardOptions {
   maxAttempts?: number;
   timeoutMs?: number;
   projectName?: string;
+  reasoningEffort?: string;
 }
 
 export interface PlanStructuredOptions {
@@ -269,13 +270,13 @@ export async function planBoard(
           model: "gpt-6.3-astra",
           purpose: "board-plan-v1",
           prompt,
-          params: { reasoningEffort: "medium" },
+          params: { reasoningEffort: options.reasoningEffort ?? "ultra" },
           sampleId: attempt,
         },
         {
           mode: options.mode,
           cacheDir,
-          timeoutMs: options.timeoutMs ?? 240_000,
+          timeoutMs: options.timeoutMs ?? 900_000,
           providerImpl: options.providerImpl,
         }
       );
@@ -306,6 +307,14 @@ export async function planBoard(
         locks,
         llmMeta,
       };
+    }
+
+    if (
+      callRes.requestedHash !== callRes.record.requestHash ||
+      (options.mode === "replay" &&
+        (!callRes.fromCache || callRes.replayMatch !== "exact"))
+    ) {
+      throw new Error("PLANNER_REPLAY_IDENTITY_MISMATCH");
     }
 
     llmMeta.attempts++;

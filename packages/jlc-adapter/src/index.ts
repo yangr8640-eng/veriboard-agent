@@ -195,6 +195,9 @@ export class LcedaCliAdapter {
     args.push("--headless", String(headless));
     const res = await this.execJson<SessionInfo>(args, 45_000);
     if (res.ok) {
+      if (res.value.origin === "user" || (headless && res.value.headless !== true)) {
+        throw new Error("UNSAFE_SESSION_ORIGIN");
+      }
       this.cliOwnedSessions.add(res.value.sessionId);
       const warmUpMs = options.warmUpMs ?? 2500;
       if (warmUpMs > 0) {
@@ -272,7 +275,12 @@ export class LcedaCliAdapter {
           const matches = sessions.value.filter((s) => s.sessionId === sid);
           lastStates = matches.map((s) => s.status ?? "<missing>");
 
-          if (matches.every((s) => s.status === "closed")) {
+          if (
+            matches.length > 0 &&
+            matches.every(
+              (s) => s.status === "closed" && s.origin !== "user" && s.headless === true
+            )
+          ) {
             confirmed = true;
             break;
           }

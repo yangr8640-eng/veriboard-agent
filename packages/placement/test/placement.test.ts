@@ -352,7 +352,7 @@ test("6. Representative boards D1, D2, D3 from planBoard(replay) each achieve fe
     ["D2", DEV_D2_TEXT],
     ["D3", DEV_D3_TEXT],
   ] as const) {
-    const outcome = await planBoard(text, { mode: "replay" });
+    const outcome = await planBoard(text, { mode: "replay", reasoningEffort: "medium" });
     assert.equal(outcome.status, "FEASIBLE", `Expected ${id} replay plan FEASIBLE`);
     if (outcome.status !== "FEASIBLE") continue;
 

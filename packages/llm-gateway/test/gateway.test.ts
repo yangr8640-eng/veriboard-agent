@@ -171,3 +171,89 @@ test("parseClaudeStreamJsonOutput extracts result and actualModel from NDJSON st
     /is_error=true/
   );
 });
+
+test("Astra replay requires exact reasoning effort identity", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "vb-gw-ultra-"));
+  try {
+    const legacyReq: LlmRequest = {
+      providerId: "codex",
+      model: "gpt-6.3-astra",
+      purpose: "unit-legacy-compat",
+      prompt: "Plan board",
+      params: { reasoningEffort: "medium" },
+      sampleId: 1,
+    };
+    await callLlm(legacyReq, {
+      mode: "live",
+      cacheDir: dir,
+      providerImpl: async () => ({
+        actualModel: "gpt-6.3-astra",
+        rawText: '{"status":"legacy-medium"}',
+        latencyMs: 10,
+      }),
+    });
+
+    const ultraReq: LlmRequest = {
+      ...legacyReq,
+      params: { reasoningEffort: "ultra" },
+    };
+
+    assert.notEqual(
+      computeRequestHash(legacyReq),
+      computeRequestHash(ultraReq)
+    );
+
+    const legacy = await callLlm(legacyReq, {
+      mode: "replay",
+      cacheDir: dir,
+    });
+    assert.ok(legacy);
+    assert.equal(legacy.replayMatch, "exact");
+    assert.equal(legacy.requestedHash, legacy.record.requestHash);
+    assert.equal(legacy.record.params?.reasoningEffort, "medium");
+
+    let forbiddenCalls = 0;
+    await assert.rejects(
+      () =>
+        callLlm(ultraReq, {
+          mode: "replay",
+          cacheDir: dir,
+          providerImpl: async () => {
+            forbiddenCalls++;
+            throw new Error("REPLAY_PROVIDER_FORBIDDEN");
+          },
+        }),
+      (err: unknown) =>
+        err instanceof LlmCacheMissError &&
+        err.requestHash === computeRequestHash(ultraReq)
+    );
+    assert.equal(forbiddenCalls, 0);
+
+    // Once an ultra live recording exists, replay matches the exact ultra fixture
+    await callLlm(ultraReq, {
+      mode: "live",
+      cacheDir: dir,
+      providerImpl: async () => ({
+        actualModel: "gpt-6.3-astra",
+        rawText: '{"status":"native-ultra"}',
+        latencyMs: 20,
+      }),
+    });
+    const exactReplay = await callLlm(ultraReq, { mode: "replay", cacheDir: dir });
+    assert.ok(exactReplay);
+    assert.equal(exactReplay.fromCache, true);
+    assert.equal(exactReplay.record.params?.reasoningEffort, "ultra");
+    assert.equal(exactReplay.record.rawText, '{"status":"native-ultra"}');
+    assert.equal(exactReplay.replayMatch, "exact");
+    assert.equal(exactReplay.requestedHash, computeRequestHash(ultraReq));
+
+    const implicit = await callLlm(
+      { ...ultraReq, params: undefined },
+      { mode: "replay", cacheDir: dir }
+    );
+    assert.ok(implicit);
+    assert.equal(implicit.record.requestHash, exactReplay.record.requestHash);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

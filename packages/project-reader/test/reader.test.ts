@@ -301,6 +301,7 @@ test("auditRawSynthesisReadback rejects miswired NC pin and missing NC pad", () 
     ncProtelNet?: string;
     ncPcbNet?: string;
     omitNcPad?: boolean;
+    noConnected?: boolean | null;
   }) => ({
     projectName: "NcPinGuard",
     projectUuid: "p-nc",
@@ -318,7 +319,14 @@ test("auditRawSynthesisReadback rejects miswired NC pin and missing NC pad", () 
         footprint: "SOT-23-5",
         pins: [
           { pinNumber: "1", pinName: "VIN", net: "VBUS", x: 0, y: 0 },
-          { pinNumber: "4", pinName: "NC", net: opts.ncSchNet ?? "", x: 10, y: 0 },
+          {
+            pinNumber: "4",
+            pinName: "NC",
+            net: opts.ncSchNet ?? "",
+            x: 10,
+            y: 0,
+            noConnected: opts.noConnected === null ? undefined : (opts.noConnected ?? true),
+          },
         ],
       },
     ],
@@ -351,6 +359,13 @@ test("auditRawSynthesisReadback rejects miswired NC pin and missing NC pad", () 
   // Positive control: clean unconnected NC pin + present empty NC pad passes
   const clean = auditRawSynthesisReadback(makeNcContract(), makeRaw({}));
   assert.equal(clean.netBindingsPassed, true);
+
+  for (const noConnected of [false, null] as const) {
+    assert.equal(
+      auditRawSynthesisReadback(makeNcContract(), makeRaw({ noConnected })).netBindingsPassed,
+      false
+    );
+  }
 
   // Negative 1: NC pin accidentally wired to VBUS (PCB/SCH/Protel) must fail
   const miswiredPcb = auditRawSynthesisReadback(makeNcContract(), makeRaw({ ncPcbNet: "VBUS" }));

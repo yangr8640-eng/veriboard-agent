@@ -777,15 +777,22 @@ export async function invokeBlindCritic(
  */
 export async function invokeCodexAstraBlindCritic(
   contract: HardwareContractDocument,
-  options: { model?: string; timeoutMs?: number; mode?: LlmMode; purpose?: string; cacheDir?: string } = {}
+  options: {
+    model?: string;
+    timeoutMs?: number;
+    mode?: LlmMode;
+    purpose?: string;
+    cacheDir?: string;
+    reasoningEffort?: string;
+  } = {}
 ): Promise<ModelAuditProposal> {
   return invokeBlindCritic(contract, {
     providerId: "codex",
     model: options.model ?? "gpt-6.3-astra",
     mode: options.mode ?? "live",
     purpose: options.purpose ?? "codex-blind-critic",
-    reasoningEffort: "medium",
-    timeoutMs: options.timeoutMs ?? 180_000,
+    reasoningEffort: options.reasoningEffort ?? "ultra",
+    timeoutMs: options.timeoutMs ?? 900_000,
     cacheDir: options.cacheDir,
   });
 }
@@ -796,6 +803,7 @@ export interface DualModelAuditOptions {
   purposePrefix: string;
   cacheDir?: string;
   timeoutMs?: number;
+  reasoningEffort?: string;
   deterministicNotesA?: string[];
   deterministicNotesB?: string[];
 }
@@ -862,9 +870,9 @@ export async function runDualModelBlindAudit(
       model: "gpt-6.3-astra",
       mode: options.llmMode,
       purpose: `${options.purposePrefix}-critic-a`,
-      reasoningEffort: "medium",
+      reasoningEffort: options.reasoningEffort ?? "ultra",
       cacheDir: options.cacheDir,
-      timeoutMs: options.timeoutMs ?? 300_000,
+      timeoutMs: options.timeoutMs ?? 900_000,
     }),
     invokeBlindCritic(contract, {
       providerId: criticBProvider,
@@ -885,4 +893,17 @@ export async function runDualModelBlindAudit(
   const cacheHits = (proposalA.fromCache ? 1 : 0) + (proposalB.fromCache ? 1 : 0);
   const liveCalls = (proposalA.fromCache ? 0 : 1) + (proposalB.fromCache ? 0 : 1);
   return { proposalA, proposalB, verdict, cacheHits, liveCalls };
+}
+
+export function runFrozenMediumDualModelAudit(
+  ...args: Parameters<typeof runDualModelBlindAudit>
+): ReturnType<typeof runDualModelBlindAudit> {
+  const [contract, violations, eco, options] = args;
+  return runDualModelBlindAudit(contract, violations, eco, {
+    ...options,
+    reasoningEffort:
+      options.llmMode === "replay"
+        ? "medium"
+        : options.reasoningEffort ?? "ultra",
+  });
 }

@@ -24,6 +24,11 @@
     "bench:all:replay": "node apps/cli/src/index.ts bench all --llm=replay",
     "bench:all:live": "node apps/cli/src/index.ts bench all --llm=live",
     "verify:cache": "node scripts/verify-llm-cache.ts",
+    "test:3b": "node --test packages/planner/test/enumerate.test.ts scripts/test-eval-3b-negatives.ts",
+    "eval:3b:off": "node scripts/eval-unseen-3b.ts --llm=off",
+    "eval:3b:live": "node scripts/eval-unseen-3b.ts --llm=live",
+    "eval:3b:replay": "node scripts/eval-unseen-3b.ts --llm=replay",
+    "judge:3b": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/judge-3b.ps1 -Llm replay",
     "test": "node --test \"packages/**/test/*.test.ts\""
   }
 }

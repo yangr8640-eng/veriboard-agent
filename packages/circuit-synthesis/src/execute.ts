@@ -512,6 +512,19 @@ const schTab = await eda.dmt_EditorControl.openDocument(pageUuid);
 await eda.dmt_EditorControl.waitForDocumentReady(schTab, 30000);
 await waitMs(1500);
 
+if (typeof eda.dmt_Schematic.modifySchematicPageTitleBlock !== 'function') {
+  throw new Error('SCH_TITLE_BLOCK_API_MISSING');
+}
+
+const titleResult = await eda.dmt_Schematic.modifySchematicPageTitleBlock(
+  true,
+  { Size: { showTitle: false, showValue: false, value: 'A1' } }
+);
+if (titleResult === false) {
+  throw new Error('SCH_TITLE_BLOCK_UPDATE_REJECTED');
+}
+await ensureSchAllDocsConsistent(30000);
+
 const pinLookup = {};
 for (const slot of plan.schematicSlots) {
   const libRef = {
@@ -558,8 +571,25 @@ for (const slot of plan.schematicSlots) {
       : typeof c.getState_OtherProperty === 'function'
         ? c.getState_OtherProperty()
         : null) || {};
-  pre['Value'] = slot.valueText;
-  await eda.sch_PrimitiveComponent.modify(pid, { designator: slot.designator, otherProperty: pre });
+  const nativeNominal =
+    plan.nativeCapValueByDesignator?.[slot.designator];
+
+  const preserveNative =
+    typeof nativeNominal === 'string' &&
+    nativeNominal.length > 0 &&
+    typeof pre['Value'] === 'string' &&
+    pre['Value'] === nativeNominal;
+
+  if (preserveNative) {
+    await eda.sch_PrimitiveComponent.modify(pid, {
+      designator: slot.designator,
+    });
+  } else {
+    await eda.sch_PrimitiveComponent.modify(pid, {
+      designator: slot.designator,
+      otherProperty: { ...pre, Value: slot.valueText },
+    });
+  }
 
   const pins = await eda.sch_PrimitiveComponent.getAllPinsByPrimitiveId(pid);
   if (!Array.isArray(pins)) {

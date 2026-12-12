@@ -55,6 +55,7 @@ export interface RawLiveExtraction {
       net: string;
       x: number;
       y: number;
+      noConnected?: boolean;
     }>;
   }>;
   protelNetlistText: string;
@@ -419,6 +420,7 @@ export function buildContractFromRawExtraction(
 
 export interface ExtractLiveProjectOptions {
   requireBothDocs?: boolean;
+  includeSchWarnings?: boolean;
 }
 
 /**
@@ -518,6 +520,10 @@ export async function extractLiveProjectContract(
               net: String(p.getState_Net ? (p.getState_Net() || '') : (p.net ?? '')),
               x: readFiniteState(p, 'getState_X', des + '.' + pinNumber + '.x'),
               y: readFiniteState(p, 'getState_Y', des + '.' + pinNumber + '.y'),
+              noConnected:
+                typeof p.getState_NoConnected === 'function'
+                  ? p.getState_NoConnected()
+                  : p.noConnected,
             };
           });
         }
@@ -547,7 +553,7 @@ export async function extractLiveProjectContract(
       }
       for (const item of rawSchDrc) {
         const severity = String(item.errorType || item.type || '');
-        if (severity.toLowerCase().includes('warn')) continue;
+        if (!__CLI__.args?.includeSchWarnings && severity.toLowerCase().includes('warn')) continue;
         schDrcViolations.push({
           rule: String(item.rule || item.errorObjType || 'SCH_DRC'),
           type: severity,
@@ -643,6 +649,9 @@ export async function extractLiveProjectContract(
           throw new Error('PCB_PADS_UNAVAILABLE: ' + des);
         }
         const pads = rawPads.map((pad) => {
+          if (typeof pad.getState_Net !== 'function') {
+            throw new Error('PCB_PAD_NET_GETTER_MISSING: ' + des);
+          }
           const padNum = String(pad.getState_PadNumber ? pad.getState_PadNumber() : '');
           const px = readFiniteState(pad, 'getState_X', des + '.' + padNum + '.x');
           const py = readFiniteState(pad, 'getState_Y', des + '.' + padNum + '.y');
@@ -738,7 +747,10 @@ export async function extractLiveProjectContract(
     };
     `,
     {
-      args: { requireBothDocs: Boolean(options.requireBothDocs) },
+      args: {
+        requireBothDocs: Boolean(options.requireBothDocs),
+        includeSchWarnings: options.includeSchWarnings === true,
+      },
       timeoutMs: 180_000,
     }
   );
@@ -1032,7 +1044,7 @@ export function auditRawSynthesisReadback(
           schPins.length === 0 ||
           pads.length === 0 ||
           exported !== "" ||
-          schPins.some((p) => p.net.trim() !== "") ||
+          schPins.some((p) => p.noConnected !== true || p.net.trim() !== "") ||
           pads.some((p) => p.net.trim() !== "")
         ) {
           netBindingsPassed = false;

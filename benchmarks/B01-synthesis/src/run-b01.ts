@@ -42,7 +42,7 @@ import {
 } from "../../shared/physical-gates.ts";
 import { createDefaultVemreEngine } from "../../../packages/vemre/src/index.ts";
 import {
-  runDualModelBlindAudit,
+  runFrozenMediumDualModelAudit as runDualModelBlindAudit,
   type CriticBProviderId,
 } from "../../../packages/cross-verifier/src/index.ts";
 import type { LlmMode } from "../../../packages/llm-gateway/src/index.ts";

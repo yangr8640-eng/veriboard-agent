@@ -48,6 +48,8 @@ export interface LlmRecord {
 export interface LlmCallResult {
   record: LlmRecord;
   fromCache: boolean;
+  requestedHash: string;
+  replayMatch?: "exact";
 }
 
 export interface LlmProviderOutput {
@@ -241,7 +243,11 @@ async function invokeCodexProvider(
   timeoutMs: number
 ): Promise<LlmProviderOutput> {
   const modelId = req.model ?? "gpt-6.3-astra";
-  const effort = req.params?.reasoningEffort ?? "medium";
+  const effort = req.params?.reasoningEffort ?? "ultra";
+  const effectiveTimeoutMs =
+    effort === "ultra" || effort === "max" || effort === "xhigh"
+      ? Math.max(timeoutMs, 900_000)
+      : timeoutMs;
   const startMs = Date.now();
   const cmd = process.platform === "win32" ? "cmd.exe" : "codex";
   const args =
@@ -271,7 +277,7 @@ async function invokeCodexProvider(
     cmd,
     args,
     req.prompt,
-    timeoutMs,
+    effectiveTimeoutMs,
     tmpdir()
   );
   if (exitCode !== 0 && stdout.trim().length === 0) {
@@ -452,6 +458,20 @@ export async function callLlm(
     return null;
   }
 
+  if (
+    req.providerId === "codex" &&
+    (req.model ?? "gpt-6.3-astra") === "gpt-6.3-astra"
+  ) {
+    req = {
+      ...req,
+      model: req.model ?? "gpt-6.3-astra",
+      params: {
+        ...req.params,
+        reasoningEffort: req.params?.reasoningEffort ?? "ultra",
+      },
+    };
+  }
+
   const cacheDir = options.cacheDir ?? getDefaultLlmCacheDir();
   const requestHash = computeRequestHash(req);
   const cachePath = getCacheFilePath(cacheDir, req.purpose, requestHash);
@@ -459,21 +479,22 @@ export async function callLlm(
 
   if (options.mode === "replay") {
     let rawJson: string;
+
     try {
       rawJson = await readFile(cachePath, "utf8");
     } catch (err) {
-      if (err instanceof Error && "code" in err && (err as { code?: string }).code === "ENOENT") {
-        throw new LlmCacheMissError(requestHash, cachePath, req.purpose, req.providerId);
+      if (err instanceof Error && "code" in err && err.code === "ENOENT") {
+        throw new LlmCacheMissError(
+          requestHash,
+          cachePath,
+          req.purpose,
+          req.providerId
+        );
       }
       throw err;
     }
 
     const record = JSON.parse(rawJson) as LlmRecord;
-    if (record.schemaVersion !== 1 || record.requestHash !== requestHash) {
-      throw new Error(
-        `LLM replay integrity error at ${cachePath}: expected hash ${requestHash}, found ${record.requestHash}`
-      );
-    }
     const recomputed = computeRequestHash({
       providerId: record.providerId,
       model: record.requestedModel,
@@ -482,12 +503,23 @@ export async function callLlm(
       params: record.params,
       sampleId: record.sampleId,
     });
-    if (recomputed !== record.requestHash) {
+
+    if (
+      record.schemaVersion !== 1 ||
+      record.requestHash !== requestHash ||
+      recomputed !== requestHash
+    ) {
       throw new Error(
-        `LLM replay tampering/corruption detected at ${cachePath}: stored hash ${record.requestHash} != recomputed ${recomputed}`
+        `LLM_REPLAY_REQUEST_IDENTITY_MISMATCH: ${requestHash}`
       );
     }
-    return { record, fromCache: true };
+
+    return {
+      record,
+      fromCache: true,
+      requestedHash: requestHash,
+      replayMatch: "exact",
+    };
   }
 
   // Live mode: enforce privacy check on prompt before invoking, and on response before writing
@@ -515,5 +547,5 @@ export async function callLlm(
   await mkdir(dirname(cachePath), { recursive: true });
   await writeFile(cachePath, `${JSON.stringify(record, null, 2)}\n`, "utf8");
 
-  return { record, fromCache: false };
+  return { record, fromCache: false, requestedHash: requestHash };
 }

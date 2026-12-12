@@ -27,3 +27,42 @@ jobs:
 
       - name: Verify recorded LLM cache integrity and privacy
         run: node scripts/verify-llm-cache.ts
+
+  sprint-3b-offline-gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Verify frozen unseen requirements
+        shell: bash
+        run: |
+          echo "ea2b30525c9629e7c9af8a6cccffe7b2251d00e1003365d6fa308a42baf61b6c  fixtures/unseen-3b/requirements.json" | sha256sum --check --strict
+
+      - name: Enumerate 40 electrical and geometric configurations
+        run: npm run test:3b
+
+      - name: Verify recorded cache integrity and privacy
+        run: npm run verify:cache
+
+      - name: Verify natural-language LLM_REQUIRED control
+        run: npm run eval:3b:off
+
+      - name: Confirm full offline execution
+        run: |
+          node --input-type=module -e "
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          const s=JSON.parse(readFileSync('evidence-pack/unseen-3b/summary-off.json','utf8'));
+          assert.equal(s.complete,true);
+          assert.equal(s.releasePassed,true);
+          assert.equal(s.passedOff,16);
+          assert.equal(s.liveCalls,0);
+          assert.equal(s.blockedProviderCalls,0);
+          assert.equal(s.records.length,16);
+          assert.ok(s.records.every(r=>r.status==='LLM_REQUIRED' && r.synthesisCalls===0));
+          "

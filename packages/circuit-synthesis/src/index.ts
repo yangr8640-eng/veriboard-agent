@@ -82,6 +82,7 @@ export interface BuildSynthesisPlanOptions {
   geometryByLcsc?: ReadonlyMap<string, DeviceGeometryEntry>;
   snapshotDir?: string;
   variant?: PlacementVariant;
+  preferNativeCapValue?: boolean;
 }
 
 export interface CompiledSynthesisPlan {
@@ -101,6 +102,7 @@ export interface CompiledSynthesisPlan {
   routeClasses: AutoRouteNetClass[];
   requiredPowerWidthsMil: Record<string, number>;
   footprintEnvelopeByDesignator: Record<string, FootprintEnvelopeMil>;
+  nativeCapValueByDesignator?: Record<string, string>;
   warnings: string[];
 }
 
@@ -280,6 +282,27 @@ export function buildSynthesisPlanFromContract(
     };
   });
 
+  const nativeCapValueByDesignator: Record<string, string> = {};
+
+  if (options.preferNativeCapValue === true) {
+    for (const comp of contract.components) {
+      const spec = comp.capacitorSpec;
+      if (comp.role !== "capacitor" || !spec) continue;
+
+      const uf = spec.nominalUf;
+      if (!Number.isFinite(uf) || uf <= 0) {
+        throw new Error(`INVALID_CAPACITANCE: ${comp.designator}`);
+      }
+
+      const nominal = uf < 1 ? `${uf * 1000}nF` : `${uf}uF`;
+      const descriptive = `${nominal} ${spec.ratedVoltageV}V ${spec.dielectric}`;
+
+      if (comp.valueText.required === descriptive) {
+        nativeCapValueByDesignator[comp.designator] = nominal;
+      }
+    }
+  }
+
   return {
     projectSlug,
     variant,
@@ -297,6 +320,9 @@ export function buildSynthesisPlanFromContract(
     routeClasses,
     requiredPowerWidthsMil,
     footprintEnvelopeByDesignator,
+    ...(options.preferNativeCapValue === true
+      ? { nativeCapValueByDesignator }
+      : {}),
     warnings,
   };
 }

@@ -82,18 +82,6 @@ test("missing session status must not confirm destruction", async () => {
   );
 });
 
-test("withHeadlessSession succeeds when closeSession returns ok=true and listSessions only shows user GUI session", async () => {
-  const adapter = new StubLcedaAdapter({
-    closeResult: { ok: true, value: { closed: true } },
-    remainingSessions: [
-      { sessionId: "user-gui-1", renderId: 2, origin: "user", headless: false, path: null, status: "alive" },
-    ],
-  });
-
-  const val = await adapter.withHeadlessSession(async (sid) => `ran:${sid}`, { warmUpMs: 0 });
-  assert.equal(val, "ran:cli-sid-1");
-});
-
 const cliSession = (status?: string): SessionInfo => ({
   sessionId: "cli-sid-1",
   renderId: 311,
@@ -127,6 +115,12 @@ function sessionProbe(rows: SessionInfo[][]) {
     reads: () => reads,
   };
 }
+
+test("absence cannot confirm destruction", async () => {
+  const p = sessionProbe([[guiSession]]);
+  await assert.rejects(p.run, SessionCloseUnconfirmedError);
+  assert.equal(p.reads(), 4);
+});
 
 test("closed historical entry is accepted alongside live user GUI", async () => {
   const p = sessionProbe([[guiSession, cliSession("closed")]]);
