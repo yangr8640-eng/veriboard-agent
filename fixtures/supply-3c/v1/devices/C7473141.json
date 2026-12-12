@@ -1,0 +1,299 @@
+{
+  "schemaVersion": 1,
+  "requestedLcsc": "C7473141",
+  "resolvedLcsc": "C7473141",
+  "status": "ok",
+  "correctedLcsc": null,
+  "lookupForm": "array",
+  "rawShape": null,
+  "matchCount": 1,
+  "provenance": {
+    "categories": [
+      "ldo"
+    ],
+    "sources": [
+      "ldo:XC6219"
+    ]
+  },
+  "matches": [
+    {
+      "uuid": "d395900aafc9486789af3e28d7482299",
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "name": "XC6219B122MR-MS",
+      "description": "输出极性:正极;工作电压:8V;输出电压:1.2V;输出电流:350mA;电源纹波抑制比(PSRR):60dB@(1kHz);输出类型:固定;",
+      "classification": [
+        "电源管理",
+        "线性稳压器(LDO)"
+      ],
+      "supplierId": "C7473141",
+      "manufacturer": "MSKSEMI(美森科)",
+      "manufacturerId": "XC6219B122MR-MS",
+      "otherProperty": {
+        "LCSC Part Name": "1.2V 350mA 8V",
+        "Supplier Part": "C7473141",
+        "Manufacturer": "MSKSEMI(美森科)",
+        "Manufacturer Part": "XC6219B122MR-MS",
+        "Supplier Footprint": "SOT-23-5",
+        "JLCPCB Part Class": "Extended Part",
+        "Datasheet": "https://item.szlcsc.com/datasheet/XC6219B122MR-MS/8533515.html",
+        "Supplier": "LCSC",
+        "Add into BOM": "yes",
+        "Convert to PCB": "yes",
+        "Symbol": "d9c4bc6e4f954702bf42925de17c8b08",
+        "Designator": "U?",
+        "Footprint": "c65512e222f74539b9aedd26f1ca303e",
+        "3D Model": "7ba65df16e7b4570af156e925f9c37fe",
+        "3D Model Title": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BR",
+        "3D Model Transform": "114.173,114.173,0,90,0,0,0,0,0",
+        "Output Configuration": "正极",
+        "Voltage - Supply": "8V",
+        "Output Voltage": "1.2V",
+        "Output Current": "350mA",
+        "Power Supply Rejection Ratio (PSRR)": "60dB@(1kHz)",
+        "Voltage Dropout": "-",
+        "standby current": "40uA",
+        "Noise": "-",
+        "Features": "使能控制",
+        "Operating Temperature": "-40℃~+85℃",
+        "Output Type": "固定",
+        "Number of Outputs": "1",
+        "Name": "={Manufacturer Part}",
+        "Description": "输出极性:正极;工作电压:8V;输出电压:1.2V;输出电流:350mA;电源纹波抑制比(PSRR):60dB@(1kHz);输出类型:固定;"
+      },
+      "searchItemScalars": {
+        "uuid": "d395900aafc9486789af3e28d7482299",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "ordinal": 0,
+        "name": "XC6219B122MR-MS",
+        "symbolName": "",
+        "symbolUuid": "d9c4bc6e4f954702bf42925de17c8b08",
+        "footprintUuid": "c65512e222f74539b9aedd26f1ca303e",
+        "model3DName": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BR",
+        "model3DUuid": "7ba65df16e7b4570af156e925f9c37fe",
+        "imageUuid": "https://alimg.szlcsc.com/upload/public/product/middle/20230812/4310119ADBC7CAE5726D1514F1AAB37E.jpg",
+        "description": "输出极性:正极;工作电压:8V;输出电压:1.2V;输出电流:350mA;电源纹波抑制比(PSRR):60dB@(1kHz);输出类型:固定;"
+      },
+      "devicePropScalars": {
+        "name": "XC6219B122MR-MS",
+        "designator": "U?",
+        "addIntoBom": true,
+        "addIntoPcb": true,
+        "manufacturer": "MSKSEMI(美森科)",
+        "manufacturerId": "XC6219B122MR-MS",
+        "supplier": "LCSC",
+        "supplierId": "C7473141"
+      },
+      "subPartNames": [
+        "XC6219B122MR-MS.1"
+      ],
+      "symbol": {
+        "uuid": "d9c4bc6e4f954702bf42925de17c8b08",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "XC6219B122MR-MS"
+      },
+      "footprint": {
+        "uuid": "c65512e222f74539b9aedd26f1ca303e",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "SOT-23-5"
+      },
+      "symbolGeometry": {
+        "uuid": "d9c4bc6e4f954702bf42925de17c8b08",
+        "subPartName": "XC6219B122MR-MS.1",
+        "bodyBBox": {
+          "minX": -30,
+          "minY": -20,
+          "maxX": 30,
+          "maxY": 20
+        },
+        "fullBBox": {
+          "minX": -40,
+          "minY": -20,
+          "maxX": 40,
+          "maxY": 20
+        },
+        "pins": [
+          {
+            "pinId": "e5",
+            "pinNumber": "1",
+            "pinName": "VIN",
+            "x": -40,
+            "y": 10,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e9",
+            "pinNumber": "2",
+            "pinName": "VSS",
+            "x": -40,
+            "y": 0,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e13",
+            "pinNumber": "3",
+            "pinName": "CE",
+            "x": -40,
+            "y": -10,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e17",
+            "pinNumber": "4",
+            "pinName": "NC",
+            "x": 40,
+            "y": -10,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e21",
+            "pinNumber": "5",
+            "pinName": "VOUT",
+            "x": 40,
+            "y": 10,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          }
+        ]
+      },
+      "footprintGeometry": {
+        "uuid": "c65512e222f74539b9aedd26f1ca303e",
+        "bodyBBox": {
+          "minX": -55.219,
+          "minY": -65.001,
+          "maxX": 90.9455,
+          "maxY": 59.999
+        },
+        "fullBBox": {
+          "minX": -62.998000000000005,
+          "minY": -65.001,
+          "maxX": 90.9455,
+          "maxY": 59.999
+        },
+        "courtyardBBox": null,
+        "pads": [
+          {
+            "padId": "e14",
+            "padNumber": "2",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 43.307,
+            "y": -0.005,
+            "rotation": 90,
+            "width": 23.622,
+            "height": 39.37,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 23.622000000000003,
+              "minY": -11.816000000000003,
+              "maxX": 62.992000000000004,
+              "maxY": 11.806000000000001
+            }
+          },
+          {
+            "padId": "e15",
+            "padNumber": "3",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 43.307,
+            "y": 37.395,
+            "rotation": 90,
+            "width": 23.622,
+            "height": 39.37,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 23.622000000000003,
+              "minY": 25.584000000000003,
+              "maxX": 62.992000000000004,
+              "maxY": 49.206
+            }
+          },
+          {
+            "padId": "e16",
+            "padNumber": "1",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 43.307,
+            "y": -37.395,
+            "rotation": 90,
+            "width": 23.622,
+            "height": 39.37,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 23.622000000000003,
+              "minY": -49.206,
+              "maxX": 62.992000000000004,
+              "maxY": -25.584000000000003
+            }
+          },
+          {
+            "padId": "e17",
+            "padNumber": "4",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -43.313,
+            "y": 37.405,
+            "rotation": 90,
+            "width": 23.622,
+            "height": 39.37,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -62.998000000000005,
+              "minY": 25.594,
+              "maxX": -23.628000000000004,
+              "maxY": 49.216
+            }
+          },
+          {
+            "padId": "e18",
+            "padNumber": "5",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -43.313,
+            "y": -37.405,
+            "rotation": 90,
+            "width": 23.622,
+            "height": 39.37,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -62.998000000000005,
+              "minY": -49.216,
+              "maxX": -23.628000000000004,
+              "maxY": -25.594
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "geometryHash": "a3fac1eeb4723b9e9f2d50039165eca70138505a6c6d0203b71388d8b52f28a6",
+  "errors": []
+}

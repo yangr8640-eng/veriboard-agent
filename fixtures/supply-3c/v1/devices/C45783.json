@@ -1,0 +1,195 @@
+{
+  "schemaVersion": 1,
+  "requestedLcsc": "C45783",
+  "resolvedLcsc": "C45783",
+  "status": "ok",
+  "correctedLcsc": null,
+  "lookupForm": "array",
+  "rawShape": null,
+  "matchCount": 1,
+  "provenance": {
+    "categories": [
+      "seed_id"
+    ],
+    "sources": [
+      "PROBE_3C.ids:C45783"
+    ]
+  },
+  "matches": [
+    {
+      "uuid": "159c3da60be9490abf4e97599788a0d5",
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "name": "CL21A226MAQNNNE",
+      "description": "容值:22uF;精度:±20%;额定电压:25V;温度系数:X5R;",
+      "classification": [
+        "电容",
+        "贴片电容(MLCC)"
+      ],
+      "supplierId": "C45783",
+      "manufacturer": "SAMSUNG(三星)",
+      "manufacturerId": "CL21A226MAQNNNE",
+      "otherProperty": {
+        "LCSC Part Name": "22uF ±20% 25V",
+        "Supplier Part": "C45783",
+        "Manufacturer": "SAMSUNG(三星)",
+        "Manufacturer Part": "CL21A226MAQNNNE",
+        "Supplier Footprint": "0805",
+        "JLCPCB Part Class": "Basic Part",
+        "Datasheet": "https://item.szlcsc.com/datasheet/CL21A226MAQNNNE/46786.html",
+        "Supplier": "LCSC",
+        "Add into BOM": "yes",
+        "Convert to PCB": "yes",
+        "Symbol": "a945ad0780e84529829fad9eef7941b6",
+        "Designator": "C?",
+        "Footprint": "ccb32feceadc4298b406326a506ce8e7",
+        "3D Model": "1ba041120af144c991958decab20d241",
+        "3D Model Title": "C0805_L2.0-W1.3-H1.3",
+        "3D Model Transform": "78.74,51.181,0,0,0,0,0,0.0005,0",
+        "Value": "22uF",
+        "Tolerance": "±20%",
+        "Voltage Rating": "25V",
+        "Temperature Coefficient": "X5R",
+        "Name": "={Value}",
+        "Description": "容值:22uF;精度:±20%;额定电压:25V;温度系数:X5R;"
+      },
+      "searchItemScalars": {
+        "uuid": "159c3da60be9490abf4e97599788a0d5",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "ordinal": 0,
+        "name": "CL21A226MAQNNNE",
+        "symbolName": "",
+        "symbolUuid": "a945ad0780e84529829fad9eef7941b6",
+        "footprintUuid": "ccb32feceadc4298b406326a506ce8e7",
+        "model3DName": "C0805_L2.0-W1.3-H1.3",
+        "model3DUuid": "1ba041120af144c991958decab20d241",
+        "imageUuid": "https://alimg.szlcsc.com/upload/public/product/middle/20221229/B7CAB22E8A49DFDC5AFBD8BCC75A42EF.jpg",
+        "description": "容值:22uF;精度:±20%;额定电压:25V;温度系数:X5R;"
+      },
+      "devicePropScalars": {
+        "name": "CL21A226MAQNNNE",
+        "designator": "C?",
+        "addIntoBom": true,
+        "addIntoPcb": true,
+        "manufacturer": "SAMSUNG(三星)",
+        "manufacturerId": "CL21A226MAQNNNE",
+        "supplier": "LCSC",
+        "supplierId": "C45783"
+      },
+      "subPartNames": [
+        "CL21A226MAQNNNE.1"
+      ],
+      "symbol": {
+        "uuid": "a945ad0780e84529829fad9eef7941b6",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "CL21A226MAQNNNE"
+      },
+      "footprint": {
+        "uuid": "ccb32feceadc4298b406326a506ce8e7",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "0805"
+      },
+      "symbolGeometry": {
+        "uuid": "a945ad0780e84529829fad9eef7941b6",
+        "subPartName": "CL21A226MAQNNNE.1",
+        "bodyBBox": {
+          "minX": -10.5,
+          "minY": -8.5,
+          "maxX": 10.5,
+          "maxY": 8.5
+        },
+        "fullBBox": {
+          "minX": -20,
+          "minY": -8.5,
+          "maxX": 20,
+          "maxY": 8.5
+        },
+        "pins": [
+          {
+            "pinId": "e4",
+            "pinNumber": "1",
+            "pinName": "1",
+            "x": -20,
+            "y": 0,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e10",
+            "pinNumber": "2",
+            "pinName": "2",
+            "x": 20,
+            "y": 0,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          }
+        ]
+      },
+      "footprintGeometry": {
+        "uuid": "ccb32feceadc4298b406326a506ce8e7",
+        "bodyBBox": {
+          "minX": -80.307,
+          "minY": -38.575,
+          "maxX": 80.307,
+          "maxY": 38.575
+        },
+        "fullBBox": {
+          "minX": -80.307,
+          "minY": -38.575,
+          "maxX": 80.307,
+          "maxY": 38.575
+        },
+        "courtyardBBox": null,
+        "pads": [
+          {
+            "padId": "e15",
+            "padNumber": "2",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 39.37,
+            "y": 0,
+            "rotation": 0,
+            "width": 55.512,
+            "height": 53.15,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 11.613999999999997,
+              "minY": -26.575,
+              "maxX": 67.126,
+              "maxY": 26.575
+            }
+          },
+          {
+            "padId": "e16",
+            "padNumber": "1",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -39.37,
+            "y": 0,
+            "rotation": 0,
+            "width": 55.512,
+            "height": 53.15,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -67.126,
+              "minY": -26.575,
+              "maxX": -11.613999999999997,
+              "maxY": 26.575
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "geometryHash": "a619156e064041295a966da348dd63145df9c5accb6105ec7378f11c181be884",
+  "errors": []
+}

@@ -1,0 +1,362 @@
+{
+  "schemaVersion": 1,
+  "requestedLcsc": "C3752331",
+  "resolvedLcsc": "C3752331",
+  "status": "ok",
+  "correctedLcsc": null,
+  "lookupForm": "array",
+  "rawShape": null,
+  "matchCount": 1,
+  "provenance": {
+    "categories": [
+      "ldo"
+    ],
+    "sources": [
+      "ldo:RT9013-33"
+    ]
+  },
+  "matches": [
+    {
+      "uuid": "9fcae2432cc74543939c6def73f2abfc",
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "name": "RT9013-33GQW",
+      "description": "输出极性:正极;工作电压:5.5V;输出电压:3.3V;输出电压:3.3V;输出电流:500mA;电源纹波抑制比(PSRR):50dB@(10kHz);输出类型:固定;",
+      "classification": [
+        "电源管理",
+        "线性稳压器(LDO)"
+      ],
+      "supplierId": "C3752331",
+      "manufacturer": "RICHTEK(立锜)",
+      "manufacturerId": "RT9013-33GQW",
+      "otherProperty": {
+        "LCSC Part Name": "3.3V 500mA 5.5V",
+        "Supplier Part": "C3752331",
+        "Manufacturer": "RICHTEK(立锜)",
+        "Manufacturer Part": "RT9013-33GQW",
+        "Supplier Footprint": "WDFN-6(2x2)",
+        "JLCPCB Part Class": "Extended Part",
+        "Datasheet": "https://item.szlcsc.com/datasheet/RT9013-33GQW/4319858.html",
+        "Supplier": "LCSC",
+        "Add into BOM": "yes",
+        "Convert to PCB": "yes",
+        "Symbol": "4cd8db037a2348f3817bb20d678cbe7d",
+        "Designator": "U?",
+        "Footprint": "5c9e8f3d5c904b949e346eff00c129ac",
+        "3D Model": "49177fc307a14725a2324324c47d8fe7",
+        "3D Model Title": "WDFN-6_L2.0-W2.0-P0.65-BL-EP-1",
+        "3D Model Transform": "78.74,78.819,0,0,0,0,0,0.002,0",
+        "Output Configuration": "正极",
+        "Voltage - Supply": "5.5V",
+        "Output Voltage": "3.3V",
+        "Output Current": "500mA",
+        "Power Supply Rejection Ratio (PSRR)": "50dB@(10kHz)",
+        "Voltage Dropout": "400mV@(500mA)",
+        "standby current": "50uA",
+        "Noise": "30uVrms",
+        "Features": "使能控制；过流保护；短路保护；热关断",
+        "Operating Temperature": "-40℃~+85℃",
+        "Output Type": "固定",
+        "Number of Outputs": "1",
+        "Name": "={Manufacturer Part}",
+        "Description": "输出极性:正极;工作电压:5.5V;输出电压:3.3V;输出电压:3.3V;输出电流:500mA;电源纹波抑制比(PSRR):50dB@(10kHz);输出类型:固定;"
+      },
+      "searchItemScalars": {
+        "uuid": "9fcae2432cc74543939c6def73f2abfc",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "ordinal": 0,
+        "name": "RT9013-33GQW",
+        "symbolName": "",
+        "symbolUuid": "4cd8db037a2348f3817bb20d678cbe7d",
+        "footprintUuid": "5c9e8f3d5c904b949e346eff00c129ac",
+        "model3DName": "WDFN-6_L2.0-W2.0-P0.65-BL-EP-1",
+        "model3DUuid": "49177fc307a14725a2324324c47d8fe7",
+        "description": "输出极性:正极;工作电压:5.5V;输出电压:3.3V;输出电压:3.3V;输出电流:500mA;电源纹波抑制比(PSRR):50dB@(10kHz);输出类型:固定;"
+      },
+      "devicePropScalars": {
+        "name": "RT9013-33GQW",
+        "designator": "U?",
+        "addIntoBom": true,
+        "addIntoPcb": true,
+        "manufacturer": "RICHTEK(立锜)",
+        "manufacturerId": "RT9013-33GQW",
+        "supplier": "LCSC",
+        "supplierId": "C3752331"
+      },
+      "subPartNames": [
+        "RT9013-33GQW.1"
+      ],
+      "symbol": {
+        "uuid": "4cd8db037a2348f3817bb20d678cbe7d",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "RT9013-33GQW"
+      },
+      "footprint": {
+        "uuid": "5c9e8f3d5c904b949e346eff00c129ac",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "WDFN-6(2x2)"
+      },
+      "symbolGeometry": {
+        "uuid": "4cd8db037a2348f3817bb20d678cbe7d",
+        "subPartName": "RT9013-33GQW.1",
+        "bodyBBox": {
+          "minX": -30,
+          "minY": -20,
+          "maxX": 30,
+          "maxY": 20
+        },
+        "fullBBox": {
+          "minX": -40,
+          "minY": -30,
+          "maxX": 40,
+          "maxY": 20
+        },
+        "pins": [
+          {
+            "pinId": "e5",
+            "pinNumber": "1",
+            "pinName": "EN",
+            "x": -40,
+            "y": 0,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e9",
+            "pinNumber": "2",
+            "pinName": "GND",
+            "x": -40,
+            "y": -10,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e13",
+            "pinNumber": "3",
+            "pinName": "VIN",
+            "x": -40,
+            "y": 10,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e17",
+            "pinNumber": "4",
+            "pinName": "VOUT",
+            "x": 40,
+            "y": 10,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e21",
+            "pinNumber": "5",
+            "pinName": "NC",
+            "x": 40,
+            "y": 0,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e25",
+            "pinNumber": "6",
+            "pinName": "NC",
+            "x": 40,
+            "y": -10,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e29",
+            "pinNumber": "7",
+            "pinName": "GND",
+            "x": 0,
+            "y": -30,
+            "rotation": 270,
+            "side": "bottom",
+            "length": 10,
+            "direction": "Undefined"
+          }
+        ]
+      },
+      "footprintGeometry": {
+        "uuid": "5c9e8f3d5c904b949e346eff00c129ac",
+        "bodyBBox": {
+          "minX": -48.03399999999999,
+          "minY": -64.169,
+          "maxX": 46.3,
+          "maxY": 42.367
+        },
+        "fullBBox": {
+          "minX": -48.03399999999999,
+          "minY": -64.169,
+          "maxX": 46.3,
+          "maxY": 49.2175
+        },
+        "courtyardBBox": null,
+        "pads": [
+          {
+            "padId": "e11",
+            "padNumber": "7",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 0,
+            "y": 0.005,
+            "rotation": 180,
+            "width": 62.992,
+            "height": 39.37,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -31.496000000000002,
+              "minY": -19.680000000000003,
+              "maxX": 31.496000000000002,
+              "maxY": 19.69
+            }
+          },
+          {
+            "padId": "e12",
+            "padNumber": "6",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -25.59,
+            "y": 39.375,
+            "rotation": 90,
+            "width": 19.685,
+            "height": 13.78,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -32.480000000000004,
+              "minY": 29.5325,
+              "maxX": -18.7,
+              "maxY": 49.2175
+            }
+          },
+          {
+            "padId": "e13",
+            "padNumber": "5",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 0,
+            "y": 39.375,
+            "rotation": 90,
+            "width": 19.685,
+            "height": 13.78,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -6.890000000000001,
+              "minY": 29.5325,
+              "maxX": 6.890000000000001,
+              "maxY": 49.2175
+            }
+          },
+          {
+            "padId": "e14",
+            "padNumber": "4",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 25.59,
+            "y": 39.375,
+            "rotation": 90,
+            "width": 19.685,
+            "height": 13.78,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 18.7,
+              "minY": 29.5325,
+              "maxX": 32.480000000000004,
+              "maxY": 49.2175
+            }
+          },
+          {
+            "padId": "e15",
+            "padNumber": "3",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 25.59,
+            "y": -39.375,
+            "rotation": 90,
+            "width": 19.685,
+            "height": 13.78,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 18.7,
+              "minY": -49.2175,
+              "maxX": 32.480000000000004,
+              "maxY": -29.5325
+            }
+          },
+          {
+            "padId": "e16",
+            "padNumber": "2",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 0,
+            "y": -39.375,
+            "rotation": 90,
+            "width": 19.685,
+            "height": 13.78,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -6.890000000000001,
+              "minY": -49.2175,
+              "maxX": 6.890000000000001,
+              "maxY": -29.5325
+            }
+          },
+          {
+            "padId": "e17",
+            "padNumber": "1",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -25.59,
+            "y": -39.375,
+            "rotation": 90,
+            "width": 19.685,
+            "height": 13.78,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -32.480000000000004,
+              "minY": -49.2175,
+              "maxX": -18.7,
+              "maxY": -29.5325
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "geometryHash": "2fd3aac0ce43f3b1a66c0beadc766ea1fe8e5744a1731c25ec369544ed6cad23",
+  "errors": []
+}

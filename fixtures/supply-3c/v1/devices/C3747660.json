@@ -1,0 +1,394 @@
+{
+  "schemaVersion": 1,
+  "requestedLcsc": "C3747660",
+  "resolvedLcsc": "C3747660",
+  "status": "ok",
+  "correctedLcsc": null,
+  "lookupForm": "array",
+  "rawShape": null,
+  "matchCount": 1,
+  "provenance": {
+    "categories": [
+      "ldo"
+    ],
+    "sources": [
+      "ldo:RT9193-33"
+    ]
+  },
+  "matches": [
+    {
+      "uuid": "73d2775c81fd418fa5407ec25c7d0343",
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "name": "RT9193-33GF",
+      "description": "输出极性:正极;工作电压:5.5V;输出电压:3.3V;输出电压:3.3V;输出电流:300mA;电源纹波抑制比(PSRR):70dB@(100Hz);输出类型:固定;",
+      "classification": [
+        "电源管理",
+        "线性稳压器(LDO)"
+      ],
+      "supplierId": "C3747660",
+      "manufacturer": "RICHTEK(立锜)",
+      "manufacturerId": "RT9193-33GF",
+      "otherProperty": {
+        "LCSC Part Name": "3.3V 300mA 5.5V",
+        "Supplier Part": "C3747660",
+        "Manufacturer": "RICHTEK(立锜)",
+        "Manufacturer Part": "RT9193-33GF",
+        "Supplier Footprint": "MSOP-8",
+        "JLCPCB Part Class": "Extended Part",
+        "Datasheet": "https://item.szlcsc.com/datasheet/RT9193-33GF/4315187.html",
+        "Supplier": "LCSC",
+        "Add into BOM": "yes",
+        "Convert to PCB": "yes",
+        "Symbol": "2ef6f3a1dd0645c1b57089a24570bd4b",
+        "Designator": "U?",
+        "Footprint": "8b695fa8bd0248bf9af95a476681a2b6",
+        "3D Model": "374647af99ae41c4bb682bd336d5e4ed",
+        "3D Model Title": "MSOP-8_L3.0-W3.0-P0.65-LS4.9-BL-1",
+        "3D Model Transform": "118.11,192.913,0,0,0,0,0,0,0",
+        "Output Configuration": "正极",
+        "Voltage - Supply": "5.5V",
+        "Output Voltage": "3.3V",
+        "Output Current": "300mA",
+        "Power Supply Rejection Ratio (PSRR)": "70dB@(100Hz)",
+        "Voltage Dropout": "300mV@(300mA)",
+        "standby current": "130uA",
+        "Noise": "100uVrms",
+        "Features": "使能控制；噪声旁路端子；过流保护；输出放电；热关断",
+        "Operating Temperature": "-40℃~+85℃@(Ta)",
+        "Output Type": "固定",
+        "Number of Outputs": "1",
+        "Name": "={Manufacturer Part}",
+        "Description": "输出极性:正极;工作电压:5.5V;输出电压:3.3V;输出电压:3.3V;输出电流:300mA;电源纹波抑制比(PSRR):70dB@(100Hz);输出类型:固定;"
+      },
+      "searchItemScalars": {
+        "uuid": "73d2775c81fd418fa5407ec25c7d0343",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "ordinal": 0,
+        "name": "RT9193-33GF",
+        "symbolName": "",
+        "symbolUuid": "2ef6f3a1dd0645c1b57089a24570bd4b",
+        "footprintUuid": "8b695fa8bd0248bf9af95a476681a2b6",
+        "model3DName": "MSOP-8_L3.0-W3.0-P0.65-LS4.9-BL-1",
+        "model3DUuid": "374647af99ae41c4bb682bd336d5e4ed",
+        "description": "输出极性:正极;工作电压:5.5V;输出电压:3.3V;输出电压:3.3V;输出电流:300mA;电源纹波抑制比(PSRR):70dB@(100Hz);输出类型:固定;"
+      },
+      "devicePropScalars": {
+        "name": "RT9193-33GF",
+        "designator": "U?",
+        "addIntoBom": true,
+        "addIntoPcb": true,
+        "manufacturer": "RICHTEK(立锜)",
+        "manufacturerId": "RT9193-33GF",
+        "supplier": "LCSC",
+        "supplierId": "C3747660"
+      },
+      "subPartNames": [
+        "RT9193-33GF.1"
+      ],
+      "symbol": {
+        "uuid": "2ef6f3a1dd0645c1b57089a24570bd4b",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "RT9193-33GF"
+      },
+      "footprint": {
+        "uuid": "8b695fa8bd0248bf9af95a476681a2b6",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "MSOP-8"
+      },
+      "symbolGeometry": {
+        "uuid": "2ef6f3a1dd0645c1b57089a24570bd4b",
+        "subPartName": "RT9193-33GF.1",
+        "bodyBBox": {
+          "minX": -30,
+          "minY": -25,
+          "maxX": 30,
+          "maxY": 25
+        },
+        "fullBBox": {
+          "minX": -40,
+          "minY": -25,
+          "maxX": 40,
+          "maxY": 25
+        },
+        "pins": [
+          {
+            "pinId": "e4",
+            "pinNumber": "1",
+            "pinName": "NC",
+            "x": -40,
+            "y": -15,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e8",
+            "pinNumber": "2",
+            "pinName": "VIN",
+            "x": -40,
+            "y": 15,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e12",
+            "pinNumber": "3",
+            "pinName": "NC",
+            "x": -40,
+            "y": -5,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e16",
+            "pinNumber": "4",
+            "pinName": "VOUT",
+            "x": 40,
+            "y": 15,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e20",
+            "pinNumber": "5",
+            "pinName": "GND",
+            "x": 40,
+            "y": -15,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e24",
+            "pinNumber": "6",
+            "pinName": "BP",
+            "x": 40,
+            "y": 5,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e28",
+            "pinNumber": "7",
+            "pinName": "EN",
+            "x": -40,
+            "y": 5,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e32",
+            "pinNumber": "8",
+            "pinName": "NC",
+            "x": 40,
+            "y": -5,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          }
+        ]
+      },
+      "footprintGeometry": {
+        "uuid": "8b695fa8bd0248bf9af95a476681a2b6",
+        "bodyBBox": {
+          "minX": -61.158,
+          "minY": -97.877,
+          "maxX": 62.008,
+          "maxY": 96.55699999999999
+        },
+        "fullBBox": {
+          "minX": -61.158,
+          "minY": -110.236,
+          "maxX": 62.008,
+          "maxY": 110.236
+        },
+        "courtyardBBox": null,
+        "pads": [
+          {
+            "padId": "e22",
+            "padNumber": "8",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -38.389,
+            "y": 86.614,
+            "rotation": 0,
+            "width": 15.984,
+            "height": 47.244,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -46.381,
+              "minY": 62.992000000000004,
+              "maxX": -30.397000000000002,
+              "maxY": 110.236
+            }
+          },
+          {
+            "padId": "e23",
+            "padNumber": "7",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -12.799,
+            "y": 86.614,
+            "rotation": 0,
+            "width": 15.984,
+            "height": 47.244,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -20.791,
+              "minY": 62.992000000000004,
+              "maxX": -4.8069999999999995,
+              "maxY": 110.236
+            }
+          },
+          {
+            "padId": "e24",
+            "padNumber": "6",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 12.801,
+            "y": 86.614,
+            "rotation": 0,
+            "width": 15.984,
+            "height": 47.244,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 4.809,
+              "minY": 62.992000000000004,
+              "maxX": 20.793,
+              "maxY": 110.236
+            }
+          },
+          {
+            "padId": "e25",
+            "padNumber": "5",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 38.391,
+            "y": 86.614,
+            "rotation": 0,
+            "width": 15.984,
+            "height": 47.244,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 30.398999999999997,
+              "minY": 62.992000000000004,
+              "maxX": 46.382999999999996,
+              "maxY": 110.236
+            }
+          },
+          {
+            "padId": "e26",
+            "padNumber": "4",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 38.391,
+            "y": -86.614,
+            "rotation": 0,
+            "width": 15.984,
+            "height": 47.244,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 30.398999999999997,
+              "minY": -110.236,
+              "maxX": 46.382999999999996,
+              "maxY": -62.992000000000004
+            }
+          },
+          {
+            "padId": "e27",
+            "padNumber": "3",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 12.801,
+            "y": -86.614,
+            "rotation": 0,
+            "width": 15.984,
+            "height": 47.244,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 4.809,
+              "minY": -110.236,
+              "maxX": 20.793,
+              "maxY": -62.992000000000004
+            }
+          },
+          {
+            "padId": "e28",
+            "padNumber": "2",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -12.799,
+            "y": -86.614,
+            "rotation": 0,
+            "width": 15.984,
+            "height": 47.244,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -20.791,
+              "minY": -110.236,
+              "maxX": -4.8069999999999995,
+              "maxY": -62.992000000000004
+            }
+          },
+          {
+            "padId": "e29",
+            "padNumber": "1",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -38.389,
+            "y": -86.614,
+            "rotation": 0,
+            "width": 15.984,
+            "height": 47.244,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -46.381,
+              "minY": -110.236,
+              "maxX": -30.397000000000002,
+              "maxY": -62.992000000000004
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "geometryHash": "fed72395451e4759ed7fa7c912ec736be212c98da169049ca910429b9ec39d80",
+  "errors": []
+}

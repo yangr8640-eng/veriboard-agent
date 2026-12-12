@@ -1,0 +1,195 @@
+{
+  "schemaVersion": 1,
+  "requestedLcsc": "C77054",
+  "resolvedLcsc": "C77054",
+  "status": "ok",
+  "correctedLcsc": null,
+  "lookupForm": "array",
+  "rawShape": null,
+  "matchCount": 1,
+  "provenance": {
+    "categories": [
+      "capacitor"
+    ],
+    "sources": [
+      "capacitor:GRM188R71H104"
+    ]
+  },
+  "matches": [
+    {
+      "uuid": "241bfec0118d42078c33a3ab0859abdc",
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "name": "GRM188R71H104JA93D",
+      "description": "容值:100nF;精度:±5%;额定电压:50V;材质(温度系数):X7R;",
+      "classification": [
+        "电容",
+        "贴片电容(MLCC)"
+      ],
+      "supplierId": "C77054",
+      "manufacturer": "muRata(村田)",
+      "manufacturerId": "GRM188R71H104JA93D",
+      "otherProperty": {
+        "LCSC Part Name": "100nF ±5% 50V",
+        "Supplier Part": "C77054",
+        "Manufacturer": "muRata(村田)",
+        "Manufacturer Part": "GRM188R71H104JA93D",
+        "Supplier Footprint": "0603",
+        "JLCPCB Part Class": "Extended Part",
+        "Datasheet": "https://atta.szlcsc.com/upload/public/pdf/source/20200305/C490387_23319AE8C154DEB24C505E6C82A8106A.pdf",
+        "Supplier": "LCSC",
+        "Add into BOM": "yes",
+        "Convert to PCB": "yes",
+        "Symbol": "6bd0a4f401a8456e9a5c572d2caa04d6",
+        "Designator": "C?",
+        "Footprint": "76d6c29a47804db487f8a92b2621751b",
+        "3D Model": "ac125912035d415993ca9572d50418b1",
+        "3D Model Title": "C0603_L1.6-W0.8-H0.8",
+        "3D Model Transform": "62.992,31.496,0,0,0,0,0,0,0",
+        "Value": "100nF",
+        "Tolerance": "±5%",
+        "Voltage Rated": "50V",
+        "Temperature Coefficient": "X7R",
+        "Name": "={Value}",
+        "Description": "容值:100nF;精度:±5%;额定电压:50V;材质(温度系数):X7R;"
+      },
+      "searchItemScalars": {
+        "uuid": "241bfec0118d42078c33a3ab0859abdc",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "ordinal": 0,
+        "name": "GRM188R71H104JA93D",
+        "symbolName": "",
+        "symbolUuid": "6bd0a4f401a8456e9a5c572d2caa04d6",
+        "footprintUuid": "76d6c29a47804db487f8a92b2621751b",
+        "model3DName": "C0603_L1.6-W0.8-H0.8",
+        "model3DUuid": "ac125912035d415993ca9572d50418b1",
+        "imageUuid": "https://alimg.szlcsc.com/upload/public/product/middle/20221231/D2D6D00A641243D444296187C1C59246.jpg",
+        "description": "容值:100nF;精度:±5%;额定电压:50V;材质(温度系数):X7R;"
+      },
+      "devicePropScalars": {
+        "name": "GRM188R71H104JA93D",
+        "designator": "C?",
+        "addIntoBom": true,
+        "addIntoPcb": true,
+        "manufacturer": "muRata(村田)",
+        "manufacturerId": "GRM188R71H104JA93D",
+        "supplier": "LCSC",
+        "supplierId": "C77054"
+      },
+      "subPartNames": [
+        "GRM188R71H104JA93D.1"
+      ],
+      "symbol": {
+        "uuid": "6bd0a4f401a8456e9a5c572d2caa04d6",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "GRM188R71H104JA93D"
+      },
+      "footprint": {
+        "uuid": "76d6c29a47804db487f8a92b2621751b",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "0603"
+      },
+      "symbolGeometry": {
+        "uuid": "6bd0a4f401a8456e9a5c572d2caa04d6",
+        "subPartName": "GRM188R71H104JA93D.1",
+        "bodyBBox": {
+          "minX": -10.5,
+          "minY": -8.5,
+          "maxX": 10.5,
+          "maxY": 8.5
+        },
+        "fullBBox": {
+          "minX": -20,
+          "minY": -8.5,
+          "maxX": 20,
+          "maxY": 8.5
+        },
+        "pins": [
+          {
+            "pinId": "e4",
+            "pinNumber": "1",
+            "pinName": "1",
+            "x": -20,
+            "y": 0,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e10",
+            "pinNumber": "2",
+            "pinName": "2",
+            "x": 20,
+            "y": 0,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          }
+        ]
+      },
+      "footprintGeometry": {
+        "uuid": "76d6c29a47804db487f8a92b2621751b",
+        "bodyBBox": {
+          "minX": -59.721,
+          "minY": -32.954,
+          "maxX": 59.725,
+          "maxY": 32.957
+        },
+        "fullBBox": {
+          "minX": -59.721,
+          "minY": -32.954,
+          "maxX": 59.725,
+          "maxY": 32.957
+        },
+        "courtyardBBox": null,
+        "pads": [
+          {
+            "padId": "e14",
+            "padNumber": "2",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 27.56,
+            "y": 0,
+            "rotation": 0,
+            "width": 31.496,
+            "height": 35.433,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 11.812,
+              "minY": -17.7165,
+              "maxX": 43.308,
+              "maxY": 17.7165
+            }
+          },
+          {
+            "padId": "e15",
+            "padNumber": "1",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -27.56,
+            "y": 0,
+            "rotation": 0,
+            "width": 31.496,
+            "height": 35.433,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -43.308,
+              "minY": -17.7165,
+              "maxX": -11.812,
+              "maxY": 17.7165
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "geometryHash": "3cbd4c865e74ead3ec56b377bc73d8b00ade7dee2de081344e3e40f2729fc999",
+  "errors": []
+}

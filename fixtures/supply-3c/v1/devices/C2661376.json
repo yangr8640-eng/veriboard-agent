@@ -1,0 +1,261 @@
+{
+  "schemaVersion": 1,
+  "requestedLcsc": "C2661376",
+  "resolvedLcsc": "C2661376",
+  "status": "ok",
+  "correctedLcsc": null,
+  "lookupForm": "array",
+  "rawShape": null,
+  "matchCount": 1,
+  "provenance": {
+    "categories": [
+      "capacitor"
+    ],
+    "sources": [
+      "capacitor:0805 100nF X7R"
+    ]
+  },
+  "matches": [
+    {
+      "uuid": "44a568a9136046d8b3f2e2b2bb145a69",
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "name": "YFF21AC1H220MT0Y0N",
+      "description": "容值:22pF;精度:±20%;",
+      "classification": [
+        "磁珠/滤波器/EMI优化",
+        "馈通电容滤波器"
+      ],
+      "supplierId": "C2661376",
+      "manufacturer": "TDK",
+      "manufacturerId": "YFF21AC1H220MT0Y0N",
+      "otherProperty": {
+        "LCSC Part Name": "22pF ±20% 50V",
+        "Supplier Part": "C2661376",
+        "Manufacturer": "TDK",
+        "Manufacturer Part": "YFF21AC1H220MT0Y0N",
+        "Supplier Footprint": "SMD-4P,2x1.3mm",
+        "JLCPCB Part Class": "Extended Part",
+        "Datasheet": "https://item.szlcsc.com/datasheet/YFF21AC1H220MT0Y0N/2753287.html",
+        "Supplier": "LCSC",
+        "Add into BOM": "yes",
+        "Convert to PCB": "yes",
+        "Symbol": "bb5f974389ad4613a03ce54878fc26b2",
+        "Designator": "L?",
+        "Footprint": "a21e29e043cc450ebf8e4a597b4c5086",
+        "3D Model": "7d76b6b5f4804536975fb8d7cafd96a2",
+        "3D Model Title": "FILTER-SMD_4P-L2.0-W1.3-L_CX0805MRX7R0BB103",
+        "3D Model Transform": "79.527,50,0,0,0,0,0,0,0",
+        "Nominal Capacitance": "22pF",
+        "Tolerance": "±20%",
+        "Voltage Rating": "50V",
+        "Current Rating": "1A",
+        "Operating Temperature": "-55℃~+125℃",
+        "Insertion Loss": "30dB@4000MHz~5000MHz",
+        "Name": "={Manufacturer Part}",
+        "Description": "容值:22pF;精度:±20%;"
+      },
+      "searchItemScalars": {
+        "uuid": "44a568a9136046d8b3f2e2b2bb145a69",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "ordinal": 0,
+        "name": "YFF21AC1H220MT0Y0N",
+        "symbolName": "",
+        "symbolUuid": "bb5f974389ad4613a03ce54878fc26b2",
+        "footprintUuid": "a21e29e043cc450ebf8e4a597b4c5086",
+        "model3DName": "FILTER-SMD_4P-L2.0-W1.3-L_CX0805MRX7R0BB103",
+        "model3DUuid": "7d76b6b5f4804536975fb8d7cafd96a2",
+        "imageUuid": "https://alimg.szlcsc.com/upload/public/product/middle/20230107/CB4E29A2CC91F396ADDBBBB27EC82F4F.jpg",
+        "description": "容值:22pF;精度:±20%;"
+      },
+      "devicePropScalars": {
+        "name": "YFF21AC1H220MT0Y0N",
+        "designator": "L?",
+        "addIntoBom": true,
+        "addIntoPcb": true,
+        "manufacturer": "TDK",
+        "manufacturerId": "YFF21AC1H220MT0Y0N",
+        "supplier": "LCSC",
+        "supplierId": "C2661376"
+      },
+      "subPartNames": [
+        "YFF21AC1H220MT0Y0N.1"
+      ],
+      "symbol": {
+        "uuid": "bb5f974389ad4613a03ce54878fc26b2",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "YFF21AC1H220MT0Y0N"
+      },
+      "footprint": {
+        "uuid": "a21e29e043cc450ebf8e4a597b4c5086",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "SMD-4P,2x1.3mm"
+      },
+      "symbolGeometry": {
+        "uuid": "bb5f974389ad4613a03ce54878fc26b2",
+        "subPartName": "YFF21AC1H220MT0Y0N.1",
+        "bodyBBox": {
+          "minX": -45,
+          "minY": -15,
+          "maxX": 45,
+          "maxY": 15
+        },
+        "fullBBox": {
+          "minX": -55,
+          "minY": -15,
+          "maxX": 55,
+          "maxY": 15
+        },
+        "pins": [
+          {
+            "pinId": "e5",
+            "pinNumber": "1",
+            "pinName": "IN/OUT",
+            "x": -55,
+            "y": 5,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e9",
+            "pinNumber": "2",
+            "pinName": "GND",
+            "x": -55,
+            "y": -5,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e13",
+            "pinNumber": "3",
+            "pinName": "IN/OUT",
+            "x": 55,
+            "y": -5,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e17",
+            "pinNumber": "4",
+            "pinName": "GND",
+            "x": 55,
+            "y": 5,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          }
+        ]
+      },
+      "footprintGeometry": {
+        "uuid": "a21e29e043cc450ebf8e4a597b4c5086",
+        "bodyBBox": {
+          "minX": -67.756,
+          "minY": -34.747,
+          "maxX": 67.756,
+          "maxY": 47.357
+        },
+        "fullBBox": {
+          "minX": -67.756,
+          "minY": -37.006,
+          "maxX": 67.756,
+          "maxY": 47.357
+        },
+        "courtyardBBox": null,
+        "pads": [
+          {
+            "padId": "e16",
+            "padNumber": "1",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -37.4,
+            "y": 0.205,
+            "rotation": 0,
+            "width": 31.496,
+            "height": 49.213,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -53.147999999999996,
+              "minY": -24.401500000000002,
+              "maxX": -21.652,
+              "maxY": 24.8115
+            }
+          },
+          {
+            "padId": "e17",
+            "padNumber": "2",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 0,
+            "y": -25.195,
+            "rotation": 0,
+            "width": 27.559,
+            "height": 23.622,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -13.7795,
+              "minY": -37.006,
+              "maxX": 13.7795,
+              "maxY": -13.384
+            }
+          },
+          {
+            "padId": "e18",
+            "padNumber": "3",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 37.4,
+            "y": 0.205,
+            "rotation": 0,
+            "width": 31.496,
+            "height": 49.213,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 21.652,
+              "minY": -24.401500000000002,
+              "maxX": 53.147999999999996,
+              "maxY": 24.8115
+            }
+          },
+          {
+            "padId": "e19",
+            "padNumber": "4",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 0,
+            "y": 25.195,
+            "rotation": 0,
+            "width": 27.559,
+            "height": 23.622,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -13.7795,
+              "minY": 13.384,
+              "maxX": 13.7795,
+              "maxY": 37.006
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "geometryHash": "34b4ec9ea9c2699dc2710074fda36bdad9afa99352efb05388d918ce39fbf232",
+  "errors": []
+}

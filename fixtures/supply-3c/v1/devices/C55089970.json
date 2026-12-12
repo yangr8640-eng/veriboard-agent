@@ -1,0 +1,235 @@
+{
+  "schemaVersion": 1,
+  "requestedLcsc": "C55089970",
+  "resolvedLcsc": "C55089970",
+  "status": "ok",
+  "correctedLcsc": null,
+  "lookupForm": "array",
+  "rawShape": null,
+  "matchCount": 1,
+  "provenance": {
+    "categories": [
+      "ldo"
+    ],
+    "sources": [
+      "ldo:HT7333"
+    ]
+  },
+  "matches": [
+    {
+      "uuid": "a933a40959eb4f228b5f0609ebfcec73",
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "name": "HT7333-1_C55089970",
+      "description": "输出极性:正极;工作电压:30V;输出电压:3.3V;输出电压:3.3V;输出电流:250mA;电源纹波抑制比(PSRR):-;输出类型:固定;",
+      "classification": [
+        "电源管理",
+        "线性稳压器(LDO)"
+      ],
+      "supplierId": "C55089970",
+      "manufacturer": "AOTE(奥特)",
+      "manufacturerId": "HT7333-1",
+      "otherProperty": {
+        "LCSC Part Name": "HT7333-1",
+        "Supplier Part": "C55089970",
+        "Manufacturer": "AOTE(奥特)",
+        "Manufacturer Part": "HT7333-1",
+        "Supplier Footprint": "SOT-89",
+        "JLCPCB Part Class": "Extended Part",
+        "Datasheet": "https://item.szlcsc.com/datasheet/HT7333-1/58753329.html",
+        "Supplier": "LCSC",
+        "Add into BOM": "yes",
+        "Convert to PCB": "yes",
+        "Symbol": "d9962a31323e41b9a99bf08b6522e10d",
+        "Designator": "U?",
+        "Footprint": "d7cf8dcfb79b4cb7b48a1c01ff452520",
+        "3D Model": "13a61ebef0f84f538eafb98eafc62ef6",
+        "3D Model Title": "SOT-89-3_L4.3-W2.3-P1.50-LS4.3-BR",
+        "3D Model Transform": "161.22,177.165,0,0,0,0,-13.11,0,0",
+        "Output Configuration": "正极",
+        "Voltage - Supply": "30V",
+        "Output Voltage": "3.3V",
+        "Output Current": "250mA",
+        "Power Supply Rejection Ratio (PSRR)": "-",
+        "Voltage Dropout": "90mV",
+        "standby current": "3uA",
+        "Noise": "-",
+        "Features": "-",
+        "Operating Temperature": "0℃~+85℃",
+        "Output Type": "固定",
+        "Number of Outputs": "1",
+        "Name": "={Manufacturer Part}",
+        "Description": "输出极性:正极;工作电压:30V;输出电压:3.3V;输出电压:3.3V;输出电流:250mA;电源纹波抑制比(PSRR):-;输出类型:固定;"
+      },
+      "searchItemScalars": {
+        "uuid": "a933a40959eb4f228b5f0609ebfcec73",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "ordinal": 0,
+        "name": "HT7333-1_C55089970",
+        "symbolName": "",
+        "symbolUuid": "d9962a31323e41b9a99bf08b6522e10d",
+        "footprintUuid": "d7cf8dcfb79b4cb7b48a1c01ff452520",
+        "model3DName": "SOT-89-3_L4.3-W2.3-P1.50-LS4.3-BR",
+        "model3DUuid": "13a61ebef0f84f538eafb98eafc62ef6",
+        "imageUuid": "https://alimg.szlcsc.com/upload/public/product/middle/20260612/4C9A4AEF104BA0ACCE77C8CFCA55C7F4.jpg",
+        "description": "输出极性:正极;工作电压:30V;输出电压:3.3V;输出电压:3.3V;输出电流:250mA;电源纹波抑制比(PSRR):-;输出类型:固定;"
+      },
+      "devicePropScalars": {
+        "name": "HT7333-1_C55089970",
+        "designator": "U?",
+        "addIntoBom": true,
+        "addIntoPcb": true,
+        "manufacturer": "AOTE(奥特)",
+        "manufacturerId": "HT7333-1",
+        "supplier": "LCSC",
+        "supplierId": "C55089970"
+      },
+      "subPartNames": [
+        "HT7333-1_C55089970.1"
+      ],
+      "symbol": {
+        "uuid": "d9962a31323e41b9a99bf08b6522e10d",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "HT7333-1_C55089970"
+      },
+      "footprint": {
+        "uuid": "d7cf8dcfb79b4cb7b48a1c01ff452520",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "SOT-89"
+      },
+      "symbolGeometry": {
+        "uuid": "d9962a31323e41b9a99bf08b6522e10d",
+        "subPartName": "HT7333-1_C55089970.1",
+        "bodyBBox": {
+          "minX": -30,
+          "minY": -15,
+          "maxX": 30,
+          "maxY": 15
+        },
+        "fullBBox": {
+          "minX": -40,
+          "minY": -15,
+          "maxX": 40,
+          "maxY": 15
+        },
+        "pins": [
+          {
+            "pinId": "e2",
+            "pinNumber": "1",
+            "pinName": "GND",
+            "x": -40,
+            "y": 5,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e6",
+            "pinNumber": "2",
+            "pinName": "VIN",
+            "x": -40,
+            "y": -5,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e10",
+            "pinNumber": "3",
+            "pinName": "VOUT",
+            "x": 40,
+            "y": 0,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          }
+        ]
+      },
+      "footprintGeometry": {
+        "uuid": "d7cf8dcfb79b4cb7b48a1c01ff452520",
+        "bodyBBox": {
+          "minX": -97.383,
+          "minY": -94.577,
+          "maxX": 79.3395,
+          "maxY": 94.587
+        },
+        "fullBBox": {
+          "minX": -127.281,
+          "minY": -94.577,
+          "maxX": 84.404,
+          "maxY": 94.587
+        },
+        "courtyardBBox": null,
+        "pads": [
+          {
+            "padId": "e4",
+            "padNumber": "2",
+            "shape": "POLYGON",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -53.396,
+            "y": 0.342,
+            "rotation": 0,
+            "width": 211.685,
+            "height": 74.804,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -127.281,
+              "minY": -37.055,
+              "maxX": 84.404,
+              "maxY": 37.749
+            }
+          },
+          {
+            "padId": "e5",
+            "padNumber": "3",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 53.394,
+            "y": 59.062,
+            "rotation": 0,
+            "width": 62.008,
+            "height": 26.457,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 22.389999999999997,
+              "minY": 45.8335,
+              "maxX": 84.398,
+              "maxY": 72.2905
+            }
+          },
+          {
+            "padId": "e6",
+            "padNumber": "1",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 53.394,
+            "y": -59.048,
+            "rotation": 0,
+            "width": 62.008,
+            "height": 26.457,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 22.389999999999997,
+              "minY": -72.2765,
+              "maxX": 84.398,
+              "maxY": -45.819500000000005
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "geometryHash": "943575acdb669e80ec8de6adf6ef03f13d9ea49c05e656ef594cc5ebe2a8a1ce",
+  "errors": []
+}

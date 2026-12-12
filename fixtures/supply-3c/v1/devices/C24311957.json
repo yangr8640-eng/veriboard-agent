@@ -1,0 +1,283 @@
+{
+  "schemaVersion": 1,
+  "requestedLcsc": "C24311957",
+  "resolvedLcsc": "C24311957",
+  "status": "ok",
+  "correctedLcsc": null,
+  "lookupForm": "array",
+  "rawShape": null,
+  "matchCount": 1,
+  "provenance": {
+    "categories": [
+      "ldo"
+    ],
+    "sources": [
+      "ldo:XC6204"
+    ]
+  },
+  "matches": [
+    {
+      "uuid": "34e5ece75dd24b8c9c17b43dee043824",
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "name": "XC6204B182MRN",
+      "description": "",
+      "classification": [],
+      "supplierId": "C24311957",
+      "manufacturer": "",
+      "manufacturerId": "XC6204B182MRN",
+      "otherProperty": {
+        "LCSC Part Name": "XC6204B182MRN",
+        "Supplier Part": "C24311957",
+        "Manufacturer": "",
+        "Manufacturer Part": "XC6204B182MRN",
+        "Supplier Footprint": "-",
+        "JLCPCB Part Class": "",
+        "Datasheet": "https://atta.szlcsc.com/upload/public/pdf/source/20170421/1492744953040.pdf",
+        "Supplier": "LCSC",
+        "Add into BOM": "yes",
+        "Convert to PCB": "yes",
+        "Symbol": "3657b2c05ec648d8b2164344b3fbf6d0",
+        "Designator": "U?",
+        "Footprint": "c65512e222f74539b9aedd26f1ca303e",
+        "3D Model": "7ba65df16e7b4570af156e925f9c37fe",
+        "3D Model Title": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BR",
+        "3D Model Transform": "114.173,114.173,0,90,0,0,0,0,0",
+        "Name": "={Manufacturer Part}",
+        "Description": ""
+      },
+      "searchItemScalars": {
+        "uuid": "34e5ece75dd24b8c9c17b43dee043824",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "ordinal": 0,
+        "name": "XC6204B182MRN",
+        "symbolName": "",
+        "symbolUuid": "3657b2c05ec648d8b2164344b3fbf6d0",
+        "footprintUuid": "c65512e222f74539b9aedd26f1ca303e",
+        "model3DName": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BR",
+        "model3DUuid": "7ba65df16e7b4570af156e925f9c37fe",
+        "description": ""
+      },
+      "devicePropScalars": {
+        "name": "XC6204B182MRN",
+        "designator": "U?",
+        "addIntoBom": true,
+        "addIntoPcb": true,
+        "manufacturer": "",
+        "manufacturerId": "XC6204B182MRN",
+        "supplier": "LCSC",
+        "supplierId": "C24311957"
+      },
+      "subPartNames": [
+        "XC6204B182MRN.1"
+      ],
+      "symbol": {
+        "uuid": "3657b2c05ec648d8b2164344b3fbf6d0",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "XC6204B182MRN"
+      },
+      "footprint": {
+        "uuid": "c65512e222f74539b9aedd26f1ca303e",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "-"
+      },
+      "symbolGeometry": {
+        "uuid": "3657b2c05ec648d8b2164344b3fbf6d0",
+        "subPartName": "XC6204B182MRN.1",
+        "bodyBBox": {
+          "minX": -30,
+          "minY": -20,
+          "maxX": 30,
+          "maxY": 20
+        },
+        "fullBBox": {
+          "minX": -40,
+          "minY": -20,
+          "maxX": 40,
+          "maxY": 20
+        },
+        "pins": [
+          {
+            "pinId": "e5",
+            "pinNumber": "1",
+            "pinName": "VIN",
+            "x": -40,
+            "y": 10,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e9",
+            "pinNumber": "2",
+            "pinName": "VSS",
+            "x": -40,
+            "y": 0,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e13",
+            "pinNumber": "3",
+            "pinName": "CE",
+            "x": -40,
+            "y": -10,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e17",
+            "pinNumber": "4",
+            "pinName": "NC",
+            "x": 40,
+            "y": -10,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e21",
+            "pinNumber": "5",
+            "pinName": "VOUT",
+            "x": 40,
+            "y": 10,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          }
+        ]
+      },
+      "footprintGeometry": {
+        "uuid": "c65512e222f74539b9aedd26f1ca303e",
+        "bodyBBox": {
+          "minX": -55.219,
+          "minY": -65.001,
+          "maxX": 90.9455,
+          "maxY": 59.999
+        },
+        "fullBBox": {
+          "minX": -62.998000000000005,
+          "minY": -65.001,
+          "maxX": 90.9455,
+          "maxY": 59.999
+        },
+        "courtyardBBox": null,
+        "pads": [
+          {
+            "padId": "e14",
+            "padNumber": "2",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 43.307,
+            "y": -0.005,
+            "rotation": 90,
+            "width": 23.622,
+            "height": 39.37,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 23.622000000000003,
+              "minY": -11.816000000000003,
+              "maxX": 62.992000000000004,
+              "maxY": 11.806000000000001
+            }
+          },
+          {
+            "padId": "e15",
+            "padNumber": "3",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 43.307,
+            "y": 37.395,
+            "rotation": 90,
+            "width": 23.622,
+            "height": 39.37,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 23.622000000000003,
+              "minY": 25.584000000000003,
+              "maxX": 62.992000000000004,
+              "maxY": 49.206
+            }
+          },
+          {
+            "padId": "e16",
+            "padNumber": "1",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 43.307,
+            "y": -37.395,
+            "rotation": 90,
+            "width": 23.622,
+            "height": 39.37,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 23.622000000000003,
+              "minY": -49.206,
+              "maxX": 62.992000000000004,
+              "maxY": -25.584000000000003
+            }
+          },
+          {
+            "padId": "e17",
+            "padNumber": "4",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -43.313,
+            "y": 37.405,
+            "rotation": 90,
+            "width": 23.622,
+            "height": 39.37,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -62.998000000000005,
+              "minY": 25.594,
+              "maxX": -23.628000000000004,
+              "maxY": 49.216
+            }
+          },
+          {
+            "padId": "e18",
+            "padNumber": "5",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -43.313,
+            "y": -37.405,
+            "rotation": 90,
+            "width": 23.622,
+            "height": 39.37,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -62.998000000000005,
+              "minY": -49.216,
+              "maxX": -23.628000000000004,
+              "maxY": -25.594
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "geometryHash": "0a632c1822839b9be586f233594a0e37382d2566760c2e3a67acadb209546da6",
+  "errors": []
+}

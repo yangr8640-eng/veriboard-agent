@@ -1,0 +1,299 @@
+{
+  "schemaVersion": 1,
+  "requestedLcsc": "C42374821",
+  "resolvedLcsc": "C42374821",
+  "status": "ok",
+  "correctedLcsc": null,
+  "lookupForm": "array",
+  "rawShape": null,
+  "matchCount": 1,
+  "provenance": {
+    "categories": [
+      "ldo"
+    ],
+    "sources": [
+      "ldo:TLV70033"
+    ]
+  },
+  "matches": [
+    {
+      "uuid": "040a3a5b28244011a2e075a45fe706af",
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "name": "STLV70033DDCR",
+      "description": "输出极性:正极;工作电压:5.5V;输出电压:1.2V~3.6V;输出电流:250mA;电源纹波抑制比(PSRR):70dB@(1kHz);输出类型:可调;",
+      "classification": [
+        "电源管理",
+        "线性稳压器(LDO)"
+      ],
+      "supplierId": "C42374821",
+      "manufacturer": "JSMSEMI(杰盛微)",
+      "manufacturerId": "STLV70033DDCR",
+      "otherProperty": {
+        "LCSC Part Name": "1.2V~3.6V 250mA 5.5V",
+        "Supplier Part": "C42374821",
+        "Manufacturer": "JSMSEMI(杰盛微)",
+        "Manufacturer Part": "STLV70033DDCR",
+        "Supplier Footprint": "SOT-23-5",
+        "JLCPCB Part Class": "",
+        "Datasheet": "https://item.szlcsc.com/datasheet/STLV70033DDCR/44261996.html",
+        "Supplier": "LCSC",
+        "Add into BOM": "yes",
+        "Convert to PCB": "yes",
+        "Symbol": "b183facf076d46ba80866202e5c57172",
+        "Designator": "U?",
+        "Footprint": "f5340d43f35d4bbaafc643266e8eedc1",
+        "3D Model": "0a2a1b8f50944f73965918ad6e5fe167",
+        "3D Model Title": "SOT-23-5_L2.9-W1.6-H1.1-LS2.8-P0.95",
+        "3D Model Transform": "118.60433,114.173,0,90,0,0,0.0005,0.0005,0",
+        "Output Configuration": "正极",
+        "Voltage - Supply": "5.5V",
+        "Output Voltage": "1.2V~3.6V",
+        "Output Current": "250mA",
+        "Power Supply Rejection Ratio (PSRR)": "70dB@(1kHz)",
+        "Voltage Dropout": "90mV@(100mA)",
+        "standby current": "65uA",
+        "Noise": "50uVrms",
+        "Features": "使能控制；输入过压保护；过流保护",
+        "Operating Temperature": "-25℃~+85℃",
+        "Output Type": "可调",
+        "Number of Outputs": "1",
+        "Name": "={Manufacturer Part}",
+        "Description": "输出极性:正极;工作电压:5.5V;输出电压:1.2V~3.6V;输出电流:250mA;电源纹波抑制比(PSRR):70dB@(1kHz);输出类型:可调;"
+      },
+      "searchItemScalars": {
+        "uuid": "040a3a5b28244011a2e075a45fe706af",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "ordinal": 0,
+        "name": "STLV70033DDCR",
+        "symbolName": "",
+        "symbolUuid": "b183facf076d46ba80866202e5c57172",
+        "footprintUuid": "f5340d43f35d4bbaafc643266e8eedc1",
+        "model3DName": "SOT-23-5_L2.9-W1.6-H1.1-LS2.8-P0.95",
+        "model3DUuid": "0a2a1b8f50944f73965918ad6e5fe167",
+        "imageUuid": "https://alimg.szlcsc.com/upload/public/product/middle/20241114/449832E3F97D11AB7BBA161A9C95ED5B.jpg",
+        "description": "输出极性:正极;工作电压:5.5V;输出电压:1.2V~3.6V;输出电流:250mA;电源纹波抑制比(PSRR):70dB@(1kHz);输出类型:可调;"
+      },
+      "devicePropScalars": {
+        "name": "STLV70033DDCR",
+        "designator": "U?",
+        "addIntoBom": true,
+        "addIntoPcb": true,
+        "manufacturer": "JSMSEMI(杰盛微)",
+        "manufacturerId": "STLV70033DDCR",
+        "supplier": "LCSC",
+        "supplierId": "C42374821"
+      },
+      "subPartNames": [
+        "STLV70033DDCR.1"
+      ],
+      "symbol": {
+        "uuid": "b183facf076d46ba80866202e5c57172",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "STLV70033DDCR"
+      },
+      "footprint": {
+        "uuid": "f5340d43f35d4bbaafc643266e8eedc1",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "SOT-23-5"
+      },
+      "symbolGeometry": {
+        "uuid": "b183facf076d46ba80866202e5c57172",
+        "subPartName": "STLV70033DDCR.1",
+        "bodyBBox": {
+          "minX": -30,
+          "minY": -20,
+          "maxX": 30,
+          "maxY": 20
+        },
+        "fullBBox": {
+          "minX": -40,
+          "minY": -20,
+          "maxX": 40,
+          "maxY": 20
+        },
+        "pins": [
+          {
+            "pinId": "e5",
+            "pinNumber": "1",
+            "pinName": "VIN",
+            "x": -40,
+            "y": 10,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e9",
+            "pinNumber": "2",
+            "pinName": "VSS",
+            "x": -40,
+            "y": 0,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e13",
+            "pinNumber": "3",
+            "pinName": "CE",
+            "x": -40,
+            "y": -10,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e17",
+            "pinNumber": "4",
+            "pinName": "NC",
+            "x": 40,
+            "y": -10,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e21",
+            "pinNumber": "5",
+            "pinName": "VOUT",
+            "x": 40,
+            "y": 10,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          }
+        ]
+      },
+      "footprintGeometry": {
+        "uuid": "f5340d43f35d4bbaafc643266e8eedc1",
+        "bodyBBox": {
+          "minX": -76.8155,
+          "minY": -77.267,
+          "maxX": 63.087,
+          "maxY": 55.218
+        },
+        "fullBBox": {
+          "minX": -76.8155,
+          "minY": -77.267,
+          "maxX": 63.087,
+          "maxY": 68.55
+        },
+        "courtyardBBox": null,
+        "pads": [
+          {
+            "padId": "e4",
+            "padNumber": "1",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -37.4,
+            "y": -45.42,
+            "rotation": 0,
+            "width": 19.291,
+            "height": 45.551,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -47.0455,
+              "minY": -68.19550000000001,
+              "maxX": -27.7545,
+              "maxY": -22.6445
+            }
+          },
+          {
+            "padId": "e5",
+            "padNumber": "2",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 0,
+            "y": -45.42,
+            "rotation": 0,
+            "width": 19.291,
+            "height": 45.551,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -9.6455,
+              "minY": -68.19550000000001,
+              "maxX": 9.6455,
+              "maxY": -22.6445
+            }
+          },
+          {
+            "padId": "e6",
+            "padNumber": "3",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 37.4,
+            "y": -45.42,
+            "rotation": 0,
+            "width": 19.291,
+            "height": 45.551,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 27.7545,
+              "minY": -68.19550000000001,
+              "maxX": 47.0455,
+              "maxY": -22.6445
+            }
+          },
+          {
+            "padId": "e7",
+            "padNumber": "4",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 37.4,
+            "y": 45.42,
+            "rotation": 0,
+            "width": 19.291,
+            "height": 46.26,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 27.7545,
+              "minY": 22.290000000000003,
+              "maxX": 47.0455,
+              "maxY": 68.55
+            }
+          },
+          {
+            "padId": "e8",
+            "padNumber": "5",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -37.4,
+            "y": 45.42,
+            "rotation": 0,
+            "width": 19.291,
+            "height": 46.26,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -47.0455,
+              "minY": 22.290000000000003,
+              "maxX": -27.7545,
+              "maxY": 68.55
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "geometryHash": "b848ed1a0e366457212b8abcad413b17907f116feedd7fcc464b7637657a37d2",
+  "errors": []
+}

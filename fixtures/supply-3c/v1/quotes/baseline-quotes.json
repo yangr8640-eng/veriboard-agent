@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "quoteOrigin": "market_reference_snapshot_2026_12",
+  "capturedOn": "2026-12-13",
+  "source": "Commander supplied LCSC public price observations",
+  "currency": "CNY",
+  "usdToCny": "7.20",
+  "unit": "microCNY",
+  "stockLowerBound": {
+    "C105580": 4414200,
+    "C23186": 9144600,
+    "C404027": 29000
+  },
+  "unqualifiedUnitPrice": {
+    "C105580": 5040
+  },
+  "tiers": {
+    "C23186": [
+      [
+        100,
+        10800
+      ],
+      [
+        1000,
+        7920
+      ]
+    ],
+    "C404027": [
+      [
+        5,
+        885600
+      ],
+      [
+        50,
+        697680
+      ],
+      [
+        3000,
+        493920
+      ]
+    ],
+    "C95414": [
+      [
+        5,
+        1491840
+      ],
+      [
+        50,
+        1145520
+      ]
+    ],
+    "C39051": [
+      [
+        1,
+        3218400
+      ],
+      [
+        10,
+        2491200
+      ],
+      [
+        100,
+        1787760
+      ]
+    ]
+  },
+  "referenceRanges": {
+    "C6186": [
+      180000,
+      320000
+    ],
+    "C82942": [
+      140000,
+      260000
+    ],
+    "C5446": [
+      150000,
+      300000
+    ]
+  },
+  "missingQuotePolicy": "UNKNOWN"
+}

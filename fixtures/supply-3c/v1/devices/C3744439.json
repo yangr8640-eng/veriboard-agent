@@ -1,0 +1,426 @@
+{
+  "schemaVersion": 1,
+  "requestedLcsc": "C3744439",
+  "resolvedLcsc": "C3744439",
+  "status": "ok",
+  "correctedLcsc": null,
+  "lookupForm": "array",
+  "rawShape": null,
+  "matchCount": 1,
+  "provenance": {
+    "categories": [
+      "ldo"
+    ],
+    "sources": [
+      "ldo:TPS73633"
+    ]
+  },
+  "matches": [
+    {
+      "uuid": "3500d69150b34e61b11da4843937ae12",
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "name": "TPS73633DRBRG4",
+      "description": "输出极性:正极;工作电压:5.5V;输出电压:3.3V;输出电流:400mA;电源纹波抑制比(PSRR):58dB@(100Hz);输出类型:固定;",
+      "classification": [
+        "电源管理",
+        "线性稳压器(LDO)"
+      ],
+      "supplierId": "C3744439",
+      "manufacturer": "TI(德州仪器)",
+      "manufacturerId": "TPS73633DRBRG4",
+      "otherProperty": {
+        "LCSC Part Name": "3.3V 400mA 5.5V",
+        "Supplier Part": "C3744439",
+        "Manufacturer": "TI(德州仪器)",
+        "Manufacturer Part": "TPS73633DRBRG4",
+        "Supplier Footprint": "SON-8(3x3)",
+        "JLCPCB Part Class": "Extended Part",
+        "Datasheet": "https://www.ti.com/cn/lit/ds/symlink/tps736.pdf",
+        "Supplier": "LCSC",
+        "Add into BOM": "yes",
+        "Convert to PCB": "yes",
+        "Symbol": "e0fc480ba5c04497b78f0c7d41551cfa",
+        "Designator": "U?",
+        "Footprint": "bbbda8c5ca1b492c9ec27345c75dbdc3",
+        "3D Model": "930809475a42473bbe2241c0d50faa76",
+        "3D Model Title": "VSON-8_L3.0-W3.0-H1.0-P0.65-TL-EP",
+        "3D Model Transform": "118.8974,118.8974,0,180,0,0,0,0,0",
+        "Output Configuration": "正极",
+        "Voltage - Supply": "5.5V",
+        "Output Voltage": "3.3V",
+        "Output Current": "400mA",
+        "Power Supply Rejection Ratio (PSRR)": "58dB@(100Hz)",
+        "Voltage Dropout": "200mV@(400mA)",
+        "standby current": "550uA",
+        "Noise": "89.1uVrms",
+        "Features": "使能控制；噪声旁路端子；短路保护；过流保护；反极性电流保护；热关断",
+        "Operating Temperature": "-40℃~+125℃@(Tj)",
+        "Output Type": "固定",
+        "Number of Outputs": "1",
+        "Name": "={Manufacturer Part}",
+        "Description": "输出极性:正极;工作电压:5.5V;输出电压:3.3V;输出电流:400mA;电源纹波抑制比(PSRR):58dB@(100Hz);输出类型:固定;"
+      },
+      "searchItemScalars": {
+        "uuid": "3500d69150b34e61b11da4843937ae12",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "ordinal": 0,
+        "name": "TPS73633DRBRG4",
+        "symbolName": "",
+        "symbolUuid": "e0fc480ba5c04497b78f0c7d41551cfa",
+        "footprintUuid": "bbbda8c5ca1b492c9ec27345c75dbdc3",
+        "model3DName": "VSON-8_L3.0-W3.0-H1.0-P0.65-TL-EP",
+        "model3DUuid": "930809475a42473bbe2241c0d50faa76",
+        "description": "输出极性:正极;工作电压:5.5V;输出电压:3.3V;输出电流:400mA;电源纹波抑制比(PSRR):58dB@(100Hz);输出类型:固定;"
+      },
+      "devicePropScalars": {
+        "name": "TPS73633DRBRG4",
+        "designator": "U?",
+        "addIntoBom": true,
+        "addIntoPcb": true,
+        "manufacturer": "TI(德州仪器)",
+        "manufacturerId": "TPS73633DRBRG4",
+        "supplier": "LCSC",
+        "supplierId": "C3744439"
+      },
+      "subPartNames": [
+        "TPS73633DRBRG4.1"
+      ],
+      "symbol": {
+        "uuid": "e0fc480ba5c04497b78f0c7d41551cfa",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "TPS73633DRBRG4"
+      },
+      "footprint": {
+        "uuid": "bbbda8c5ca1b492c9ec27345c75dbdc3",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "SON-8(3x3)"
+      },
+      "symbolGeometry": {
+        "uuid": "e0fc480ba5c04497b78f0c7d41551cfa",
+        "subPartName": "TPS73633DRBRG4.1",
+        "bodyBBox": {
+          "minX": -40,
+          "minY": -30,
+          "maxX": 40,
+          "maxY": 30
+        },
+        "fullBBox": {
+          "minX": -50,
+          "minY": -30,
+          "maxX": 50,
+          "maxY": 30
+        },
+        "pins": [
+          {
+            "pinId": "e3",
+            "pinNumber": "9",
+            "pinName": "GND",
+            "x": 50,
+            "y": 20,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e7",
+            "pinNumber": "8",
+            "pinName": "IN",
+            "x": 50,
+            "y": 10,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e11",
+            "pinNumber": "7",
+            "pinName": "N/C",
+            "x": 50,
+            "y": 0,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e15",
+            "pinNumber": "6",
+            "pinName": "N/C",
+            "x": 50,
+            "y": -10,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e19",
+            "pinNumber": "5",
+            "pinName": "EN",
+            "x": 50,
+            "y": -20,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e23",
+            "pinNumber": "4",
+            "pinName": "GND",
+            "x": -50,
+            "y": -20,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e27",
+            "pinNumber": "3",
+            "pinName": "NR/FB",
+            "x": -50,
+            "y": -10,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e31",
+            "pinNumber": "2",
+            "pinName": "N/C",
+            "x": -50,
+            "y": 0,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e35",
+            "pinNumber": "1",
+            "pinName": "OUT",
+            "x": -50,
+            "y": 10,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          }
+        ]
+      },
+      "footprintGeometry": {
+        "uuid": "bbbda8c5ca1b492c9ec27345c75dbdc3",
+        "bodyBBox": {
+          "minX": -99.8425,
+          "minY": -62.953,
+          "maxX": 62.953,
+          "maxY": 65.133
+        },
+        "fullBBox": {
+          "minX": -99.8425,
+          "minY": -67.323,
+          "maxX": 74.83,
+          "maxY": 67.323
+        },
+        "courtyardBBox": null,
+        "pads": [
+          {
+            "padId": "e11",
+            "padNumber": "1",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -58.1,
+            "y": 38.386,
+            "rotation": 270,
+            "width": 13.386,
+            "height": 33.46,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -74.83,
+              "minY": 31.693,
+              "maxX": -41.370000000000005,
+              "maxY": 45.07900000000001
+            }
+          },
+          {
+            "padId": "e12",
+            "padNumber": "2",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -58.1,
+            "y": 12.8,
+            "rotation": 270,
+            "width": 13.386,
+            "height": 33.46,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -74.83,
+              "minY": 6.106999999999998,
+              "maxX": -41.370000000000005,
+              "maxY": 19.493000000000002
+            }
+          },
+          {
+            "padId": "e13",
+            "padNumber": "3",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -58.1,
+            "y": -12.8,
+            "rotation": 270,
+            "width": 13.386,
+            "height": 33.46,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -74.83,
+              "minY": -19.493000000000002,
+              "maxX": -41.370000000000005,
+              "maxY": -6.106999999999998
+            }
+          },
+          {
+            "padId": "e14",
+            "padNumber": "4",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -58.1,
+            "y": -38.4,
+            "rotation": 270,
+            "width": 13.386,
+            "height": 33.46,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -74.83,
+              "minY": -45.093,
+              "maxX": -41.370000000000005,
+              "maxY": -31.706999999999997
+            }
+          },
+          {
+            "padId": "e15",
+            "padNumber": "5",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 58.1,
+            "y": -38.4,
+            "rotation": 90,
+            "width": 13.386,
+            "height": 33.46,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 41.370000000000005,
+              "minY": -45.092999999999996,
+              "maxX": 74.83,
+              "maxY": -31.706999999999997
+            }
+          },
+          {
+            "padId": "e16",
+            "padNumber": "6",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 58.1,
+            "y": -12.8,
+            "rotation": 90,
+            "width": 13.386,
+            "height": 33.46,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 41.370000000000005,
+              "minY": -19.493000000000002,
+              "maxX": 74.83,
+              "maxY": -6.107
+            }
+          },
+          {
+            "padId": "e17",
+            "padNumber": "7",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 58.1,
+            "y": 12.8,
+            "rotation": 90,
+            "width": 13.386,
+            "height": 33.46,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 41.370000000000005,
+              "minY": 6.107,
+              "maxX": 74.83,
+              "maxY": 19.493000000000002
+            }
+          },
+          {
+            "padId": "e18",
+            "padNumber": "8",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 58.1,
+            "y": 38.4,
+            "rotation": 90,
+            "width": 13.386,
+            "height": 33.46,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 41.370000000000005,
+              "minY": 31.706999999999997,
+              "maxX": 74.83,
+              "maxY": 45.092999999999996
+            }
+          },
+          {
+            "padId": "e19",
+            "padNumber": "9",
+            "shape": "POLYGON",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 0,
+            "y": -0.2,
+            "rotation": 0,
+            "width": 59.842,
+            "height": 134.646,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -29.921,
+              "minY": -67.323,
+              "maxX": 29.921,
+              "maxY": 67.323
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "geometryHash": "cf778da38047217ab4649ee0a43931a43872ac66c5d5bf29407ed86b4764695b",
+  "errors": []
+}

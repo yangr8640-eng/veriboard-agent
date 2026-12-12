@@ -1,0 +1,267 @@
+{
+  "schemaVersion": 1,
+  "requestedLcsc": "C35879",
+  "resolvedLcsc": "C35879",
+  "status": "ok",
+  "correctedLcsc": null,
+  "lookupForm": "array",
+  "rawShape": null,
+  "matchCount": 1,
+  "provenance": {
+    "categories": [
+      "ldo"
+    ],
+    "sources": [
+      "ldo:LD1117S33"
+    ]
+  },
+  "matches": [
+    {
+      "uuid": "6ad100342d51496db658b036143532be",
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "name": "LD1117S33CTR",
+      "description": "输出极性:正极;工作电压:15V;输出电压:3.3V;输出电压:3.3V;输出电流:950mA;电源纹波抑制比(PSRR):75dB@(120Hz);输出类型:固定;",
+      "classification": [
+        "电源管理",
+        "线性稳压器(LDO)"
+      ],
+      "supplierId": "C35879",
+      "manufacturer": "ST(意法半导体)",
+      "manufacturerId": "LD1117S33CTR",
+      "otherProperty": {
+        "LCSC Part Name": "3.3V 1.3A 15V",
+        "Supplier Part": "C35879",
+        "Manufacturer": "ST(意法半导体)",
+        "Manufacturer Part": "LD1117S33CTR",
+        "Supplier Footprint": "SOT-223-4",
+        "JLCPCB Part Class": "Extended Part",
+        "Datasheet": "https://item.szlcsc.com/datasheet/LD1117S33CTR/36855.html",
+        "Supplier": "LCSC",
+        "Add into BOM": "yes",
+        "Convert to PCB": "yes",
+        "Symbol": "3e92014f03544dd7a82a8a430e7b661f",
+        "Designator": "U?",
+        "Footprint": "ad4d89affdbe4c3ea53e7a6c4c6ed088",
+        "3D Model": "925194bf9823436183a3e0b978a8d076",
+        "3D Model Title": "SOT-223-4P_L6.5-W3.5-H1.6-LS7.0-P2.30",
+        "3D Model Transform": "279.89794,255.905,0,180,0,0,-0.0005,-0.0005,0",
+        "Output Configuration": "正极",
+        "Voltage - Supply": "15V",
+        "Output Voltage": "3.3V",
+        "Output Current": "950mA",
+        "Power Supply Rejection Ratio (PSRR)": "75dB@(120Hz)",
+        "Voltage Dropout": "1.2V@(800mA)",
+        "standby current": "5mA",
+        "Noise": "100uV",
+        "Features": "热关断；过流保护",
+        "Operating Temperature": "-40℃~+125℃@(Tj)",
+        "Output Type": "固定",
+        "Number of Outputs": "1",
+        "Name": "={Manufacturer Part}",
+        "Description": "输出极性:正极;工作电压:15V;输出电压:3.3V;输出电压:3.3V;输出电流:950mA;电源纹波抑制比(PSRR):75dB@(120Hz);输出类型:固定;"
+      },
+      "searchItemScalars": {
+        "uuid": "6ad100342d51496db658b036143532be",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "ordinal": 0,
+        "name": "LD1117S33CTR",
+        "symbolName": "",
+        "symbolUuid": "3e92014f03544dd7a82a8a430e7b661f",
+        "footprintUuid": "ad4d89affdbe4c3ea53e7a6c4c6ed088",
+        "model3DName": "SOT-223-4P_L6.5-W3.5-H1.6-LS7.0-P2.30",
+        "model3DUuid": "925194bf9823436183a3e0b978a8d076",
+        "imageUuid": "https://alimg.szlcsc.com/upload/public/product/middle/20221229/48F809AEFD017F126D5ECF5E4BE25762.jpg",
+        "description": "输出极性:正极;工作电压:15V;输出电压:3.3V;输出电压:3.3V;输出电流:950mA;电源纹波抑制比(PSRR):75dB@(120Hz);输出类型:固定;"
+      },
+      "devicePropScalars": {
+        "name": "LD1117S33CTR",
+        "designator": "U?",
+        "addIntoBom": true,
+        "addIntoPcb": true,
+        "manufacturer": "ST(意法半导体)",
+        "manufacturerId": "LD1117S33CTR",
+        "supplier": "LCSC",
+        "supplierId": "C35879"
+      },
+      "subPartNames": [
+        "LD1117S33CTR.1"
+      ],
+      "symbol": {
+        "uuid": "3e92014f03544dd7a82a8a430e7b661f",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "LD1117S33CTR"
+      },
+      "footprint": {
+        "uuid": "ad4d89affdbe4c3ea53e7a6c4c6ed088",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "SOT-223-4"
+      },
+      "symbolGeometry": {
+        "uuid": "3e92014f03544dd7a82a8a430e7b661f",
+        "subPartName": "LD1117S33CTR.1",
+        "bodyBBox": {
+          "minX": -30,
+          "minY": -30,
+          "maxX": 30,
+          "maxY": 10
+        },
+        "fullBBox": {
+          "minX": -50,
+          "minY": -30,
+          "maxX": 50,
+          "maxY": 20
+        },
+        "pins": [
+          {
+            "pinId": "e5",
+            "pinNumber": "3",
+            "pinName": "VIN",
+            "x": -50,
+            "y": 20,
+            "rotation": 180,
+            "side": "left",
+            "length": 20,
+            "direction": "Power"
+          },
+          {
+            "pinId": "e9",
+            "pinNumber": "1",
+            "pinName": "GND",
+            "x": 0,
+            "y": -30,
+            "rotation": 270,
+            "side": "bottom",
+            "length": 20,
+            "direction": "Power"
+          },
+          {
+            "pinId": "e13",
+            "pinNumber": "2",
+            "pinName": "VOUT",
+            "x": 50,
+            "y": 20,
+            "rotation": 0,
+            "side": "right",
+            "length": 20,
+            "direction": "Power"
+          },
+          {
+            "pinId": "e17",
+            "pinNumber": "4",
+            "pinName": "VOUT",
+            "x": 50,
+            "y": 10,
+            "rotation": 0,
+            "side": "right",
+            "length": 20,
+            "direction": "Power"
+          }
+        ]
+      },
+      "footprintGeometry": {
+        "uuid": "ad4d89affdbe4c3ea53e7a6c4c6ed088",
+        "bodyBBox": {
+          "minX": -137.89499999999998,
+          "minY": -133.953,
+          "maxX": 159.6855,
+          "maxY": 133.953
+        },
+        "fullBBox": {
+          "minX": -160.232,
+          "minY": -133.953,
+          "maxX": 160.232,
+          "maxY": 133.953
+        },
+        "courtyardBBox": null,
+        "pads": [
+          {
+            "padId": "e5",
+            "padNumber": "1",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 111.61,
+            "y": -90.55,
+            "rotation": 0,
+            "width": 97.244,
+            "height": 38.583,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 62.988,
+              "minY": -109.8415,
+              "maxX": 160.232,
+              "maxY": -71.2585
+            }
+          },
+          {
+            "padId": "e6",
+            "padNumber": "2",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 111.61,
+            "y": 0,
+            "rotation": 0,
+            "width": 97.244,
+            "height": 38.583,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 62.988,
+              "minY": -19.2915,
+              "maxX": 160.232,
+              "maxY": 19.2915
+            }
+          },
+          {
+            "padId": "e7",
+            "padNumber": "3",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 111.61,
+            "y": 90.55,
+            "rotation": 0,
+            "width": 97.244,
+            "height": 38.583,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 62.988,
+              "minY": 71.2585,
+              "maxX": 160.232,
+              "maxY": 109.8415
+            }
+          },
+          {
+            "padId": "e8",
+            "padNumber": "4",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -111.61,
+            "y": 0,
+            "rotation": 0,
+            "width": 97.244,
+            "height": 141.732,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -160.232,
+              "minY": -70.866,
+              "maxX": -62.988,
+              "maxY": 70.866
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "geometryHash": "1fafec181319422cb25dc6bc9a9d3dd2a5c7237e73048663623decccf984057d",
+  "errors": []
+}

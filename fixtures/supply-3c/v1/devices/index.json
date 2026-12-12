@@ -1,0 +1,5544 @@
+{
+  "schemaVersion": 1,
+  "probedAtIso": "2026-12-12T18:35:24.195Z",
+  "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+  "totalProbedDevices": 96,
+  "okDeviceCount": 96,
+  "failureCount": 0,
+  "entries": [
+    {
+      "lcsc": "C5446",
+      "status": "ok",
+      "categories": [
+        "seed_id"
+      ],
+      "sources": [
+        "PROBE_3C.ids:C5446"
+      ],
+      "deviceUuid": "3c7529e264044fad8ab98f491bd5501d",
+      "mpn": "XC6206P332MR-G",
+      "manufacturer": "TOREX(特瑞仕)",
+      "footprintName": "SOT-23-3L",
+      "supplierFootprint": "SOT-23-3L",
+      "jlcPartClass": "Basic Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/XC6206P332MR-G/5896.html",
+      "description": "输出极性:正极;工作电压:6V;输出电压:3.3V;输出电流:200mA;电源纹波抑制比(PSRR):-;输出类型:固定;",
+      "pinCount": 3,
+      "pins": [
+        "1:GND",
+        "3:Vin",
+        "2:Vout"
+      ],
+      "padCount": 3,
+      "pads": [
+        "1",
+        "2",
+        "3"
+      ],
+      "geometryHash": "b270d223f77595a9839d5566a902942980103c300ed2bec711a8c685ee5266a8"
+    },
+    {
+      "lcsc": "C6186",
+      "status": "ok",
+      "categories": [
+        "seed_id"
+      ],
+      "sources": [
+        "PROBE_3C.ids:C6186"
+      ],
+      "deviceUuid": "9f9c6cb41c7449fd8acf96aceed2661a",
+      "mpn": "AMS1117-3.3",
+      "manufacturer": "Advanced Monolithic Systems",
+      "footprintName": "SOT-223",
+      "supplierFootprint": "SOT-223",
+      "jlcPartClass": "Basic Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/AMS1117-3.3/6652.html",
+      "description": "输出极性:正极;工作电压:15V;输出电压:3.3V;输出电流:1A;电源纹波抑制比(PSRR):72dB@(120Hz);输出类型:固定;",
+      "pinCount": 4,
+      "pins": [
+        "1:GND",
+        "2:VOUT",
+        "3:VIN",
+        "4:VOUT"
+      ],
+      "padCount": 4,
+      "pads": [
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "geometryHash": "236102d44072ec29d0526196eb8663c846b732f344108d73a3ee983a1da382eb"
+    },
+    {
+      "lcsc": "C14663",
+      "status": "ok",
+      "categories": [
+        "seed_id"
+      ],
+      "sources": [
+        "PROBE_3C.ids:C14663"
+      ],
+      "deviceUuid": "96b39256cc3f4d80bd3b503deb4f3328",
+      "mpn": "CC0603KRX7R9BB104",
+      "manufacturer": "YAGEO(国巨)",
+      "footprintName": "0603",
+      "supplierFootprint": "0603",
+      "jlcPartClass": "Basic Part",
+      "value": "100nF",
+      "voltageRating": "50V",
+      "tempCoeff": "X7R",
+      "tolerance": "±10%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/CC0603KRX7R9BB104/15331.html",
+      "description": "容值:100nF;精度:±10%;额定电压:50V;温度系数:X7R;",
+      "pinCount": 2,
+      "pins": [
+        "1:1",
+        "2:2"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "f7906d18a46723e3458cc32cd54de82e5a7d0c633552efae6da1a1b9de8ae6c6"
+    },
+    {
+      "lcsc": "C14890",
+      "status": "ok",
+      "categories": [
+        "seed_id"
+      ],
+      "sources": [
+        "PROBE_3C.ids:C14890"
+      ],
+      "deviceUuid": "bf0fcc6db9994a689f68e5d251f8f662",
+      "mpn": "0603WAF7322T5E",
+      "manufacturer": "UNI-ROYAL(厚声)",
+      "footprintName": "0603",
+      "supplierFootprint": "0603",
+      "jlcPartClass": "Extended Part",
+      "value": "73.2kΩ",
+      "voltageRating": "",
+      "tempCoeff": "±100ppm/℃",
+      "tolerance": "±1%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/0603WAF7322T5E/15562.html",
+      "description": "电阻类型:厚膜电阻;阻值:73.2kΩ;精度:±1%;功率:100mW;工作电压:75V;温度系数:±100ppm/℃;",
+      "pinCount": 2,
+      "pins": [
+        "2:2",
+        "1:1"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "ba78f2bac355db922acf16a344fe5df3d38acc4243ad9e8c73c85476322ece04"
+    },
+    {
+      "lcsc": "C21190",
+      "status": "ok",
+      "categories": [
+        "seed_id"
+      ],
+      "sources": [
+        "PROBE_3C.ids:C21190"
+      ],
+      "deviceUuid": "18db11499a04403ba8c98e2f7a687fbc",
+      "mpn": "0603WAF1001T5E",
+      "manufacturer": "UNI-ROYAL(厚声)",
+      "footprintName": "0603",
+      "supplierFootprint": "0603",
+      "jlcPartClass": "Basic Part",
+      "value": "1kΩ",
+      "voltageRating": "",
+      "tempCoeff": "±100ppm/℃",
+      "tolerance": "±1%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/0603WAF1001T5E/21904.html",
+      "description": "电阻类型:厚膜电阻;阻值:1kΩ;精度:±1%;功率:100mW;工作电压:75V;温度系数:±100ppm/℃;",
+      "pinCount": 2,
+      "pins": [
+        "2:2",
+        "1:1"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "0a5eef10c8162fdc010105e9a48dd100aec645a764839d50578a07117cb5d85c"
+    },
+    {
+      "lcsc": "C22548",
+      "status": "ok",
+      "categories": [
+        "seed_id",
+        "resistor"
+      ],
+      "sources": [
+        "PROBE_3C.ids:C22548",
+        "resistor:RC0603FR-071KL"
+      ],
+      "deviceUuid": "3a88329dfeba4ae2b7e97c1498192bee",
+      "mpn": "RC0603FR-071KL",
+      "manufacturer": "YAGEO(国巨)",
+      "footprintName": "0603",
+      "supplierFootprint": "0603",
+      "jlcPartClass": "Extended Part",
+      "value": "1kΩ",
+      "voltageRating": "",
+      "tempCoeff": "±100ppm/℃",
+      "tolerance": "±1%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/RC0603FR-071KL/23274.html",
+      "description": "电阻类型:厚膜电阻;阻值:1kΩ;精度:±1%;功率:100mW;工作电压:75V;温度系数:±100ppm/℃;",
+      "pinCount": 2,
+      "pins": [
+        "2:2",
+        "1:1"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "87eaa894af605252cd60980f15678292a59342f4faaa28353283ed4c03dbef11"
+    },
+    {
+      "lcsc": "C22843",
+      "status": "ok",
+      "categories": [
+        "seed_id"
+      ],
+      "sources": [
+        "PROBE_3C.ids:C22843"
+      ],
+      "deviceUuid": "ae1fd0474a7d4c19b0f0085334471738",
+      "mpn": "0603WAF1501T5E",
+      "manufacturer": "UNI-ROYAL(厚声)",
+      "footprintName": "0603",
+      "supplierFootprint": "0603",
+      "jlcPartClass": "Basic Part",
+      "value": "1.5kΩ",
+      "voltageRating": "",
+      "tempCoeff": "±100ppm/℃",
+      "tolerance": "±1%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/0603WAF1501T5E/23570.html",
+      "description": "电阻类型:厚膜电阻;阻值:1.5kΩ;精度:±1%;功率:100mW;工作电压:75V;温度系数:±100ppm/℃;",
+      "pinCount": 2,
+      "pins": [
+        "2:2",
+        "1:1"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "4ca019969a5171e8be04b41100ff42f6b4c04c5eabe118b4c3c610894925b102"
+    },
+    {
+      "lcsc": "C23058",
+      "status": "ok",
+      "categories": [
+        "seed_id"
+      ],
+      "sources": [
+        "PROBE_3C.ids:C23058"
+      ],
+      "deviceUuid": "626a316ab5914dc79bb45335fa7fc0ff",
+      "mpn": "0603WAF4532T5E",
+      "manufacturer": "UNI-ROYAL(厚声)",
+      "footprintName": "0603",
+      "supplierFootprint": "0603",
+      "jlcPartClass": "Extended Part",
+      "value": "45.3kΩ",
+      "voltageRating": "",
+      "tempCoeff": "±100ppm/℃",
+      "tolerance": "±1%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/0603WAF4532T5E/23785.html",
+      "description": "电阻类型:厚膜电阻;阻值:45.3kΩ;精度:±1%;功率:100mW;工作电压:75V;温度系数:±100ppm/℃;",
+      "pinCount": 2,
+      "pins": [
+        "2:2",
+        "1:1"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "de4b179ea9dde55011cddd473a1c74e2ee50eec2cf2b7faaacda87ed1549a702"
+    },
+    {
+      "lcsc": "C23186",
+      "status": "ok",
+      "categories": [
+        "seed_id"
+      ],
+      "sources": [
+        "PROBE_3C.ids:C23186"
+      ],
+      "deviceUuid": "b5d09b57bc354a60b86d6a6308651647",
+      "mpn": "0603WAF5101T5E",
+      "manufacturer": "UNI-ROYAL(厚声)",
+      "footprintName": "0603",
+      "supplierFootprint": "0603",
+      "jlcPartClass": "Basic Part",
+      "value": "5.1kΩ",
+      "voltageRating": "",
+      "tempCoeff": "±100ppm/℃",
+      "tolerance": "±1%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/0603WAF5101T5E/23913.html",
+      "description": "电阻类型:厚膜电阻;阻值:5.1kΩ;精度:±1%;功率:100mW;工作电压:75V;温度系数:±100ppm/℃;",
+      "pinCount": 2,
+      "pins": [
+        "2:2",
+        "1:1"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "8bf3c625d3608737712cebdb2fc92df70955b7fca7dcffd3c2aacd28711614e4"
+    },
+    {
+      "lcsc": "C23384",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:RT9193-33"
+      ],
+      "deviceUuid": "6f3fa9a9a5704df8818cfc5e9d217609",
+      "mpn": "RT9193-33PU5",
+      "manufacturer": "",
+      "footprintName": "SC-70-5",
+      "supplierFootprint": "SC-70-5",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "",
+      "description": "输出类型:-;",
+      "pinCount": 5,
+      "pins": [
+        "1:VIN",
+        "2:GND",
+        "3:EN",
+        "4:BP",
+        "5:VOUT"
+      ],
+      "padCount": 5,
+      "pads": [
+        "5",
+        "4",
+        "3",
+        "2",
+        "1"
+      ],
+      "geometryHash": "177c8b983c794ea4e6d4f7fd72402de7ebb2497f455d3a7ace63a76f7d5102a2"
+    },
+    {
+      "lcsc": "C25804",
+      "status": "ok",
+      "categories": [
+        "seed_id"
+      ],
+      "sources": [
+        "PROBE_3C.ids:C25804"
+      ],
+      "deviceUuid": "b948db94476e4027ac8953235755ec96",
+      "mpn": "0603WAF1002T5E",
+      "manufacturer": "UNI-ROYAL(厚声)",
+      "footprintName": "0603",
+      "supplierFootprint": "0603",
+      "jlcPartClass": "Basic Part",
+      "value": "10kΩ",
+      "voltageRating": "",
+      "tempCoeff": "±100ppm/℃",
+      "tolerance": "±1%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/0603WAF1002T5E/26547.html",
+      "description": "电阻类型:厚膜电阻;阻值:10kΩ;精度:±1%;功率:100mW;工作电压:75V;温度系数:±100ppm/℃;",
+      "pinCount": 2,
+      "pins": [
+        "2:2",
+        "1:1"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "1864942fdb65a61ebe059d82704a4b88d3b5e861869c5a3e4695809eb3b60535"
+    },
+    {
+      "lcsc": "C28191",
+      "status": "ok",
+      "categories": [
+        "seed_id"
+      ],
+      "sources": [
+        "PROBE_3C.ids:C28191"
+      ],
+      "deviceUuid": "edd58abcb5934bc78fc59f2d8b1865ad",
+      "mpn": "LP38692MP-5.0/NOPB",
+      "manufacturer": "TI(德州仪器)",
+      "footprintName": "SOT-223-5",
+      "supplierFootprint": "SOT-223-5",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://www.ti.com/cn/lit/ds/symlink/lp38692.pdf",
+      "description": "输出极性:正极;工作电压:10V;输出电压:5V;输出电流:1A;电源纹波抑制比(PSRR):55dB@(120Hz);输出类型:固定;",
+      "pinCount": 5,
+      "pins": [
+        "1:VEN",
+        "2:NC",
+        "3:VOUT",
+        "4:VIN",
+        "5:GND"
+      ],
+      "padCount": 5,
+      "pads": [
+        "4",
+        "3",
+        "2",
+        "1",
+        "5"
+      ],
+      "geometryHash": "17eab7dbfa26d524ba395de1d836da3d4ad88885586859a2cfda6d29765d9668"
+    },
+    {
+      "lcsc": "C35879",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:LD1117S33"
+      ],
+      "deviceUuid": "6ad100342d51496db658b036143532be",
+      "mpn": "LD1117S33CTR",
+      "manufacturer": "ST(意法半导体)",
+      "footprintName": "SOT-223-4",
+      "supplierFootprint": "SOT-223-4",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/LD1117S33CTR/36855.html",
+      "description": "输出极性:正极;工作电压:15V;输出电压:3.3V;输出电压:3.3V;输出电流:950mA;电源纹波抑制比(PSRR):75dB@(120Hz);输出类型:固定;",
+      "pinCount": 4,
+      "pins": [
+        "3:VIN",
+        "1:GND",
+        "2:VOUT",
+        "4:VOUT"
+      ],
+      "padCount": 4,
+      "pads": [
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "geometryHash": "1fafec181319422cb25dc6bc9a9d3dd2a5c7237e73048663623decccf984057d"
+    },
+    {
+      "lcsc": "C39051",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:MCP1700T-3302"
+      ],
+      "deviceUuid": "a88908fa48f34822bc7514034aa8c9eb",
+      "mpn": "MCP1700T-3302E/TT",
+      "manufacturer": "MICROCHIP(美国微芯)",
+      "footprintName": "SOT-23",
+      "supplierFootprint": "SOT-23",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/MCP1700T-3302E%252FTT/40034.html",
+      "description": "输出极性:正极;工作电压:6V;输出电压:3.3V;输出电流:250mA;电源纹波抑制比(PSRR):44dB@(100Hz);输出类型:固定;",
+      "pinCount": 3,
+      "pins": [
+        "1:GND",
+        "2:VOUT",
+        "3:VIN"
+      ],
+      "padCount": 3,
+      "pads": [
+        "1",
+        "2",
+        "3"
+      ],
+      "geometryHash": "15c8dbd75d6d90218b7df8f4f315815f44f85a3df8539d88b468739747c5c66f"
+    },
+    {
+      "lcsc": "C45000",
+      "status": "ok",
+      "categories": [
+        "capacitor"
+      ],
+      "sources": [
+        "capacitor:GRM188R71C104"
+      ],
+      "deviceUuid": "582e6743b52f4d549473833313fcf026",
+      "mpn": "GRM188R71C104KA01D",
+      "manufacturer": "muRata(村田)",
+      "footprintName": "0603",
+      "supplierFootprint": "0603",
+      "jlcPartClass": "Extended Part",
+      "value": "100nF",
+      "voltageRating": "",
+      "tempCoeff": "X7R",
+      "tolerance": "±10%",
+      "datasheetUrl": "https://atta.szlcsc.com/upload/public/pdf/source/20161108/1478586365848.pdf",
+      "description": "容值:100nF;精度:±10%;额定电压:16V;材质(温度系数):X7R;",
+      "pinCount": 2,
+      "pins": [
+        "1:1",
+        "2:2"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "4c6bf6062e23f3a30362c4bb0d3b50b8d58abc5cf538f45272ef95084f8d2f8d"
+    },
+    {
+      "lcsc": "C45783",
+      "status": "ok",
+      "categories": [
+        "seed_id"
+      ],
+      "sources": [
+        "PROBE_3C.ids:C45783"
+      ],
+      "deviceUuid": "159c3da60be9490abf4e97599788a0d5",
+      "mpn": "CL21A226MAQNNNE",
+      "manufacturer": "SAMSUNG(三星)",
+      "footprintName": "0805",
+      "supplierFootprint": "0805",
+      "jlcPartClass": "Basic Part",
+      "value": "22uF",
+      "voltageRating": "25V",
+      "tempCoeff": "X5R",
+      "tolerance": "±20%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/CL21A226MAQNNNE/46786.html",
+      "description": "容值:22uF;精度:±20%;额定电压:25V;温度系数:X5R;",
+      "pinCount": 2,
+      "pins": [
+        "1:1",
+        "2:2"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "a619156e064041295a966da348dd63145df9c5accb6105ec7378f11c181be884"
+    },
+    {
+      "lcsc": "C50028",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:XC6219"
+      ],
+      "deviceUuid": "00d8cfeeb2934acd8800fb6402362bf9",
+      "mpn": "XC6219C302MR",
+      "manufacturer": "",
+      "footprintName": "SOT-23-5",
+      "supplierFootprint": "SOT-23-5",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "",
+      "description": "输出类型:-;",
+      "pinCount": 5,
+      "pins": [
+        "1:VIN",
+        "2:VSS",
+        "3:CE",
+        "4:NC",
+        "5:VOUT"
+      ],
+      "padCount": 5,
+      "pads": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+      ],
+      "geometryHash": "c3e9829f279928c0ac925287446c9bdf44922073169a10c71ae760af895a0ad5"
+    },
+    {
+      "lcsc": "C60490",
+      "status": "ok",
+      "categories": [
+        "resistor"
+      ],
+      "sources": [
+        "resistor:RC0402FR-0710KL"
+      ],
+      "deviceUuid": "ac5105102d3347d6ae0d6db2abfe943d",
+      "mpn": "RC0402FR-0710KL",
+      "manufacturer": "YAGEO(国巨)",
+      "footprintName": "0402",
+      "supplierFootprint": "0402",
+      "jlcPartClass": "Extended Part",
+      "value": "10kΩ",
+      "voltageRating": "",
+      "tempCoeff": "±100ppm/℃",
+      "tolerance": "±1%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/RC0402FR-0710KL/61542.html",
+      "description": "电阻类型:厚膜电阻;阻值:10kΩ;精度:±1%;功率:62.5mW;工作电压:50V;温度系数:±100ppm/℃;",
+      "pinCount": 2,
+      "pins": [
+        "2:2",
+        "1:1"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "01ae2f82285d5505bbce3988f642f9f676c9ba83abc39796b8946f572997b12d"
+    },
+    {
+      "lcsc": "C62912",
+      "status": "ok",
+      "categories": [
+        "capacitor"
+      ],
+      "sources": [
+        "capacitor:CL21B104"
+      ],
+      "deviceUuid": "54e9627517494c23a997e0e0e5936236",
+      "mpn": "CL21B104JBCNNNC",
+      "manufacturer": "SAMSUNG(三星)",
+      "footprintName": "0805",
+      "supplierFootprint": "0805",
+      "jlcPartClass": "Extended Part",
+      "value": "100nF",
+      "voltageRating": "50V",
+      "tempCoeff": "X7R",
+      "tolerance": "±5%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/CL21B104JBCNNNC/63975.html",
+      "description": "容值:100nF;精度:±5%;额定电压:50V;温度系数:X7R;",
+      "pinCount": 2,
+      "pins": [
+        "1:1",
+        "2:2"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "f7005272d54598fa5f0dc2884cd3e0c0d9acbe631b85256efd24b5ff135bcd0e"
+    },
+    {
+      "lcsc": "C77054",
+      "status": "ok",
+      "categories": [
+        "capacitor"
+      ],
+      "sources": [
+        "capacitor:GRM188R71H104"
+      ],
+      "deviceUuid": "241bfec0118d42078c33a3ab0859abdc",
+      "mpn": "GRM188R71H104JA93D",
+      "manufacturer": "muRata(村田)",
+      "footprintName": "0603",
+      "supplierFootprint": "0603",
+      "jlcPartClass": "Extended Part",
+      "value": "100nF",
+      "voltageRating": "",
+      "tempCoeff": "X7R",
+      "tolerance": "±5%",
+      "datasheetUrl": "https://atta.szlcsc.com/upload/public/pdf/source/20200305/C490387_23319AE8C154DEB24C505E6C82A8106A.pdf",
+      "description": "容值:100nF;精度:±5%;额定电压:50V;材质(温度系数):X7R;",
+      "pinCount": 2,
+      "pins": [
+        "1:1",
+        "2:2"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "3cbd4c865e74ead3ec56b377bc73d8b00ade7dee2de081344e3e40f2729fc999"
+    },
+    {
+      "lcsc": "C77055",
+      "status": "ok",
+      "categories": [
+        "seed_id",
+        "capacitor"
+      ],
+      "sources": [
+        "PROBE_3C.ids:C77055",
+        "capacitor:GRM188R71H104"
+      ],
+      "deviceUuid": "12b3818ac26c4590b4cad87fb3ce8d66",
+      "mpn": "GRM188R71H104KA93D",
+      "manufacturer": "muRata(村田)",
+      "footprintName": "0603",
+      "supplierFootprint": "0603",
+      "jlcPartClass": "Extended Part",
+      "value": "100nF",
+      "voltageRating": "50V",
+      "tempCoeff": "X7R",
+      "tolerance": "±10%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/GRM188R71H104KA93D/78182.html",
+      "description": "容值:100nF;精度:±10%;额定电压:50V;温度系数:X7R;",
+      "pinCount": 2,
+      "pins": [
+        "1:1",
+        "2:2"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "9560e15630d6330f27482621118ef22165ecd8f708512640ce6fa1c8e4e92bd0"
+    },
+    {
+      "lcsc": "C82942",
+      "status": "ok",
+      "categories": [
+        "seed_id"
+      ],
+      "sources": [
+        "PROBE_3C.ids:C82942"
+      ],
+      "deviceUuid": "8cc8873679704d30867fa271a1ce3933",
+      "mpn": "ME6211C33M5G-N",
+      "manufacturer": "MICRONE(南京微盟)",
+      "footprintName": "SOT-23-5",
+      "supplierFootprint": "SOT-23-5",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/ME6211C33M5G-N/84106.html",
+      "description": "输出极性:正极;工作电压:6V;输出电压:3.3V;输出电压:3.3V;输出电流:500mA;电源纹波抑制比(PSRR):70dB@(1kHz);输出类型:固定;",
+      "pinCount": 5,
+      "pins": [
+        "1:VIN",
+        "2:VSS",
+        "3:CE",
+        "4:NC",
+        "5:VOUT"
+      ],
+      "padCount": 5,
+      "pads": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+      ],
+      "geometryHash": "08477b3294b3375059b879cb4d375243cd0ff0f133711e21730db80b7969df61"
+    },
+    {
+      "lcsc": "C84375",
+      "status": "ok",
+      "categories": [
+        "resistor"
+      ],
+      "sources": [
+        "resistor:RC0805FR-075K1L"
+      ],
+      "deviceUuid": "85a647cc6e26485292f3f773e5ebb183",
+      "mpn": "RC0805FR-075K1L",
+      "manufacturer": "YAGEO(国巨)",
+      "footprintName": "0805",
+      "supplierFootprint": "0805",
+      "jlcPartClass": "Extended Part",
+      "value": "5.1kΩ",
+      "voltageRating": "",
+      "tempCoeff": "±100ppm/℃",
+      "tolerance": "±1%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/RC0805FR-075K1L/85545.html",
+      "description": "电阻类型:厚膜电阻;阻值:5.1kΩ;精度:±1%;功率:125mW;工作电压:150V;温度系数:±100ppm/℃;",
+      "pinCount": 2,
+      "pins": [
+        "2:2",
+        "1:1"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "caf084d8d749458360fe33cc17262d83e7241079fa3ab0ce09a7864df0d54313"
+    },
+    {
+      "lcsc": "C84376",
+      "status": "ok",
+      "categories": [
+        "resistor"
+      ],
+      "sources": [
+        "resistor:RC0805FR-0710KL"
+      ],
+      "deviceUuid": "cc404032959e485b843a8ec788c0124e",
+      "mpn": "RC0805FR-0710KL",
+      "manufacturer": "YAGEO(国巨)",
+      "footprintName": "0805",
+      "supplierFootprint": "0805",
+      "jlcPartClass": "Extended Part",
+      "value": "10kΩ",
+      "voltageRating": "",
+      "tempCoeff": "±100ppm/℃",
+      "tolerance": "±1%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/RC0805FR-0710KL/85546.html",
+      "description": "电阻类型:厚膜电阻;阻值:10kΩ;精度:±1%;功率:125mW;工作电压:150V;温度系数:±100ppm/℃;",
+      "pinCount": 2,
+      "pins": [
+        "2:2",
+        "1:1"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "6277b7d520b8b46e21e25ba4bbbd06dac821a3df16042b59e10f372be2ca404e"
+    },
+    {
+      "lcsc": "C94042",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:ME6211C30"
+      ],
+      "deviceUuid": "78941b4050394e06bd1d165b5dbb3588",
+      "mpn": "ME6211C30M5G",
+      "manufacturer": "MICRONE(南京微盟)",
+      "footprintName": "SOT-23-5",
+      "supplierFootprint": "SOT-23-5",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/ME6211C30M5G/95240.html",
+      "description": "输出极性:正极;工作电压:6V;输出电压:3V;输出电流:500mA;电源纹波抑制比(PSRR):70dB@(1kHz);输出类型:固定;",
+      "pinCount": 5,
+      "pins": [
+        "1:VIN",
+        "2:VSS",
+        "3:CE",
+        "4:NC",
+        "5:VOUT"
+      ],
+      "padCount": 5,
+      "pads": [
+        "5",
+        "4",
+        "3",
+        "2",
+        "1"
+      ],
+      "geometryHash": "d3c1e247ce8c104ccef3c802c4d0d5257b8bae347b5ad5a94a07d917acbacddd"
+    },
+    {
+      "lcsc": "C95414",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:LP2985-33"
+      ],
+      "deviceUuid": "fbb1d5eb191a4646aa282b0c9bd9afc6",
+      "mpn": "LP2985-33DBVR",
+      "manufacturer": "TI(德州仪器)",
+      "footprintName": "SOT-23-5",
+      "supplierFootprint": "SOT-23-5",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://www.ti.com/cn/lit/ds/symlink/lp2985.pdf",
+      "description": "输出极性:正极;工作电压:16V;输出电压:3.3V;输出电流:150mA;电源纹波抑制比(PSRR):45dB@(1kHz);输出类型:固定;",
+      "pinCount": 5,
+      "pins": [
+        "1:VIN",
+        "2:GND",
+        "3:ON/OFF#",
+        "4:BYPASS",
+        "5:VOUT"
+      ],
+      "padCount": 5,
+      "pads": [
+        "5",
+        "4",
+        "3",
+        "2",
+        "1"
+      ],
+      "geometryHash": "7b6d1936e20ee337eabd34597397488c23e22eba6252ad1688af9d52e3873510"
+    },
+    {
+      "lcsc": "C95781",
+      "status": "ok",
+      "categories": [
+        "resistor"
+      ],
+      "sources": [
+        "resistor:RC0805FR-071KL"
+      ],
+      "deviceUuid": "9cd6c92908254627892a84f4c8ac1e9e",
+      "mpn": "RC0805FR-071KL",
+      "manufacturer": "YAGEO(国巨)",
+      "footprintName": "0805",
+      "supplierFootprint": "0805",
+      "jlcPartClass": "Extended Part",
+      "value": "1kΩ",
+      "voltageRating": "",
+      "tempCoeff": "±100ppm/℃",
+      "tolerance": "±1%",
+      "datasheetUrl": "https://atta.szlcsc.com/upload/public/pdf/source/20170708/1499509500945.pdf",
+      "description": "电阻类型:厚膜电阻;阻值:1kΩ;精度:±1%;功率:125mW;最大工作电压:150V;温度系数:±100ppm/℃;",
+      "pinCount": 2,
+      "pins": [
+        "2:2",
+        "1:1"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "bf9669757959d49127459f51592c7a9255eb7ce28cbec6aa4e5573bbba78a825"
+    },
+    {
+      "lcsc": "C95838",
+      "status": "ok",
+      "categories": [
+        "capacitor"
+      ],
+      "sources": [
+        "capacitor:CL10F104"
+      ],
+      "deviceUuid": "f7d49e6b6f1244d1ae3c1f6b1ba97a61",
+      "mpn": "CL10F104ZA8NNNC",
+      "manufacturer": "SAMSUNG(三星)",
+      "footprintName": "0603",
+      "supplierFootprint": "0603",
+      "jlcPartClass": "Extended Part",
+      "value": "100nF",
+      "voltageRating": "25V",
+      "tempCoeff": "Y5V",
+      "tolerance": "-20%~+80%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/CL10F104ZA8NNNC/97042.html",
+      "description": "容值:100nF;精度:-20%~+80%;额定电压:25V;温度系数:Y5V;",
+      "pinCount": 2,
+      "pins": [
+        "1:1",
+        "2:2"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "edec29e6289bf9760e395247e7126e0eac4e0f97bc424eeb609506d0f7f88613"
+    },
+    {
+      "lcsc": "C98220",
+      "status": "ok",
+      "categories": [
+        "seed_id",
+        "resistor"
+      ],
+      "sources": [
+        "PROBE_3C.ids:C98220",
+        "resistor:RC0603FR-0710KL"
+      ],
+      "deviceUuid": "9b698a84139c4c4b998625f003a0615f",
+      "mpn": "RC0603FR-0710KL",
+      "manufacturer": "YAGEO(国巨)",
+      "footprintName": "0603",
+      "supplierFootprint": "0603",
+      "jlcPartClass": "Extended Part",
+      "value": "10kΩ",
+      "voltageRating": "",
+      "tempCoeff": "±100ppm/℃",
+      "tolerance": "±1%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/RC0603FR-0710KL/99429.html",
+      "description": "电阻类型:厚膜电阻;阻值:10kΩ;精度:±1%;功率:100mW;工作电压:75V;温度系数:±100ppm/℃;",
+      "pinCount": 2,
+      "pins": [
+        "2:2",
+        "1:1"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "7623f4cde81feedb6dd356bdce891df6b1a15c58160686e9bab8c8e4098e130f"
+    },
+    {
+      "lcsc": "C105580",
+      "status": "ok",
+      "categories": [
+        "seed_id",
+        "resistor"
+      ],
+      "sources": [
+        "PROBE_3C.ids:C105580",
+        "resistor:RC0603FR-075K1L"
+      ],
+      "deviceUuid": "3ed608ffc4124a349164c4ec40930375",
+      "mpn": "RC0603FR-075K1L",
+      "manufacturer": "YAGEO(国巨)",
+      "footprintName": "0603",
+      "supplierFootprint": "0603",
+      "jlcPartClass": "Extended Part",
+      "value": "5.1kΩ",
+      "voltageRating": "",
+      "tempCoeff": "±100ppm/℃",
+      "tolerance": "±1%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/RC0603FR-075K1L/106795.html",
+      "description": "电阻类型:厚膜电阻;阻值:5.1kΩ;精度:±1%;功率:100mW;工作电压:75V;温度系数:±100ppm/℃;",
+      "pinCount": 2,
+      "pins": [
+        "2:2",
+        "1:1"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "63f6af2eab9a3150f4333bad57726526461a7039fe5d4b7b999da81c87c7fd62"
+    },
+    {
+      "lcsc": "C105872",
+      "status": "ok",
+      "categories": [
+        "resistor"
+      ],
+      "sources": [
+        "resistor:RC0402FR-075K1L"
+      ],
+      "deviceUuid": "d04d2a496eaa43fc9f10e57c57e7d49e",
+      "mpn": "RC0402FR-075K1L",
+      "manufacturer": "YAGEO(国巨)",
+      "footprintName": "0402",
+      "supplierFootprint": "0402",
+      "jlcPartClass": "Extended Part",
+      "value": "5.1kΩ",
+      "voltageRating": "",
+      "tempCoeff": "±100ppm/℃",
+      "tolerance": "±1%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/RC0402FR-075K1L/107087.html",
+      "description": "电阻类型:厚膜电阻;阻值:5.1kΩ;精度:±1%;功率:62.5mW;工作电压:50V;温度系数:±100ppm/℃;",
+      "pinCount": 2,
+      "pins": [
+        "2:2",
+        "1:1"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "065049d231dee17876153fe96a07f1a32657e1b79e2e58fe2b995a8c68df9b47"
+    },
+    {
+      "lcsc": "C106221",
+      "status": "ok",
+      "categories": [
+        "capacitor"
+      ],
+      "sources": [
+        "capacitor:0603 100nF Y5V"
+      ],
+      "deviceUuid": "a1640d80212a40269fbac6d84277eec8",
+      "mpn": "CC0603ZRY5V9BB104",
+      "manufacturer": "YAGEO(国巨)",
+      "footprintName": "0603",
+      "supplierFootprint": "0603",
+      "jlcPartClass": "Extended Part",
+      "value": "100nF",
+      "voltageRating": "50V",
+      "tempCoeff": "Y5V",
+      "tolerance": "-20%~+80%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/CC0603ZRY5V9BB104/107436.html",
+      "description": "容值:100nF;精度:-20%~+80%;额定电压:50V;温度系数:Y5V;",
+      "pinCount": 2,
+      "pins": [
+        "1:1",
+        "2:2"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "f19f2ee489ebcf133e0f63323a44fa5086a2814c494d50e44544b6352c2eea4a"
+    },
+    {
+      "lcsc": "C106235",
+      "status": "ok",
+      "categories": [
+        "resistor"
+      ],
+      "sources": [
+        "resistor:RC0402FR-071KL"
+      ],
+      "deviceUuid": "75f6c515eb5447da88ddde6be059d298",
+      "mpn": "RC0402FR-071KL",
+      "manufacturer": "YAGEO(国巨)",
+      "footprintName": "0402",
+      "supplierFootprint": "0402",
+      "jlcPartClass": "Extended Part",
+      "value": "1kΩ",
+      "voltageRating": "",
+      "tempCoeff": "±100ppm/℃",
+      "tolerance": "±1%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/RC0402FR-071KL/107450.html",
+      "description": "电阻类型:厚膜电阻;阻值:1kΩ;精度:±1%;功率:62.5mW;工作电压:50V;温度系数:±100ppm/℃;",
+      "pinCount": 2,
+      "pins": [
+        "2:2",
+        "1:1"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "bba4214ffc4a68fdbaa05cf61a73e90ce355e9507c5fe19f46cc6807cbda01b7"
+    },
+    {
+      "lcsc": "C108079",
+      "status": "ok",
+      "categories": [
+        "capacitor"
+      ],
+      "sources": [
+        "capacitor:CC0603KRX7R7BB104"
+      ],
+      "deviceUuid": "d2de5bbdb51449f1a62e04a235956650",
+      "mpn": "CC0603KRX7R7BB104",
+      "manufacturer": "YAGEO(国巨)",
+      "footprintName": "0603",
+      "supplierFootprint": "0603",
+      "jlcPartClass": "Extended Part",
+      "value": "100nF",
+      "voltageRating": "16V",
+      "tempCoeff": "X7R",
+      "tolerance": "±10%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/CC0603KRX7R7BB104/109298.html",
+      "description": "容值:100nF;精度:±10%;额定电压:16V;温度系数:X7R;",
+      "pinCount": 2,
+      "pins": [
+        "1:1",
+        "2:2"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "fc406a1e6ab57cf60425067214e719b482fa3d6a17a5daace110d55a470ae253"
+    },
+    {
+      "lcsc": "C114555",
+      "status": "ok",
+      "categories": [
+        "resistor"
+      ],
+      "sources": [
+        "resistor:RC0805FR-071K5L"
+      ],
+      "deviceUuid": "015d23203ef9415ba415f1bca2435eab",
+      "mpn": "RC0805FR-071K5L",
+      "manufacturer": "YAGEO(国巨)",
+      "footprintName": "0805",
+      "supplierFootprint": "0805",
+      "jlcPartClass": "Extended Part",
+      "value": "1.5kΩ",
+      "voltageRating": "",
+      "tempCoeff": "±100ppm/℃",
+      "tolerance": "±1%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/RC0805FR-071K5L/115799.html",
+      "description": "电阻类型:厚膜电阻;阻值:1.5kΩ;精度:±1%;功率:125mW;工作电压:150V;温度系数:±100ppm/℃;",
+      "pinCount": 2,
+      "pins": [
+        "2:2",
+        "1:1"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "46bc693ce7d3932684cdfed420fa992057e0a0a4ca3436528a783d890e03f557"
+    },
+    {
+      "lcsc": "C114668",
+      "status": "ok",
+      "categories": [
+        "seed_id",
+        "resistor"
+      ],
+      "sources": [
+        "PROBE_3C.ids:C114668",
+        "resistor:RC0603FR-071K5L"
+      ],
+      "deviceUuid": "e57fe376774e480c952804a9425eddba",
+      "mpn": "RC0603FR-071K5L",
+      "manufacturer": "YAGEO(国巨)",
+      "footprintName": "0603",
+      "supplierFootprint": "0603",
+      "jlcPartClass": "Extended Part",
+      "value": "1.5kΩ",
+      "voltageRating": "",
+      "tempCoeff": "±100ppm/℃",
+      "tolerance": "±1%",
+      "datasheetUrl": "https://atta.szlcsc.com/upload/public/pdf/source/20180821/C275644_0D56F95EFF785E7D9A1FEF436B37DA78.pdf",
+      "description": "电阻类型:厚膜电阻;阻值:1.5kΩ;精度:±1%;功率:100mW;最大工作电压:75V;温度系数:±100ppm/℃;",
+      "pinCount": 2,
+      "pins": [
+        "2:2",
+        "1:1"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "147e4788fa4825ec5a5ec68d2e9c7f016a2f34ad635b5ce89dc3c5c1ae89c082"
+    },
+    {
+      "lcsc": "C114759",
+      "status": "ok",
+      "categories": [
+        "resistor"
+      ],
+      "sources": [
+        "resistor:RC0402FR-071K5L"
+      ],
+      "deviceUuid": "c77319769ca842628e025660e19010e9",
+      "mpn": "RC0402FR-071K5L",
+      "manufacturer": "YAGEO(国巨)",
+      "footprintName": "0402",
+      "supplierFootprint": "0402",
+      "jlcPartClass": "Extended Part",
+      "value": "1.5kΩ",
+      "voltageRating": "",
+      "tempCoeff": "±100ppm/℃",
+      "tolerance": "±1%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/RC0402FR-071K5L/116003.html",
+      "description": "电阻类型:厚膜电阻;阻值:1.5kΩ;精度:±1%;功率:62.5mW;工作电压:50V;温度系数:±100ppm/℃;",
+      "pinCount": 2,
+      "pins": [
+        "2:2",
+        "1:1"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "6cc7bb036f1991262debb44ad23c44f241cf5b4f486c7a98027fa9daaa0c358d"
+    },
+    {
+      "lcsc": "C134153",
+      "status": "ok",
+      "categories": [
+        "capacitor"
+      ],
+      "sources": [
+        "capacitor:CL05B104"
+      ],
+      "deviceUuid": "07027665e4e846ff826ac1502b891467",
+      "mpn": "CL05B104KO5NNND",
+      "manufacturer": "SAMSUNG(三星)",
+      "footprintName": "0402",
+      "supplierFootprint": "0402",
+      "jlcPartClass": "Extended Part",
+      "value": "100nF",
+      "voltageRating": "16V",
+      "tempCoeff": "X7R",
+      "tolerance": "±10%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/CL05B104KO5NNND/145461.html",
+      "description": "容值:100nF;精度:±10%;额定电压:16V;温度系数:X7R;",
+      "pinCount": 2,
+      "pins": [
+        "1:1",
+        "2:2"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "db33c6c9e3a3d9e786091bcfc5ecd7d1130790f5537bec1b232aef4d729f62ab"
+    },
+    {
+      "lcsc": "C162415",
+      "status": "ok",
+      "categories": [
+        "capacitor"
+      ],
+      "sources": [
+        "capacitor:GRM21BR61"
+      ],
+      "deviceUuid": "d0ad7cd7d19a467d827c87d91b6f9cb9",
+      "mpn": "GRM21BR61A225KA01L",
+      "manufacturer": "muRata(村田)",
+      "footprintName": "0805",
+      "supplierFootprint": "0805",
+      "jlcPartClass": "Extended Part",
+      "value": "2.2uF",
+      "voltageRating": "10V",
+      "tempCoeff": "X5R",
+      "tolerance": "±10%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/GRM21BR61A225KA01L/173796.html",
+      "description": "容值:2.2uF;精度:±10%;额定电压:10V;温度系数:X5R;",
+      "pinCount": 2,
+      "pins": [
+        "2:2",
+        "1:1"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "2da23d6944b50e60d964968e72098a4a2a31a8324a130abdd9fd4a1947bd0b12"
+    },
+    {
+      "lcsc": "C307538",
+      "status": "ok",
+      "categories": [
+        "capacitor"
+      ],
+      "sources": [
+        "capacitor:CL21B106"
+      ],
+      "deviceUuid": "8ca895bde49f4cfc9cd9060f8e0c3eff",
+      "mpn": "CL21B106KPQNFNE",
+      "manufacturer": "SAMSUNG(三星)",
+      "footprintName": "0805",
+      "supplierFootprint": "0805",
+      "jlcPartClass": "Extended Part",
+      "value": "10uF",
+      "voltageRating": "10V",
+      "tempCoeff": "X7R",
+      "tolerance": "±10%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/CL21B106KPQNFNE/291212.html",
+      "description": "容值:10uF;精度:±10%;额定电压:10V;温度系数:X7R;",
+      "pinCount": 2,
+      "pins": [
+        "1:1",
+        "2:2"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "aa092d5d94cf7f2fbecb4f6298c6acdcb9b2ea661f0d5230ffb8fd666b56e15e"
+    },
+    {
+      "lcsc": "C314229",
+      "status": "ok",
+      "categories": [
+        "capacitor"
+      ],
+      "sources": [
+        "capacitor:0402 100nF X7R"
+      ],
+      "deviceUuid": "3928028fd6f34588bc5b0688505291bd",
+      "mpn": "C0402X7R104K250NTN",
+      "manufacturer": "EYANG(宇阳科技)",
+      "footprintName": "0402",
+      "supplierFootprint": "0402",
+      "jlcPartClass": "Extended Part",
+      "value": "100nF",
+      "voltageRating": "25V",
+      "tempCoeff": "X7R",
+      "tolerance": "±10%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/C0402X7R104K250NTN/296705.html",
+      "description": "容值:100nF;精度:±10%;额定电压:25V;温度系数:X7R;",
+      "pinCount": 2,
+      "pins": [
+        "1:1",
+        "2:2"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "f7d440be795c8b9d66d49bd9e54431ad5513b207b22f94e3bb850d0d8c66c844"
+    },
+    {
+      "lcsc": "C351432",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:AMS1117-1.8"
+      ],
+      "deviceUuid": "98448f1a2eee4bba82283d6ebd465e4d",
+      "mpn": "AMS1117-1.8",
+      "manufacturer": "PUOLOP(迪浦)",
+      "footprintName": "SOT-223-4",
+      "supplierFootprint": "SOT-223-4",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/AMS1117-1.8/327650.html",
+      "description": "输出极性:正极;工作电压:12V;输出电压:1.8V;输出电流:1A;电源纹波抑制比(PSRR):70dB@(120Hz);输出类型:固定;",
+      "pinCount": 4,
+      "pins": [
+        "4:VOUT",
+        "3:VIN",
+        "1:GND",
+        "2:VOUT"
+      ],
+      "padCount": 4,
+      "pads": [
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "geometryHash": "ae6eb06093e445e56a77f54f828c1f3ca1788926f3c46e46d35fe3363be306c1"
+    },
+    {
+      "lcsc": "C376851",
+      "status": "ok",
+      "categories": [
+        "capacitor"
+      ],
+      "sources": [
+        "capacitor:0603 100nF Y5V"
+      ],
+      "deviceUuid": "0fa6809f79c741c48bf0a071e49498ce",
+      "mpn": "TCC0603Y5V104M500CT",
+      "manufacturer": "CCTC(三环)",
+      "footprintName": "0603",
+      "supplierFootprint": "0603",
+      "jlcPartClass": "Extended Part",
+      "value": "100nF",
+      "voltageRating": "50V",
+      "tempCoeff": "Y5V",
+      "tolerance": "±20%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/TCC0603Y5V104M500CT/349210.html",
+      "description": "容值:100nF;精度:±20%;额定电压:50V;温度系数:Y5V;",
+      "pinCount": 2,
+      "pins": [
+        "2:2",
+        "1:1"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "772b692e2a95e131c346443902272d2403b66c240c086cf4010910e7bb228d54"
+    },
+    {
+      "lcsc": "C403651",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:ME6211C30"
+      ],
+      "deviceUuid": "28bfcdbba63c494cbe39085201b663eb",
+      "mpn": "ME6211C30M5G-N",
+      "manufacturer": "MICRONE(南京微盟)",
+      "footprintName": "SOT-23-5",
+      "supplierFootprint": "SOT-23-5",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/ME6211C30M5G-N/389701.html",
+      "description": "输出极性:正极;工作电压:6V;输出电压:3V;输出电流:500mA;电源纹波抑制比(PSRR):70dB@(1kHz);输出类型:固定;",
+      "pinCount": 5,
+      "pins": [
+        "1:VIN",
+        "2:VSS",
+        "3:CE",
+        "4:NC",
+        "5:VOUT"
+      ],
+      "padCount": 5,
+      "pads": [
+        "5",
+        "4",
+        "1",
+        "3",
+        "2"
+      ],
+      "geometryHash": "999d4892ea4cff84148d4c766f3b6bb42fe1eaa214ee5107b5f2e3d3f0792550"
+    },
+    {
+      "lcsc": "C404027",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:TLV75533P"
+      ],
+      "deviceUuid": "88f60e83a1884136937d97aed3b846ed",
+      "mpn": "TLV75533PDBVR",
+      "manufacturer": "TI(德州仪器)",
+      "footprintName": "SOT-23-5",
+      "supplierFootprint": "SOT-23-5",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://www.ti.com/cn/lit/ds/symlink/tlv755p.pdf",
+      "description": "输出极性:正极;工作电压:5.5V;输出电压:3.3V;输出电流:500mA;电源纹波抑制比(PSRR):46dB@(100kHz);输出类型:固定;",
+      "pinCount": 5,
+      "pins": [
+        "1:IN",
+        "2:GND",
+        "3:EN",
+        "4:NC",
+        "5:OUT"
+      ],
+      "padCount": 5,
+      "pads": [
+        "5",
+        "4",
+        "3",
+        "2",
+        "1"
+      ],
+      "geometryHash": "1e83fd85dd6b001a25db1c6fc8eb738351090648bb6bda7b86c7eb4e64d912ed"
+    },
+    {
+      "lcsc": "C466614",
+      "status": "ok",
+      "categories": [
+        "capacitor"
+      ],
+      "sources": [
+        "capacitor:0402 100nF X7R"
+      ],
+      "deviceUuid": "805469520a314376a8a89bd6487a804c",
+      "mpn": "C0402X7R104K250NT",
+      "manufacturer": "SANYEAR(叁叶源)",
+      "footprintName": "0402",
+      "supplierFootprint": "0402",
+      "jlcPartClass": "Extended Part",
+      "value": "100nF",
+      "voltageRating": "25V",
+      "tempCoeff": "X7R",
+      "tolerance": "±10%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/C0402X7R104K250NT/471949.html",
+      "description": "容值:100nF;精度:±10%;额定电压:25V;温度系数:X7R;",
+      "pinCount": 2,
+      "pins": [
+        "1:1",
+        "2:2"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "af94deb2a79cd3fe24647e3aec0b6b8cd5a8fb668379e528aa8a22d434478fcb"
+    },
+    {
+      "lcsc": "C471048",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:TLV73333P"
+      ],
+      "deviceUuid": "02b46ce7edc048cb87f4137ce4de69b9",
+      "mpn": "TLV73333PDQNR",
+      "manufacturer": "TI(德州仪器)",
+      "footprintName": "X2-SON-4-EP(1x1)",
+      "supplierFootprint": "X2-SON-4-EP(1x1)",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://www.ti.com/cn/lit/ds/symlink/tlv733p.pdf",
+      "description": "输出极性:正极;工作电压:5.5V;输出电压:3.3V;输出电流:300mA;电源纹波抑制比(PSRR):50dB@(1kHz);输出类型:固定;",
+      "pinCount": 5,
+      "pins": [
+        "1:OUT",
+        "2:GND",
+        "3:EN",
+        "4:IN",
+        "5:EP"
+      ],
+      "padCount": 5,
+      "pads": [
+        "3",
+        "2",
+        "1",
+        "4",
+        "5"
+      ],
+      "geometryHash": "bd1087839a87f67d5d3830c8f16145bbc7eeff33144f2cab0e95403e5f101280"
+    },
+    {
+      "lcsc": "C880753",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:AMS1117-5.0"
+      ],
+      "deviceUuid": "79340f013bd84d0bbd6dcf10c87efecf",
+      "mpn": "AMS1117-5.0",
+      "manufacturer": "Slkor(萨科微)",
+      "footprintName": "SOT-89-3",
+      "supplierFootprint": "SOT-89-3",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/AMS1117-5.0/943374.html",
+      "description": "输出极性:正极;工作电压:18V;输出电压:5V;输出电流:1A;电源纹波抑制比(PSRR):70dB@(120Hz);输出类型:固定;",
+      "pinCount": 3,
+      "pins": [
+        "1:ADJ/GND",
+        "2:VOUT",
+        "3:VIN"
+      ],
+      "padCount": 3,
+      "pads": [
+        "1",
+        "3",
+        "2"
+      ],
+      "geometryHash": "16fb83425d0ace12ca3a75a2eb8fb9903da0ea8288c604c2964cc267109ca4fb"
+    },
+    {
+      "lcsc": "C962068",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:TPS73633"
+      ],
+      "deviceUuid": "9568122bbb904219bf3bc991e4301b33",
+      "mpn": "TPS73633DCQR",
+      "manufacturer": "TI(德州仪器)",
+      "footprintName": "SOT-223-6",
+      "supplierFootprint": "SOT-223-6",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://www.ti.com/cn/lit/ds/symlink/tps736.pdf",
+      "description": "输出极性:正极;工作电压:5.5V;输出电压:3.3V;输出电流:500mA;电源纹波抑制比(PSRR):58dB@(100Hz);输出类型:固定;",
+      "pinCount": 6,
+      "pins": [
+        "1:IN",
+        "2:OUT",
+        "3:GND",
+        "4:NR/FB",
+        "5:EN",
+        "6:GND"
+      ],
+      "padCount": 6,
+      "pads": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6"
+      ],
+      "geometryHash": "3fb519ef1eb150f3a2a99c459193f698b5af348c6fbff81ec11cffa502a7f157"
+    },
+    {
+      "lcsc": "C2661376",
+      "status": "ok",
+      "categories": [
+        "capacitor"
+      ],
+      "sources": [
+        "capacitor:0805 100nF X7R"
+      ],
+      "deviceUuid": "44a568a9136046d8b3f2e2b2bb145a69",
+      "mpn": "YFF21AC1H220MT0Y0N",
+      "manufacturer": "TDK",
+      "footprintName": "SMD-4P,2x1.3mm",
+      "supplierFootprint": "SMD-4P,2x1.3mm",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "50V",
+      "tempCoeff": "",
+      "tolerance": "±20%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/YFF21AC1H220MT0Y0N/2753287.html",
+      "description": "容值:22pF;精度:±20%;",
+      "pinCount": 4,
+      "pins": [
+        "1:IN/OUT",
+        "2:GND",
+        "3:IN/OUT",
+        "4:GND"
+      ],
+      "padCount": 4,
+      "pads": [
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "geometryHash": "34b4ec9ea9c2699dc2710074fda36bdad9afa99352efb05388d918ce39fbf232"
+    },
+    {
+      "lcsc": "C2684634",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:HT7333"
+      ],
+      "deviceUuid": "c764c20ca1644280afe1395258d5a528",
+      "mpn": "HT7333",
+      "manufacturer": "国芯佳品",
+      "footprintName": "SOT-23-3L",
+      "supplierFootprint": "SOT-23-3L",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/HT7333/2783241.html",
+      "description": "输出极性:正极;工作电压:12V;输出电压:3.3V;输出电流:250mA;电源纹波抑制比(PSRR):-;输出类型:固定;",
+      "pinCount": 3,
+      "pins": [
+        "1:GND",
+        "2:VOUT",
+        "3:VIN"
+      ],
+      "padCount": 3,
+      "pads": [
+        "1",
+        "2",
+        "3"
+      ],
+      "geometryHash": "afaee98cdd1cbbbfb8f12606740919abc02b281b0e713213c76a2ebfc9ed33f0"
+    },
+    {
+      "lcsc": "C2762283",
+      "status": "ok",
+      "categories": [
+        "capacitor"
+      ],
+      "sources": [
+        "capacitor:CL10F104"
+      ],
+      "deviceUuid": "47cbafdff620474985cdba075e7037e4",
+      "mpn": "CL10F104ZO8NNNC",
+      "manufacturer": "SAMSUNG(三星)",
+      "footprintName": "0603",
+      "supplierFootprint": "0603",
+      "jlcPartClass": "Extended Part",
+      "value": "100nF",
+      "voltageRating": "16V",
+      "tempCoeff": "Y5V",
+      "tolerance": "-20%~+80%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/CL10F104ZO8NNNC/2888348.html",
+      "description": "容值:100nF;精度:-20%~+80%;额定电压:16V;温度系数:Y5V;",
+      "pinCount": 2,
+      "pins": [
+        "1:1",
+        "2:2"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "796cb87f36643de4d5f43df1a0f7e14f5763dc596b0c9a417d36007e92d13fd6"
+    },
+    {
+      "lcsc": "C2762593",
+      "status": "ok",
+      "categories": [
+        "capacitor"
+      ],
+      "sources": [
+        "capacitor:CL10A104"
+      ],
+      "deviceUuid": "9a7684eafcdc4083884d9d8a6aece479",
+      "mpn": "CL10A104KA8NNNC",
+      "manufacturer": "SAMSUNG(三星)",
+      "footprintName": "0603",
+      "supplierFootprint": "0603",
+      "jlcPartClass": "Extended Part",
+      "value": "100nF",
+      "voltageRating": "25V",
+      "tempCoeff": "X5R",
+      "tolerance": "±10%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/CL10A104KA8NNNC/2889855.html",
+      "description": "容值:100nF;精度:±10%;额定电压:25V;温度系数:X5R;",
+      "pinCount": 2,
+      "pins": [
+        "1:1",
+        "2:2"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "30f0d839bbf7ce96f3ef9920d15a683b4028cec610a4959a12255e153c0c033f"
+    },
+    {
+      "lcsc": "C2803384",
+      "status": "ok",
+      "categories": [
+        "capacitor"
+      ],
+      "sources": [
+        "capacitor:CL10B104"
+      ],
+      "deviceUuid": "f0652801703f43c4a304112d22078e35",
+      "mpn": "CL10B104KB8VPJC",
+      "manufacturer": "SAMSUNG(三星)",
+      "footprintName": "0603",
+      "supplierFootprint": "0603",
+      "jlcPartClass": "Extended Part",
+      "value": "100nF",
+      "voltageRating": "50V",
+      "tempCoeff": "X7R",
+      "tolerance": "±10%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/CL10B104KB8VPJC/2946250.html",
+      "description": "容值:100nF;精度:±10%;额定电压:50V;温度系数:X7R;",
+      "pinCount": 2,
+      "pins": [
+        "1:1",
+        "2:2"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "ad46060d5f924647a16dad00c4bf5de67b6c78ee83554ac931771703012d749f"
+    },
+    {
+      "lcsc": "C2860766",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:LM1117MP-3.3"
+      ],
+      "deviceUuid": "fc62adf0193b44bcb087a288bf49280f",
+      "mpn": "LM1117MP-3.3/NOPB",
+      "manufacturer": "TI(德州仪器)",
+      "footprintName": "SOT-223-4",
+      "supplierFootprint": "SOT-223-4",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://www.ti.com/cn/lit/ds/symlink/lm1117.pdf",
+      "description": "输出极性:正极;工作电压:15V;输出电压:3.3V;输出电流:800mA;电源纹波抑制比(PSRR):75dB@(120Hz);输出类型:固定;",
+      "pinCount": 4,
+      "pins": [
+        "1:ADJ/GND",
+        "2:VOUT",
+        "3:VIN",
+        "4:VOUT"
+      ],
+      "padCount": 4,
+      "pads": [
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "geometryHash": "6a89026217078ae873a25f1137a880356c9473d41f7758d78991fffc4986483c"
+    },
+    {
+      "lcsc": "C2861750",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:TLV75533P"
+      ],
+      "deviceUuid": "1e6a03031ff7490a89e26b664623c8a0",
+      "mpn": "TLV75533PDRVR",
+      "manufacturer": "TI(德州仪器)",
+      "footprintName": "WSON-6-EP(2x2)",
+      "supplierFootprint": "WSON-6-EP(2x2)",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://www.ti.com/cn/lit/ds/symlink/tlv755p.pdf",
+      "description": "输出极性:正极;工作电压:5.5V;输出电压:3.3V;输出电流:500mA;电源纹波抑制比(PSRR):46dB@(100kHz);输出类型:固定;",
+      "pinCount": 7,
+      "pins": [
+        "1:OUT",
+        "2:NC",
+        "3:GND",
+        "4:EN",
+        "5:NC",
+        "6:IN",
+        "7:EP"
+      ],
+      "padCount": 7,
+      "pads": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7"
+      ],
+      "geometryHash": "e571d8476369686ea7607853ded1a84a4e8097cc12ddf7e90542e8c5320ae6b6"
+    },
+    {
+      "lcsc": "C2862614",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:TPS7A10"
+      ],
+      "deviceUuid": "c866a292fcf24c9ca6f8f20d71d10d72",
+      "mpn": "TPS7A10105PDSER",
+      "manufacturer": "TI(德州仪器)",
+      "footprintName": "WSON-6(1.5x1.5)",
+      "supplierFootprint": "WSON-6(1.5x1.5)",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://www.ti.com/cn/lit/ds/symlink/tps7a10.pdf",
+      "description": "输出极性:正极;工作电压:3.3V;输出电压:1.05V;输出电流:300mA;电源纹波抑制比(PSRR):60dB@(1kHz);输出类型:固定;",
+      "pinCount": 6,
+      "pins": [
+        "6:IN",
+        "5:GND",
+        "4:BIAS",
+        "3:EN",
+        "2:NC",
+        "1:OUT"
+      ],
+      "padCount": 6,
+      "pads": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6"
+      ],
+      "geometryHash": "14206e18c646c9f6083588f07179ca50dcfcb8b2bc1e503898e47b8d76c9404a"
+    },
+    {
+      "lcsc": "C2864272",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:TPS7A10"
+      ],
+      "deviceUuid": "a469c89424a04679b83e78e87f4653af",
+      "mpn": "TPS7A1011PYKAR",
+      "manufacturer": "TI(德州仪器)",
+      "footprintName": "DSBGA-5",
+      "supplierFootprint": "DSBGA-5",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://www.ti.com/cn/lit/gpn/tps7a10",
+      "description": "输出极性:正极;工作电压:3.3V;输出电压:1.1V;输出电流:300mA;电源纹波抑制比(PSRR):60dB@(1kHz);输出类型:固定;",
+      "pinCount": 5,
+      "pins": [
+        "A1:IN",
+        "A3:OUT",
+        "B2:GND",
+        "C1:BIAS",
+        "C3:EN"
+      ],
+      "padCount": 5,
+      "pads": [
+        "A1",
+        "A3",
+        "B2",
+        "C1",
+        "C3"
+      ],
+      "geometryHash": "c01104bc792bf57b0c81156698b3fa6ed73690e7d50284fd5e665c5bdd4f64ec"
+    },
+    {
+      "lcsc": "C2865116",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:TLV73333P"
+      ],
+      "deviceUuid": "6133b1e8e34748f2b80b360370b8e8dd",
+      "mpn": "TLV73333PDBVT",
+      "manufacturer": "TI(德州仪器)",
+      "footprintName": "SOT-23-5",
+      "supplierFootprint": "SOT-23-5",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://www.ti.com/cn/lit/ds/symlink/tlv733p.pdf",
+      "description": "输出极性:正极;工作电压:5.5V;输出电压:3.3V;输出电流:300mA;电源纹波抑制比(PSRR):68dB@(1kHz);输出类型:固定;",
+      "pinCount": 5,
+      "pins": [
+        "1:IN",
+        "2:GND",
+        "3:EN",
+        "4:NC",
+        "5:OUT"
+      ],
+      "padCount": 5,
+      "pads": [
+        "2",
+        "3",
+        "1",
+        "4",
+        "5"
+      ],
+      "geometryHash": "9e084094c2030fd857f51cd4043d4e5fe7d2e4da6d570976a0ecba77252501a8"
+    },
+    {
+      "lcsc": "C2891839",
+      "status": "ok",
+      "categories": [
+        "seed_id"
+      ],
+      "sources": [
+        "PROBE_3C.ids:C2891839"
+      ],
+      "deviceUuid": "710e85d0901e4548925bb3e21a646fdd",
+      "mpn": "AMS1117-3.3",
+      "manufacturer": "YONGYUTAI(永裕泰)",
+      "footprintName": "SOT-223",
+      "supplierFootprint": "SOT-223",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/AMS1117-3.3/3119758.html",
+      "description": "输出极性:正极;工作电压:18V;输出电压:3.3V;输出电压:3.3V;输出电流:1A;电源纹波抑制比(PSRR):60dB@(120Hz);输出类型:固定;",
+      "pinCount": 4,
+      "pins": [
+        "1:ADJ(GND)",
+        "2:VOUT",
+        "3:VIN",
+        "4:VOUT"
+      ],
+      "padCount": 4,
+      "pads": [
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "geometryHash": "767fbc230ee066019a2596de1d9faad73c5a17f9198fb53b4c44446be1651430"
+    },
+    {
+      "lcsc": "C2908805",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:XC6220"
+      ],
+      "deviceUuid": "1f84bf6a4c7249ef99211c08825b542f",
+      "mpn": "XC6220-SOT89-5",
+      "manufacturer": "",
+      "footprintName": "SOT-89-5",
+      "supplierFootprint": "SOT-89-5",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://atta.szlcsc.com/upload/public/pdf/source/20161119/1479540186106.pdf",
+      "description": "",
+      "pinCount": 5,
+      "pins": [
+        "1:CE",
+        "2:VSS",
+        "3:NC",
+        "4:VIN",
+        "5:VOUT"
+      ],
+      "padCount": 6,
+      "pads": [
+        "5",
+        "4",
+        "2",
+        "3",
+        "2",
+        "1"
+      ],
+      "geometryHash": "1c51fbae8aca9efc98e341aca6ae90362e0d1b324910cbbf2208047fe1a98bd3"
+    },
+    {
+      "lcsc": "C2980800",
+      "status": "ok",
+      "categories": [
+        "seed_id",
+        "capacitor"
+      ],
+      "sources": [
+        "PROBE_3C.ids:C2980800",
+        "capacitor:CL21A106"
+      ],
+      "deviceUuid": "f0c7df795bfa440791f22a6df319d993",
+      "mpn": "CL21A106KAYNNNE",
+      "manufacturer": "",
+      "footprintName": "0805",
+      "supplierFootprint": "0805",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "",
+      "description": "",
+      "pinCount": 2,
+      "pins": [
+        "2:2",
+        "1:1"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "d108c093042bb4d9fec5d206812e1e2c13922fedbd32b0558d05fab4d1beb8c5"
+    },
+    {
+      "lcsc": "C3021085",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:AP2112K-3.3"
+      ],
+      "deviceUuid": "26c46c99f20d466ba21ef1a930b57fad",
+      "mpn": "TPAP2112K-3.3TRG1",
+      "manufacturer": "TECH PUBLIC(台舟)",
+      "footprintName": "SOT-23-5",
+      "supplierFootprint": "SOT-23-5",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/TPAP2112K-3.3TRG1/3544067.html",
+      "description": "输出极性:正极;工作电压:5.5V;输出电压:3.3V;输出电流:600mA;电源纹波抑制比(PSRR):80dB@(100Hz);输出类型:固定;",
+      "pinCount": 5,
+      "pins": [
+        "5:VOUT",
+        "4:NC",
+        "3:EN",
+        "2:GND",
+        "1:VIN"
+      ],
+      "padCount": 5,
+      "pads": [
+        "2",
+        "3",
+        "1",
+        "4",
+        "5"
+      ],
+      "geometryHash": "e5cb9873688b38a4f62a99278293b00a1d0673f6574ccec3ba78756fdc0d9d56"
+    },
+    {
+      "lcsc": "C3021117",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:TLV70033"
+      ],
+      "deviceUuid": "a4cb1df7140c4bbb86daa06ad149065c",
+      "mpn": "TPTLV70033DCKR",
+      "manufacturer": "TECH PUBLIC(台舟)",
+      "footprintName": "SC-70-5",
+      "supplierFootprint": "SC-70-5",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/TPTLV70033DCKR/3544099.html",
+      "description": "输出极性:正极;工作电压:5.5V;输出电压:3.3V;输出电流:300mA;电源纹波抑制比(PSRR):75dB@(1kHz);输出类型:固定;",
+      "pinCount": 5,
+      "pins": [
+        "1:VIN",
+        "2:GND",
+        "3:EN",
+        "4:NC",
+        "5:VOUT"
+      ],
+      "padCount": 5,
+      "pads": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+      ],
+      "geometryHash": "5d51fec2bf157885e89bfb0f7da67bd30fb313e9b16b7f001a29629c556452bb"
+    },
+    {
+      "lcsc": "C3744439",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:TPS73633"
+      ],
+      "deviceUuid": "3500d69150b34e61b11da4843937ae12",
+      "mpn": "TPS73633DRBRG4",
+      "manufacturer": "TI(德州仪器)",
+      "footprintName": "SON-8(3x3)",
+      "supplierFootprint": "SON-8(3x3)",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://www.ti.com/cn/lit/ds/symlink/tps736.pdf",
+      "description": "输出极性:正极;工作电压:5.5V;输出电压:3.3V;输出电流:400mA;电源纹波抑制比(PSRR):58dB@(100Hz);输出类型:固定;",
+      "pinCount": 9,
+      "pins": [
+        "9:GND",
+        "8:IN",
+        "7:N/C",
+        "6:N/C",
+        "5:EN",
+        "4:GND",
+        "3:NR/FB",
+        "2:N/C",
+        "1:OUT"
+      ],
+      "padCount": 9,
+      "pads": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "geometryHash": "cf778da38047217ab4649ee0a43931a43872ac66c5d5bf29407ed86b4764695b"
+    },
+    {
+      "lcsc": "C3747660",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:RT9193-33"
+      ],
+      "deviceUuid": "73d2775c81fd418fa5407ec25c7d0343",
+      "mpn": "RT9193-33GF",
+      "manufacturer": "RICHTEK(立锜)",
+      "footprintName": "MSOP-8",
+      "supplierFootprint": "MSOP-8",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/RT9193-33GF/4315187.html",
+      "description": "输出极性:正极;工作电压:5.5V;输出电压:3.3V;输出电压:3.3V;输出电流:300mA;电源纹波抑制比(PSRR):70dB@(100Hz);输出类型:固定;",
+      "pinCount": 8,
+      "pins": [
+        "1:NC",
+        "2:VIN",
+        "3:NC",
+        "4:VOUT",
+        "5:GND",
+        "6:BP",
+        "7:EN",
+        "8:NC"
+      ],
+      "padCount": 8,
+      "pads": [
+        "8",
+        "7",
+        "6",
+        "5",
+        "4",
+        "3",
+        "2",
+        "1"
+      ],
+      "geometryHash": "fed72395451e4759ed7fa7c912ec736be212c98da169049ca910429b9ec39d80"
+    },
+    {
+      "lcsc": "C3750685",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:LM1117MP-3.3"
+      ],
+      "deviceUuid": "560d271f254f4f8a97a4db7f4d4b4eeb",
+      "mpn": "LM1117MP-3.3",
+      "manufacturer": "TI(德州仪器)",
+      "footprintName": "SOT-223",
+      "supplierFootprint": "SOT-223",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "",
+      "description": "输出极性:正极;工作电压:15V;输出电压:3.3V;输出电流:800mA;电源纹波抑制比(PSRR):75dB@(120Hz);输出类型:固定;",
+      "pinCount": 4,
+      "pins": [
+        "1:GND",
+        "2:OUTPUT",
+        "3:INPUT",
+        "4:OUTPUT"
+      ],
+      "padCount": 4,
+      "pads": [
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "geometryHash": "c39a9914afb74341dc580218f3cab7df78cdefeac18767fa89f027e4c3a6194b"
+    },
+    {
+      "lcsc": "C3752331",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:RT9013-33"
+      ],
+      "deviceUuid": "9fcae2432cc74543939c6def73f2abfc",
+      "mpn": "RT9013-33GQW",
+      "manufacturer": "RICHTEK(立锜)",
+      "footprintName": "WDFN-6(2x2)",
+      "supplierFootprint": "WDFN-6(2x2)",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/RT9013-33GQW/4319858.html",
+      "description": "输出极性:正极;工作电压:5.5V;输出电压:3.3V;输出电压:3.3V;输出电流:500mA;电源纹波抑制比(PSRR):50dB@(10kHz);输出类型:固定;",
+      "pinCount": 7,
+      "pins": [
+        "1:EN",
+        "2:GND",
+        "3:VIN",
+        "4:VOUT",
+        "5:NC",
+        "6:NC",
+        "7:GND"
+      ],
+      "padCount": 7,
+      "pads": [
+        "7",
+        "6",
+        "5",
+        "4",
+        "3",
+        "2",
+        "1"
+      ],
+      "geometryHash": "2fd3aac0ce43f3b1a66c0beadc766ea1fe8e5744a1731c25ec369544ed6cad23"
+    },
+    {
+      "lcsc": "C3856063",
+      "status": "ok",
+      "categories": [
+        "capacitor"
+      ],
+      "sources": [
+        "capacitor:CL21B104"
+      ],
+      "deviceUuid": "aa3411da75bb4606aefd624f229e2bd8",
+      "mpn": "CL21B104KBFXPJE",
+      "manufacturer": "SAMSUNG(三星)",
+      "footprintName": "0805",
+      "supplierFootprint": "0805",
+      "jlcPartClass": "Extended Part",
+      "value": "100nF",
+      "voltageRating": "50V",
+      "tempCoeff": "X7R",
+      "tolerance": "±10%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/CL21B104KBFXPJE/4424554.html",
+      "description": "容值:100nF;精度:±10%;精度:±10%;额定电压:50V;温度系数:X7R;",
+      "pinCount": 2,
+      "pins": [
+        "1:1",
+        "2:2"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "1a5fc3d0627bd103f15b3fb06e8a5e4b29ea82874f22cbf60e7e0677ecf4afcd"
+    },
+    {
+      "lcsc": "C3871759",
+      "status": "ok",
+      "categories": [
+        "capacitor"
+      ],
+      "sources": [
+        "capacitor:CL10A106"
+      ],
+      "deviceUuid": "6ee5d6f267e446aeba16a1e42c9f35d0",
+      "mpn": "CL10A106KQ8NNNL",
+      "manufacturer": "SAMSUNG(三星)",
+      "footprintName": "0603",
+      "supplierFootprint": "0603",
+      "jlcPartClass": "Extended Part",
+      "value": "10uF",
+      "voltageRating": "6.3V",
+      "tempCoeff": "X5R",
+      "tolerance": "±10%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/CL10A106KQ8NNNL/4440253.html",
+      "description": "容值:10uF;精度:±10%;额定电压:6.3V;温度系数:X5R;",
+      "pinCount": 2,
+      "pins": [
+        "1:1",
+        "2:2"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "96d42ed9fabb283ff0ddb14cc8c7b559832b92da37ff3539f48fca49b2de4069"
+    },
+    {
+      "lcsc": "C4989578",
+      "status": "ok",
+      "categories": [
+        "capacitor"
+      ],
+      "sources": [
+        "capacitor:0805 100nF X7R"
+      ],
+      "deviceUuid": "0ae91d7f98dd4ecfa2ca44e00a09b21e",
+      "mpn": "YFF21AC1H471MT0Y0N",
+      "manufacturer": "TDK",
+      "footprintName": "SMD-4P,2x1.3mm",
+      "supplierFootprint": "SMD-4P,2x1.3mm",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "50V",
+      "tempCoeff": "",
+      "tolerance": "±20%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/YFF21AC1H471MT0Y0N/5564449.html",
+      "description": "容值:470pF;精度:±20%;",
+      "pinCount": 4,
+      "pins": [
+        "4:GND",
+        "3:OUT/IN",
+        "2:GND",
+        "1:IN/OUT"
+      ],
+      "padCount": 4,
+      "pads": [
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "geometryHash": "6bd31c083a7200dabe7d08e7d3690eeab884bd1bd0e6c8aeebf9239631288994"
+    },
+    {
+      "lcsc": "C5149223",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:XC6209"
+      ],
+      "deviceUuid": "bb1825e729c240e5ba0f0a90811ed06d",
+      "mpn": "XC6209E182MR-G",
+      "manufacturer": "",
+      "footprintName": "SOT-23-5",
+      "supplierFootprint": "SOT-23-5",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "",
+      "description": "",
+      "pinCount": 5,
+      "pins": [
+        "1:VIN",
+        "2:VSS",
+        "3:CE",
+        "4:NC",
+        "5:VOUT"
+      ],
+      "padCount": 5,
+      "pads": [
+        "5",
+        "4",
+        "1",
+        "3",
+        "2"
+      ],
+      "geometryHash": "3ec75528f8f95e84cc76261fe3c6358afd054f322828df9f1d16558c01d9b342"
+    },
+    {
+      "lcsc": "C5150976",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:XC6209"
+      ],
+      "deviceUuid": "14b859fd47304a27aa947316a686b65c",
+      "mpn": "XC6209E332MR-G",
+      "manufacturer": "",
+      "footprintName": "SOT-23-5",
+      "supplierFootprint": "SOT-23-5",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "",
+      "description": "",
+      "pinCount": 5,
+      "pins": [
+        "1:VIN",
+        "2:VSS",
+        "3:CE",
+        "4:NC",
+        "5:VOUT"
+      ],
+      "padCount": 5,
+      "pads": [
+        "5",
+        "4",
+        "1",
+        "3",
+        "2"
+      ],
+      "geometryHash": "524e04550f726dc6b6e893120d49d501903b4d776a0ef2070ac2ff7e91c4b27e"
+    },
+    {
+      "lcsc": "C7473141",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:XC6219"
+      ],
+      "deviceUuid": "d395900aafc9486789af3e28d7482299",
+      "mpn": "XC6219B122MR-MS",
+      "manufacturer": "MSKSEMI(美森科)",
+      "footprintName": "SOT-23-5",
+      "supplierFootprint": "SOT-23-5",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/XC6219B122MR-MS/8533515.html",
+      "description": "输出极性:正极;工作电压:8V;输出电压:1.2V;输出电流:350mA;电源纹波抑制比(PSRR):60dB@(1kHz);输出类型:固定;",
+      "pinCount": 5,
+      "pins": [
+        "1:VIN",
+        "2:VSS",
+        "3:CE",
+        "4:NC",
+        "5:VOUT"
+      ],
+      "padCount": 5,
+      "pads": [
+        "2",
+        "3",
+        "1",
+        "4",
+        "5"
+      ],
+      "geometryHash": "a3fac1eeb4723b9e9f2d50039165eca70138505a6c6d0203b71388d8b52f28a6"
+    },
+    {
+      "lcsc": "C7473161",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:MIC5205-3.3"
+      ],
+      "deviceUuid": "be7f9b025513455ab2c926001c682fa1",
+      "mpn": "MIC5205-3.3YM5-MS",
+      "manufacturer": "MSKSEMI(美森科)",
+      "footprintName": "SOT-23-5",
+      "supplierFootprint": "SOT-23-5",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/MIC5205-3.3YM5-MS/8533535.html",
+      "description": "输出极性:正极;工作电压:24V;输出电压:3.3V;输出电流:350mA;电源纹波抑制比(PSRR):-;输出类型:固定;",
+      "pinCount": 5,
+      "pins": [
+        "5:VOUT",
+        "4:NC",
+        "3:CE",
+        "2:GND",
+        "1:VIN"
+      ],
+      "padCount": 5,
+      "pads": [
+        "2",
+        "3",
+        "1",
+        "4",
+        "5"
+      ],
+      "geometryHash": "e5a808d95c8ea8cc35ad4621e96a4274e395707733c7130f3b5aed60775c6d71"
+    },
+    {
+      "lcsc": "C7588166",
+      "status": "ok",
+      "categories": [
+        "capacitor"
+      ],
+      "sources": [
+        "capacitor:CL05B104"
+      ],
+      "deviceUuid": "def9c6c3ee864e559e859c7359a80feb",
+      "mpn": "CL05B104KO5NNWC",
+      "manufacturer": "",
+      "footprintName": "0402",
+      "supplierFootprint": "0402",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "",
+      "description": "",
+      "pinCount": 2,
+      "pins": [
+        "2:2",
+        "1:1"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "7c3a7aeded4c947b0a062d4b9f9286d28ceb503b388fd18a8d71655be086935f"
+    },
+    {
+      "lcsc": "C16193879",
+      "status": "ok",
+      "categories": [
+        "capacitor"
+      ],
+      "sources": [
+        "capacitor:CL10A106"
+      ],
+      "deviceUuid": "35de18f20de2464d885da922a0f31d2c",
+      "mpn": "CL10A106ML8NRNC",
+      "manufacturer": "SAMSUNG(三星)",
+      "footprintName": "0603",
+      "supplierFootprint": "0603",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "",
+      "description": "",
+      "pinCount": 2,
+      "pins": [
+        "1:1",
+        "2:2"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "6ffe6ac99e6cd1b4abf2a3cc79546ca456233b852c6d9e68187cca86d89c54cb"
+    },
+    {
+      "lcsc": "C16194873",
+      "status": "ok",
+      "categories": [
+        "capacitor"
+      ],
+      "sources": [
+        "capacitor:CL21B106"
+      ],
+      "deviceUuid": "b24a52a9cfe2421ea3376ddbe59ef942",
+      "mpn": "CL21B106KPQNNWE",
+      "manufacturer": "SAMSUNG(三星)",
+      "footprintName": "0805",
+      "supplierFootprint": "0805",
+      "jlcPartClass": "Extended Part",
+      "value": "10uF",
+      "voltageRating": "10V",
+      "tempCoeff": "X7R",
+      "tolerance": "±10%",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/CL21B106KPQNNWE/17319950.html",
+      "description": "容值:10uF;精度:±10%;额定电压:10V;温度系数:X7R;",
+      "pinCount": 2,
+      "pins": [
+        "1:1",
+        "2:2"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "cc0366e954e5d3684b44f9e07808b73ec813b4ff592e7e50712d8aae81e7bf51"
+    },
+    {
+      "lcsc": "C18212679",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:XC6204"
+      ],
+      "deviceUuid": "6efbaff8359f432f8a3059dcb5944555",
+      "mpn": "XC6204B362MR",
+      "manufacturer": "TECH PUBLIC(台舟)",
+      "footprintName": "SOT-23-5",
+      "supplierFootprint": "SOT-23-5",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/XC6204B362MR/19384467.html",
+      "description": "输出极性:正极;工作电压:24V;输出电压:3.6V;输出电流:300mA;电源纹波抑制比(PSRR):70dB@(1kHz);输出类型:固定;",
+      "pinCount": 5,
+      "pins": [
+        "1:VIN",
+        "2:VSS",
+        "3:CE",
+        "4:NC",
+        "5:VOUT"
+      ],
+      "padCount": 5,
+      "pads": [
+        "5",
+        "4",
+        "3",
+        "2",
+        "1"
+      ],
+      "geometryHash": "e0666b1614aba7d684f6c498792bb8e66f3186ae495efd5103dd7de7f3342e37"
+    },
+    {
+      "lcsc": "C19268157",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:RT9013-33"
+      ],
+      "deviceUuid": "f75ffd9f66334bff9e448035b3b35e15",
+      "mpn": "RT9013-33GB",
+      "manufacturer": "TECH PUBLIC(台舟)",
+      "footprintName": "SOT-23-5",
+      "supplierFootprint": "SOT-23-5",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/RT9013-33GB/20526335.html",
+      "description": "输出极性:正极;工作电压:7V;输出电压:3.3V;输出电流:500mA;电源纹波抑制比(PSRR):70dB@(1kHz);输出类型:固定;",
+      "pinCount": 5,
+      "pins": [
+        "1:VIN",
+        "2:GND",
+        "3:CE",
+        "4:NC",
+        "5:VOUT"
+      ],
+      "padCount": 5,
+      "pads": [
+        "2",
+        "3",
+        "1",
+        "4",
+        "5"
+      ],
+      "geometryHash": "f3bb759a5907ea5b9d6dd101372a03c6cdeaf9437d9fe12ba9655b7abaa9c427"
+    },
+    {
+      "lcsc": "C20617303",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:MIC5205-3.3"
+      ],
+      "deviceUuid": "cca9aa0c7383422dba2d9d1abe8734f5",
+      "mpn": "MIC5205-3.3YM5",
+      "manufacturer": "TECH PUBLIC(台舟)",
+      "footprintName": "SOT-23-5",
+      "supplierFootprint": "SOT-23-5",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/MIC5205-3.3YM5/21989449.html",
+      "description": "输出极性:正极;工作电压:20V;输出电压:3.3V;输出电流:150mA;电源纹波抑制比(PSRR):70dB@(1kHz);输出类型:固定;",
+      "pinCount": 5,
+      "pins": [
+        "5:VOUT",
+        "4:NC",
+        "3:EN",
+        "2:GND",
+        "1:VIN"
+      ],
+      "padCount": 5,
+      "pads": [
+        "2",
+        "3",
+        "1",
+        "4",
+        "5"
+      ],
+      "geometryHash": "53e00f5de802001f11193378f30e846e4cf540ee1481c97f6a6a72dc463b70a9"
+    },
+    {
+      "lcsc": "C20961362",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:LP2985-33"
+      ],
+      "deviceUuid": "f389d3d7ea9b4ab3bedaa980567d5be1",
+      "mpn": "LP2985-33DBVTM3",
+      "manufacturer": "TI(德州仪器)",
+      "footprintName": "-",
+      "supplierFootprint": "-",
+      "jlcPartClass": "",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "",
+      "description": "",
+      "pinCount": 5,
+      "pins": [
+        "5:VOUT",
+        "4:BYPASS",
+        "3:ON/OFF#",
+        "2:GND",
+        "1:VIN"
+      ],
+      "padCount": 5,
+      "pads": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+      ],
+      "geometryHash": "a657ec5aac8163ccc0f351e0aed89cf889b85268ce22738bc758390b85366765"
+    },
+    {
+      "lcsc": "C22467951",
+      "status": "ok",
+      "categories": [
+        "capacitor"
+      ],
+      "sources": [
+        "capacitor:CL21A106"
+      ],
+      "deviceUuid": "2652d1cf26c9495f9f406b0c2b19286a",
+      "mpn": "CL21A106KLFNNNE",
+      "manufacturer": "",
+      "footprintName": "0805",
+      "supplierFootprint": "0805",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "",
+      "description": "",
+      "pinCount": 2,
+      "pins": [
+        "2:2",
+        "1:1"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "43b13b6ff6f97994461972916e52c5798eb64d32ddd10dcfc8c1b43ec786efc0"
+    },
+    {
+      "lcsc": "C23380830",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:AP2112K-3.3"
+      ],
+      "deviceUuid": "c6ab0aaa13014368b771e7e0f9a2927a",
+      "mpn": "AP2112K-3.3TRG1",
+      "manufacturer": "TECH PUBLIC(台舟)",
+      "footprintName": "SOT-23-5",
+      "supplierFootprint": "SOT-23-5",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/AP2112K-3.3TRG1/25111500.html",
+      "description": "输出极性:正极;工作电压:5.5V;输出电压:3.3V;输出电流:600mA;电源纹波抑制比(PSRR):75dB@(1kHz);输出类型:固定;",
+      "pinCount": 5,
+      "pins": [
+        "1:VIN",
+        "2:GND",
+        "3:EN",
+        "4:NC",
+        "5:VOUT"
+      ],
+      "padCount": 5,
+      "pads": [
+        "2",
+        "3",
+        "1",
+        "4",
+        "5"
+      ],
+      "geometryHash": "bd702553dd503cfed514fd57006781e988424e377c02b4d0254ff7b18692c2a5"
+    },
+    {
+      "lcsc": "C24311957",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:XC6204"
+      ],
+      "deviceUuid": "34e5ece75dd24b8c9c17b43dee043824",
+      "mpn": "XC6204B182MRN",
+      "manufacturer": "",
+      "footprintName": "-",
+      "supplierFootprint": "-",
+      "jlcPartClass": "",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://atta.szlcsc.com/upload/public/pdf/source/20170421/1492744953040.pdf",
+      "description": "",
+      "pinCount": 5,
+      "pins": [
+        "1:VIN",
+        "2:VSS",
+        "3:CE",
+        "4:NC",
+        "5:VOUT"
+      ],
+      "padCount": 5,
+      "pads": [
+        "2",
+        "3",
+        "1",
+        "4",
+        "5"
+      ],
+      "geometryHash": "0a632c1822839b9be586f233594a0e37382d2566760c2e3a67acadb209546da6"
+    },
+    {
+      "lcsc": "C25968549",
+      "status": "ok",
+      "categories": [
+        "capacitor"
+      ],
+      "sources": [
+        "capacitor:GRM21BR61"
+      ],
+      "deviceUuid": "1c04d044e3bb409a8a63e5ba913e8ba3",
+      "mpn": "GRM21BR61A476ME15L.",
+      "manufacturer": "muRata(村田)",
+      "footprintName": "-",
+      "supplierFootprint": "-",
+      "jlcPartClass": "",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "",
+      "description": "",
+      "pinCount": 2,
+      "pins": [
+        "2:2",
+        "1:1"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "d48f284f0e23c8e0d51e0e0d91f2d36ceb28dfd671c83b27cf50eb9bd486e334"
+    },
+    {
+      "lcsc": "C41381232",
+      "status": "ok",
+      "categories": [
+        "capacitor"
+      ],
+      "sources": [
+        "capacitor:CL10B104"
+      ],
+      "deviceUuid": "779e00e59b6e4cfe96e296ba9c51f689",
+      "mpn": "CL10B104FB8NNNC",
+      "manufacturer": "SAMSUNG(三星)",
+      "footprintName": "0603",
+      "supplierFootprint": "0603",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "",
+      "description": "",
+      "pinCount": 2,
+      "pins": [
+        "2:2",
+        "1:1"
+      ],
+      "padCount": 2,
+      "pads": [
+        "2",
+        "1"
+      ],
+      "geometryHash": "475b6ba07c344fed414cd8e152354e75bc2e3f7f64b0f8b937ed576f840cd185"
+    },
+    {
+      "lcsc": "C41381676",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:MCP1700T-3302"
+      ],
+      "deviceUuid": "28cb9504712c4ce0a276415bb7c92975",
+      "mpn": "HMCP1700T-3302E/TT",
+      "manufacturer": "HXY MOSFET(华轩阳电子)",
+      "footprintName": "SOT-23",
+      "supplierFootprint": "SOT-23",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/HMCP1700T-3302E%252FTT/43164772.html",
+      "description": "输出极性:正极;工作电压:6V;输出电压:3.3V;输出电流:250mA;电源纹波抑制比(PSRR):-;输出类型:固定;",
+      "pinCount": 3,
+      "pins": [
+        "3:VIN",
+        "2:VOUT",
+        "1:GND"
+      ],
+      "padCount": 3,
+      "pads": [
+        "1",
+        "2",
+        "3"
+      ],
+      "geometryHash": "0056e1c9f6139bddae096de521c0ebf6cc58d8723bf7171382703ae84e81eda2"
+    },
+    {
+      "lcsc": "C42374821",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:TLV70033"
+      ],
+      "deviceUuid": "040a3a5b28244011a2e075a45fe706af",
+      "mpn": "STLV70033DDCR",
+      "manufacturer": "JSMSEMI(杰盛微)",
+      "footprintName": "SOT-23-5",
+      "supplierFootprint": "SOT-23-5",
+      "jlcPartClass": "",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/STLV70033DDCR/44261996.html",
+      "description": "输出极性:正极;工作电压:5.5V;输出电压:1.2V~3.6V;输出电流:250mA;电源纹波抑制比(PSRR):70dB@(1kHz);输出类型:可调;",
+      "pinCount": 5,
+      "pins": [
+        "1:VIN",
+        "2:VSS",
+        "3:CE",
+        "4:NC",
+        "5:VOUT"
+      ],
+      "padCount": 5,
+      "pads": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+      ],
+      "geometryHash": "b848ed1a0e366457212b8abcad413b17907f116feedd7fcc464b7637657a37d2"
+    },
+    {
+      "lcsc": "C42411825",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:LD1117S33"
+      ],
+      "deviceUuid": "9d09b870946546b2ac82a56249740487",
+      "mpn": "LD1117S33CTR-HXY",
+      "manufacturer": "HXY MOSFET(华轩阳电子)",
+      "footprintName": "SOT-223",
+      "supplierFootprint": "SOT-223",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/LD1117S33CTR-HXY/44397762.html",
+      "description": "输出极性:正极;工作电压:15V;输出电压:3.3V;输出电压:3.3V;输出电流:800mA;电源纹波抑制比(PSRR):-;输出类型:固定;",
+      "pinCount": 4,
+      "pins": [
+        "4:VOUT",
+        "3:VIN",
+        "2:VOUT",
+        "1:VSS"
+      ],
+      "padCount": 4,
+      "pads": [
+        "4",
+        "3",
+        "2",
+        "1"
+      ],
+      "geometryHash": "4fc9e7a21aa95a6866d0039cfdc67ce8085cb14aa288df99d10cd5a610a7905d"
+    },
+    {
+      "lcsc": "C54539942",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:XC6220"
+      ],
+      "deviceUuid": "7afe152710804554a2c7e99acc444a99",
+      "mpn": "XC6220B301MR-MS",
+      "manufacturer": "MSKSEMI(美森科)",
+      "footprintName": "SOT-23-5",
+      "supplierFootprint": "SOT-23-5",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/XC6220B301MR-MS/57895704.html",
+      "description": "输出极性:正极;工作电压:6V;输出电压:3V;输出电流:600mA;电源纹波抑制比(PSRR):-;输出类型:固定;",
+      "pinCount": 5,
+      "pins": [
+        "1:VIN",
+        "2:GND",
+        "3:EN",
+        "4:NC",
+        "5:VOUT"
+      ],
+      "padCount": 5,
+      "pads": [
+        "5",
+        "4",
+        "3",
+        "2",
+        "1"
+      ],
+      "geometryHash": "8785ecbee67488851214eee57d22c594cba64f5f7ccf325e94c097b7caeb0fac"
+    },
+    {
+      "lcsc": "C54899525",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:AMS1117-1.8"
+      ],
+      "deviceUuid": "4bdf8cf3f16c4977aeac135136603a65",
+      "mpn": "AMS1117-1.8 (AT)",
+      "manufacturer": "AOTE(奥特)",
+      "footprintName": "SOT-223",
+      "supplierFootprint": "SOT-223",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/AMS1117-1.8%2520(AT)/58419472.html",
+      "description": "输出极性:正极;工作电压:15V;输出电压:1.8V;输出电流:1A;电源纹波抑制比(PSRR):-;输出类型:固定;",
+      "pinCount": 4,
+      "pins": [
+        "1:GND",
+        "2:Vout",
+        "3:Vin",
+        "4:Vout"
+      ],
+      "padCount": 4,
+      "pads": [
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "geometryHash": "70d99a3ca0cb52c2c7827bbaf02084595fae2cecb90169758cd6f4b1cf61dd44"
+    },
+    {
+      "lcsc": "C54899527",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:AMS1117-5.0"
+      ],
+      "deviceUuid": "833643322c8940f8bc79b45beae0bff5",
+      "mpn": "AMS1117-5.0(AT)",
+      "manufacturer": "AOTE(奥特)",
+      "footprintName": "SOT-223",
+      "supplierFootprint": "SOT-223",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/AMS1117-5.0(AT)/58419474.html",
+      "description": "输出极性:正极;工作电压:15V;输出电压:5V;输出电流:1A;电源纹波抑制比(PSRR):-;输出类型:固定;",
+      "pinCount": 4,
+      "pins": [
+        "1:GND",
+        "2:Vout",
+        "3:Vin",
+        "4:Vout"
+      ],
+      "padCount": 4,
+      "pads": [
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "geometryHash": "e52589df5fe263a3de8e0f34126890066a255b41838e557ead89862d12e1fb3a"
+    },
+    {
+      "lcsc": "C55089970",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:HT7333"
+      ],
+      "deviceUuid": "a933a40959eb4f228b5f0609ebfcec73",
+      "mpn": "HT7333-1",
+      "manufacturer": "AOTE(奥特)",
+      "footprintName": "SOT-89",
+      "supplierFootprint": "SOT-89",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/HT7333-1/58753329.html",
+      "description": "输出极性:正极;工作电压:30V;输出电压:3.3V;输出电压:3.3V;输出电流:250mA;电源纹波抑制比(PSRR):-;输出类型:固定;",
+      "pinCount": 3,
+      "pins": [
+        "1:GND",
+        "2:VIN",
+        "3:VOUT"
+      ],
+      "padCount": 3,
+      "pads": [
+        "2",
+        "3",
+        "1"
+      ],
+      "geometryHash": "943575acdb669e80ec8de6adf6ef03f13d9ea49c05e656ef594cc5ebe2a8a1ce"
+    },
+    {
+      "lcsc": "C55191370",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:TPS7A2033"
+      ],
+      "deviceUuid": "3e6e01d59bad4416aadda5de88dcfc3b",
+      "mpn": "TPS7A2033PDQNR-A-TP",
+      "manufacturer": "TECH PUBLIC(台舟)",
+      "footprintName": "DFN-4(1x1)",
+      "supplierFootprint": "DFN-4(1x1)",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/TPS7A2033PDQNR-A-TP/58985547.html",
+      "description": "输出极性:正极;工作电压:5.5V;输出电压:3.3V;输出电压:3.3V;输出电流:300mA;电源纹波抑制比(PSRR):70dB@(1kHz);输出类型:固定;",
+      "pinCount": 5,
+      "pins": [
+        "5:SGND",
+        "4:VIN",
+        "3:EN",
+        "2:GND",
+        "1:VOUT"
+      ],
+      "padCount": 5,
+      "pads": [
+        "2",
+        "1",
+        "4",
+        "3",
+        "5"
+      ],
+      "geometryHash": "fd3c632c740f4d5ea045154e717291fe7fa9ebac71f69650aede7f9c0bc52f8d"
+    },
+    {
+      "lcsc": "C55191371",
+      "status": "ok",
+      "categories": [
+        "ldo"
+      ],
+      "sources": [
+        "ldo:TPS7A2033"
+      ],
+      "deviceUuid": "0884200e298a4449b8f1e1384ec0c642",
+      "mpn": "TPS7A2033PDQNR-TP",
+      "manufacturer": "TECH PUBLIC(台舟)",
+      "footprintName": "DFN-4(1x1)",
+      "supplierFootprint": "DFN-4(1x1)",
+      "jlcPartClass": "Extended Part",
+      "value": "",
+      "voltageRating": "",
+      "tempCoeff": "",
+      "tolerance": "",
+      "datasheetUrl": "https://item.szlcsc.com/datasheet/TPS7A2033PDQNR-TP/58985548.html",
+      "description": "输出极性:正极;工作电压:5.5V;输出电压:3.3V;输出电压:3.3V;输出电流:500mA;电源纹波抑制比(PSRR):78dB@(100Hz);输出类型:固定;",
+      "pinCount": 5,
+      "pins": [
+        "1:VOUT",
+        "2:GND",
+        "3:EN",
+        "4:VIN",
+        "5:SGND"
+      ],
+      "padCount": 5,
+      "pads": [
+        "2",
+        "1",
+        "4",
+        "3",
+        "5"
+      ],
+      "geometryHash": "c965176ad647b753417036c6adf34369be075ed0055f15f61ecbea12b0b6636b"
+    }
+  ],
+  "failures": [],
+  "queryLogs": [
+    {
+      "category": "ldo",
+      "query": "AP2112K-3.3",
+      "validHitCount": 4,
+      "hits": [
+        {
+          "lcsc": "C23380830",
+          "mpn": "AP2112K-3.3TRG1",
+          "footprint": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "c6ab0aaa13014368b771e7e0f9a2927a"
+        },
+        {
+          "lcsc": "C3021085",
+          "mpn": "TPAP2112K-3.3TRG1",
+          "footprint": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "26c46c99f20d466ba21ef1a930b57fad"
+        },
+        {
+          "lcsc": "C22365427",
+          "mpn": "AP2112K-3.3TRG1(MS)",
+          "footprint": "SOT-23-5_L2.9-W1.6-P0.95-LS2.7-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "fefbf3022ee448fc8902dd95c640c690"
+        },
+        {
+          "lcsc": "C51118",
+          "mpn": "AP2112K-3.3TRG1",
+          "footprint": "SOT-25-5_L2.9-W1.6-P0.95-LS2.8-BL",
+          "jlcPartClass": "Extended Part",
+          "uuid": "96423716b14e4b449901f431653f1108"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "ldo",
+      "query": "TLV75533P",
+      "validHitCount": 8,
+      "hits": [
+        {
+          "lcsc": "C404027",
+          "mpn": "TLV75533PDBVR",
+          "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "88f60e83a1884136937d97aed3b846ed"
+        },
+        {
+          "lcsc": "C2861750",
+          "mpn": "TLV75533PDRVR",
+          "footprint": "WSON-6_L2.0-W2.0-P0.65-TL-EP",
+          "jlcPartClass": "Extended Part",
+          "uuid": "1e6a03031ff7490a89e26b664623c8a0"
+        },
+        {
+          "lcsc": "C2937042",
+          "mpn": "TPTLV75533PDBVR",
+          "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "2beb6d649c654ef99e927a800075177d"
+        },
+        {
+          "lcsc": "C2861882",
+          "mpn": "TLV75533PDQNR",
+          "footprint": "X2SON-4_L1.0-W1.0-P0.65-TL-EP",
+          "jlcPartClass": "Extended Part",
+          "uuid": "162a4da77a5d460da9fe605c7d9cd6e9"
+        },
+        {
+          "lcsc": "C55191441",
+          "mpn": "TPTLV75533PDQNR",
+          "footprint": "UDFN-4_L1.0-W1.0-P0.65-TL",
+          "jlcPartClass": "Extended Part",
+          "uuid": "68b61f00b2154a528672e8a8e48ca35c"
+        },
+        {
+          "lcsc": "C30197532",
+          "mpn": "TLV75533PDBVR-MS",
+          "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "26b6edf1926a44e7a556f6383991d419"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "ldo",
+      "query": "TLV70033",
+      "validHitCount": 12,
+      "hits": [
+        {
+          "lcsc": "C42374821",
+          "mpn": "STLV70033DDCR",
+          "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BL",
+          "jlcPartClass": "",
+          "uuid": "040a3a5b28244011a2e075a45fe706af"
+        },
+        {
+          "lcsc": "C3021117",
+          "mpn": "TPTLV70033DCKR",
+          "footprint": "SC-70-5_L2.1-W1.3-P0.65-LS2.2-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "a4cb1df7140c4bbb86daa06ad149065c"
+        },
+        {
+          "lcsc": "C42411806",
+          "mpn": "TLV70033DDCR-HXY",
+          "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "3b06e1ff8f34429f9a224ab84e5430ab"
+        },
+        {
+          "lcsc": "C2877582",
+          "mpn": "TLV70033DDCT",
+          "footprint": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "7575c4bee50e44a49b1a26c0d577f7fd"
+        },
+        {
+          "lcsc": "C47945",
+          "mpn": "TLV70033DCKR",
+          "footprint": "SC-70-5_L2.1-W1.3-P0.65-LS2.1-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "92f2a245f77742aa8aecf76cf42cf38e"
+        },
+        {
+          "lcsc": "C132090",
+          "mpn": "TLV70033QDDCRQ1",
+          "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "9c63abb292444346851a0413a3f9df88"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "ldo",
+      "query": "TLV73333P",
+      "validHitCount": 9,
+      "hits": [
+        {
+          "lcsc": "C2865116",
+          "mpn": "TLV73333PDBVT",
+          "footprint": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "6133b1e8e34748f2b80b360370b8e8dd"
+        },
+        {
+          "lcsc": "C471048",
+          "mpn": "TLV73333PDQNR",
+          "footprint": "X2SON-4_L1.0-W1.0-P0.65-TL-EP",
+          "jlcPartClass": "Extended Part",
+          "uuid": "02b46ce7edc048cb87f4137ce4de69b9"
+        },
+        {
+          "lcsc": "C2870988",
+          "mpn": "TLV73333PDQNT",
+          "footprint": "X2SON-4_L1.0-W1.0-P0.65-TL-EP",
+          "jlcPartClass": "Extended Part",
+          "uuid": "5ac1b55537a843379466528090f17b63"
+        },
+        {
+          "lcsc": "C2876289",
+          "mpn": "TLV73333PQDRVRQ1",
+          "footprint": "WSON-6_L2.0-W2.0-P0.65-TL-EP",
+          "jlcPartClass": "Extended Part",
+          "uuid": "b4a3ec9a8af941cf9409c9d32d25f90d"
+        },
+        {
+          "lcsc": "C2937043",
+          "mpn": "TPTLV73333PDBVR",
+          "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "bd28644607604648916c5c800cd9166d"
+        },
+        {
+          "lcsc": "C134139",
+          "mpn": "TLV73333PDBVR",
+          "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "f55c92c5c62a48e8b6622af413db5c44"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "ldo",
+      "query": "MCP1700T-3302",
+      "validHitCount": 7,
+      "hits": [
+        {
+          "lcsc": "C41381676",
+          "mpn": "HMCP1700T-3302E/TT",
+          "footprint": "SOT-23-3_L3.0-W1.7-P0.95-LS2.9-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "28cb9504712c4ce0a276415bb7c92975"
+        },
+        {
+          "lcsc": "C39051",
+          "mpn": "MCP1700T-3302E/TT",
+          "footprint": "SOT-23-3_L2.9-W1.6-P1.90-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "a88908fa48f34822bc7514034aa8c9eb"
+        },
+        {
+          "lcsc": "C3021127",
+          "mpn": "TPMCP1700T-3302E/TT",
+          "footprint": "SOT-23-3_L2.9-W1.6-P1.90-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "f4cc5dfa96d44fad9459e58c023a1ca7"
+        },
+        {
+          "lcsc": "C42417262",
+          "mpn": "L-MCP1700T-3302E/TT",
+          "footprint": "SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BR",
+          "jlcPartClass": "",
+          "uuid": "c416c7711d394918a49621c572a5c98d"
+        },
+        {
+          "lcsc": "C625353",
+          "mpn": "MCP1700T-3302E/MAY",
+          "footprint": "UDFN-6_L2.0-W2.0-P0.65-BL-EP",
+          "jlcPartClass": "Extended Part",
+          "uuid": "cb700595cd204ce192b7c7370c6f6b37"
+        },
+        {
+          "lcsc": "C632000",
+          "mpn": "MCP1700T-3302E/MB",
+          "footprint": "SOT-89-3_L4.5-W2.5-P1.50-LS4.2-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "ceae4a7900ab49cfa70edb0087980901"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "ldo",
+      "query": "MIC5205-3.3",
+      "validHitCount": 7,
+      "hits": [
+        {
+          "lcsc": "C20617303",
+          "mpn": "MIC5205-3.3YM5",
+          "footprint": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "cca9aa0c7383422dba2d9d1abe8734f5"
+        },
+        {
+          "lcsc": "C7473161",
+          "mpn": "MIC5205-3.3YM5-MS",
+          "footprint": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "be7f9b025513455ab2c926001c682fa1"
+        },
+        {
+          "lcsc": "C37970",
+          "mpn": "MIC5205-3.3YM5-TR",
+          "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-TL",
+          "jlcPartClass": "Extended Part",
+          "uuid": "42bf784f1e6640ffbd514c74ae7163f0"
+        },
+        {
+          "lcsc": "C42422046",
+          "mpn": "MIC5205-3.3YM5-TD",
+          "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BL",
+          "jlcPartClass": "",
+          "uuid": "c882e10990204f13b10f72bdac73562a"
+        },
+        {
+          "lcsc": "C21528774",
+          "mpn": "MIC5205-3.3BM5-TR",
+          "footprint": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "01ca13e6146e42b9aaee926d2850e292"
+        },
+        {
+          "lcsc": "C5370979",
+          "mpn": "TPMIC5205-3.3YM5",
+          "footprint": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "895aea6fdc8c440ba16f4f837ab4c050"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "ldo",
+      "query": "TPS7A2033",
+      "validHitCount": 12,
+      "hits": [
+        {
+          "lcsc": "C55191370",
+          "mpn": "TPS7A2033PDQNR-A-TP",
+          "footprint": "UDFN-4_L1.0-W1.0-P0.65-TL",
+          "jlcPartClass": "Extended Part",
+          "uuid": "3e6e01d59bad4416aadda5de88dcfc3b"
+        },
+        {
+          "lcsc": "C55191371",
+          "mpn": "TPS7A2033PDQNR-TP",
+          "footprint": "UDFN-4_L1.0-W1.0-P0.65-TL",
+          "jlcPartClass": "Extended Part",
+          "uuid": "0884200e298a4449b8f1e1384ec0c642"
+        },
+        {
+          "lcsc": "C2922540",
+          "mpn": "PTPS7A2033PDBVR",
+          "footprint": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BL",
+          "jlcPartClass": "Extended Part",
+          "uuid": "5d4eec59e5f74d9f98922898572d7cbd"
+        },
+        {
+          "lcsc": "C32779262",
+          "mpn": "TPS7A2033PDQNRM3",
+          "footprint": "X2SON-4_L1.0-W1.0-P0.65-TL-EP",
+          "jlcPartClass": "Extended Part",
+          "uuid": "cfab5fb260364418ab50dcb756272b69"
+        },
+        {
+          "lcsc": "C2802576",
+          "mpn": "TPS7A2033PDBV",
+          "footprint": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BL",
+          "jlcPartClass": "Extended Part",
+          "uuid": "12929452d84b4f38aff1fb8fc43fb05a"
+        },
+        {
+          "lcsc": "C2871641",
+          "mpn": "TPS7A2033PDQNR",
+          "footprint": "X2SON-4_L1.0-W1.0-P0.65-TL-EP",
+          "jlcPartClass": "Extended Part",
+          "uuid": "43bc2932ffc54c91866e9bd00953c5e1"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "ldo",
+      "query": "TPS73633",
+      "validHitCount": 8,
+      "hits": [
+        {
+          "lcsc": "C3744439",
+          "mpn": "TPS73633DRBRG4",
+          "footprint": "VSON-8_L3.0-W3.0-P0.65-TL-EP",
+          "jlcPartClass": "Extended Part",
+          "uuid": "3500d69150b34e61b11da4843937ae12"
+        },
+        {
+          "lcsc": "C962068",
+          "mpn": "TPS73633DCQR",
+          "footprint": "SOT-223-6_L6.5-W3.5-P1.27-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "9568122bbb904219bf3bc991e4301b33"
+        },
+        {
+          "lcsc": "C28038",
+          "mpn": "TPS73633DBVR",
+          "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "069cb94f6aff4c6499a9af7a1b4b65ad"
+        },
+        {
+          "lcsc": "C2871195",
+          "mpn": "TPS73633DCQ",
+          "footprint": "SOT-223-6_L6.5-W3.5-P1.27-LS7.0-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "034dbb6c30ed441cb6538cf8178206ec"
+        },
+        {
+          "lcsc": "C2872134",
+          "mpn": "TPS73633DRBT",
+          "footprint": "SON-8_L3.0-W3.0-P0.65-LS3.0-BL-EP",
+          "jlcPartClass": "Extended Part",
+          "uuid": "92b03a50c35f4f16a330876787251470"
+        },
+        {
+          "lcsc": "C2877638",
+          "mpn": "TPS73633MDBVREP",
+          "footprint": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "1cd37b59030a45539405bc2328ecf62d"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "ldo",
+      "query": "HT7333",
+      "validHitCount": 11,
+      "hits": [
+        {
+          "lcsc": "C2684634",
+          "mpn": "HT7333",
+          "footprint": "SOT-23-3_L2.9-W1.6-P1.90-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "c764c20ca1644280afe1395258d5a528"
+        },
+        {
+          "lcsc": "C55089970",
+          "mpn": "HT7333-1",
+          "footprint": "SOT-89-3_L4.3-W2.3-P1.50-LS4.3-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "a933a40959eb4f228b5f0609ebfcec73"
+        },
+        {
+          "lcsc": "C55349160",
+          "mpn": "HT7333",
+          "footprint": "SOT-89-3_L4.5-W2.4-P1.50-LS4.0-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "95d4b85b09a1412293dbd2291621c1d0"
+        },
+        {
+          "lcsc": "C259241",
+          "mpn": "HT7333",
+          "footprint": "SOT-89-3_L4.5-W2.5-P1.50-LS4.1-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "7ef21671dcbc4f9cb6b97558a413025d"
+        },
+        {
+          "lcsc": "C56290782",
+          "mpn": "HT7333-A(SOT89)",
+          "footprint": "SOT-89-3_L4.5-W2.4-P1.50-LS4.0-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "78f4b7298856466585b6d3b93add6666"
+        },
+        {
+          "lcsc": "C55089969",
+          "mpn": "HT7333S",
+          "footprint": "SOT-23-3_L3.0-W1.7-P0.95-LS2.9-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "6f02e70062d849179de3937b1ae924fe"
+        }
+      ],
+      "rejectedCount": 1,
+      "rejectedSample": [
+        {
+          "lcsc": "C9900014798",
+          "mpn": "HT7333A",
+          "fp": "SOT-23-3_L2.9-W1.6-P1.90-LS2.8-BR",
+          "uuid": "b0c81da4ce5b480f8b757429ff970579",
+          "reason": "COMMUNITY_C99_OR_INVALID"
+        }
+      ],
+      "error": null
+    },
+    {
+      "category": "ldo",
+      "query": "XC6204",
+      "validHitCount": 12,
+      "hits": [
+        {
+          "lcsc": "C24311957",
+          "mpn": "XC6204B182MRN",
+          "footprint": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BR",
+          "jlcPartClass": "",
+          "uuid": "34e5ece75dd24b8c9c17b43dee043824"
+        },
+        {
+          "lcsc": "C18212679",
+          "mpn": "XC6204B362MR",
+          "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "6efbaff8359f432f8a3059dcb5944555"
+        },
+        {
+          "lcsc": "C18212675",
+          "mpn": "XC6204B252MR",
+          "footprint": "SOT-23-5_L3.0-W1.6-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "abaa6873c5644f88ab50946f78d93e6e"
+        },
+        {
+          "lcsc": "C3746738",
+          "mpn": "XC6204B25ADR-G",
+          "footprint": "USPC-6_L1.8-W2.0-P0.50-BL-EP",
+          "jlcPartClass": "Extended Part",
+          "uuid": "9f094f8887dd49df8c81ab20e1c7fb6e"
+        },
+        {
+          "lcsc": "C5834209",
+          "mpn": "XC6204B432DR-G",
+          "footprint": "USPC-6_L1.8-W2.0-P0.50-BL-EP",
+          "jlcPartClass": "Extended Part",
+          "uuid": "e50409442feb4438a5d34fa484db6b19"
+        },
+        {
+          "lcsc": "C5834227",
+          "mpn": "XC6204B58ADR-G",
+          "footprint": "USPC-6_L1.8-W2.0-P0.50-BL-EP",
+          "jlcPartClass": "Extended Part",
+          "uuid": "ac0a5e4c96474a2ca9037945ea33610f"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "ldo",
+      "query": "XC6209",
+      "validHitCount": 9,
+      "hits": [
+        {
+          "lcsc": "C5150976",
+          "mpn": "XC6209E332MR-G",
+          "footprint": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BL",
+          "jlcPartClass": "Extended Part",
+          "uuid": "14b859fd47304a27aa947316a686b65c"
+        },
+        {
+          "lcsc": "C5149223",
+          "mpn": "XC6209E182MR-G",
+          "footprint": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BL",
+          "jlcPartClass": "Extended Part",
+          "uuid": "bb1825e729c240e5ba0f0a90811ed06d"
+        },
+        {
+          "lcsc": "C30857212",
+          "mpn": "XC6209B502MR",
+          "footprint": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BR",
+          "jlcPartClass": "",
+          "uuid": "19c594963bc8457aaa1d2bb66bf364d9"
+        },
+        {
+          "lcsc": "C42411795",
+          "mpn": "XC6209F332MR-G-HXY",
+          "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "8855891373794caa9b56e0a695335a77"
+        },
+        {
+          "lcsc": "C7152874",
+          "mpn": "XC6209F352DR-G",
+          "footprint": "USP-6B-6_L2.0-W1.8-P0.50-BL-EP",
+          "jlcPartClass": "Extended Part",
+          "uuid": "69a7bf130394461fb4c657a7cf03c527"
+        },
+        {
+          "lcsc": "C6754175",
+          "mpn": "XC6209B11APR-G",
+          "footprint": "SOT-89-5_L4.5-W2.5-P1.50-LS4.5-TL",
+          "jlcPartClass": "Extended Part",
+          "uuid": "543ad9cefda64fe6b69245749b4c5771"
+        }
+      ],
+      "rejectedCount": 3,
+      "rejectedSample": [
+        {
+          "lcsc": "C9900012476",
+          "mpn": "XC6209B302MR-G",
+          "fp": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BL",
+          "uuid": "1b882567e41d464c89362afa7c554fe1",
+          "reason": "COMMUNITY_C99_OR_INVALID"
+        },
+        {
+          "lcsc": "C9900172459",
+          "mpn": "XC6209A362MR",
+          "fp": "SOT-25-5_L2.9-W1.6-P0.95-LS2.8-BR",
+          "uuid": "72f146f0724047dcbebe617097400d7d",
+          "reason": "COMMUNITY_C99_OR_INVALID"
+        },
+        {
+          "lcsc": "C9900007747",
+          "mpn": "XC6209-3.6",
+          "fp": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BL",
+          "uuid": "d25875e9737648d69a0c220e740da0f8",
+          "reason": "COMMUNITY_C99_OR_INVALID"
+        }
+      ],
+      "error": null
+    },
+    {
+      "category": "ldo",
+      "query": "XC6219",
+      "validHitCount": 10,
+      "hits": [
+        {
+          "lcsc": "C50028",
+          "mpn": "XC6219C302MR",
+          "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BL",
+          "jlcPartClass": "Extended Part",
+          "uuid": "00d8cfeeb2934acd8800fb6402362bf9"
+        },
+        {
+          "lcsc": "C7473141",
+          "mpn": "XC6219B122MR-MS",
+          "footprint": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "d395900aafc9486789af3e28d7482299"
+        },
+        {
+          "lcsc": "C41381692",
+          "mpn": "HXC6219B182MR",
+          "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BL",
+          "jlcPartClass": "Extended Part",
+          "uuid": "57ba6439a1af4dcead0555f92076fc9d"
+        },
+        {
+          "lcsc": "C46517",
+          "mpn": "XC6219B332MR-G",
+          "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "25ededc4606d445284e3438c0ace5a6f"
+        },
+        {
+          "lcsc": "C2841430",
+          "mpn": "TPXC6219B332MR",
+          "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "600266b664f643aa89b5655463093b34"
+        },
+        {
+          "lcsc": "C19627008",
+          "mpn": "XC6219B332MR-HXY",
+          "footprint": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "4a117364b9de475595c02390aed66d99"
+        }
+      ],
+      "rejectedCount": 2,
+      "rejectedSample": [
+        {
+          "lcsc": "C9900014508",
+          "mpn": "XC6219E332MR",
+          "fp": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BR",
+          "uuid": "90a9da5f49834f45b6021a0755079a5a",
+          "reason": "COMMUNITY_C99_OR_INVALID"
+        },
+        {
+          "lcsc": "C9900054917",
+          "mpn": "XC6219B132MR-G",
+          "fp": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BR",
+          "uuid": "7731b140d63142a79a4aa15be17819d8",
+          "reason": "COMMUNITY_C99_OR_INVALID"
+        }
+      ],
+      "error": null
+    },
+    {
+      "category": "ldo",
+      "query": "XC6220",
+      "validHitCount": 11,
+      "hits": [
+        {
+          "lcsc": "C54539942",
+          "mpn": "XC6220B301MR-MS",
+          "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "7afe152710804554a2c7e99acc444a99"
+        },
+        {
+          "lcsc": "C2908805",
+          "mpn": "XC6220-SOT89-5",
+          "footprint": "SOT-89-5_L4.5-W2.5-P1.50-LS4.4-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "1f84bf6a4c7249ef99211c08825b542f"
+        },
+        {
+          "lcsc": "C54539946",
+          "mpn": "XC6220B151MR-MS",
+          "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "b1f5666a4bf6465e9f9f1c1a54b13e9a"
+        },
+        {
+          "lcsc": "C54539947",
+          "mpn": "XC6220B121MR-MS",
+          "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "5907d98ca3b54f37bd9d5e1985973012"
+        },
+        {
+          "lcsc": "C54539943",
+          "mpn": "XC6220B281MR-MS",
+          "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "35fa79b41f8f4a9cadc74a83ebf5f07c"
+        },
+        {
+          "lcsc": "C54539944",
+          "mpn": "XC6220B251MR-MS",
+          "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "f8db630b90874ba9bf40ebe88edfb0e0"
+        }
+      ],
+      "rejectedCount": 1,
+      "rejectedSample": [
+        {
+          "lcsc": "C9900094437",
+          "mpn": "XC6220D361ER-G",
+          "fp": "USPC-6_L2.0-W1.8-P0.50-BL-EP",
+          "uuid": "3bb560184b1e4427aa86749eaa2b2a99",
+          "reason": "COMMUNITY_C99_OR_INVALID"
+        }
+      ],
+      "error": null
+    },
+    {
+      "category": "ldo",
+      "query": "RT9013-33",
+      "validHitCount": 8,
+      "hits": [
+        {
+          "lcsc": "C3752331",
+          "mpn": "RT9013-33GQW",
+          "footprint": "WDFN-6_L2.0-W2.0-P0.65-BL-EP-1",
+          "jlcPartClass": "Extended Part",
+          "uuid": "9fcae2432cc74543939c6def73f2abfc"
+        },
+        {
+          "lcsc": "C19268157",
+          "mpn": "RT9013-33GB",
+          "footprint": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "f75ffd9f66334bff9e448035b3b35e15"
+        },
+        {
+          "lcsc": "C47773",
+          "mpn": "RT9013-33GB",
+          "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BL",
+          "jlcPartClass": "Extended Part",
+          "uuid": "df14319b7e4040b5ad0e393e0127c490"
+        },
+        {
+          "lcsc": "C3034127",
+          "mpn": "RT9013-33GU5",
+          "footprint": "SC-70-5_L2.0-W1.3-P0.65-LS2.1-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "d2038a59a5c348e38bceec19a843591b"
+        },
+        {
+          "lcsc": "C587158",
+          "mpn": "TPRT9013-33GB",
+          "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BL",
+          "jlcPartClass": "Extended Part",
+          "uuid": "cdbd143711de4d76a0e67a8fb39cefe0"
+        },
+        {
+          "lcsc": "C39846929",
+          "mpn": "RT9013-33GB-JSM",
+          "footprint": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "7772cc2abe5a4180a602dce0c0c775ae"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "ldo",
+      "query": "RT9193-33",
+      "validHitCount": 9,
+      "hits": [
+        {
+          "lcsc": "C23384",
+          "mpn": "RT9193-33PU5",
+          "footprint": "SC-70-5_L2.0-W1.3-P0.65-LS2.1-BL",
+          "jlcPartClass": "Extended Part",
+          "uuid": "6f3fa9a9a5704df8818cfc5e9d217609"
+        },
+        {
+          "lcsc": "C3747660",
+          "mpn": "RT9193-33GF",
+          "footprint": "MSOP-8_L3.0-W3.0-P0.65-LS4.9-BL-1",
+          "jlcPartClass": "Extended Part",
+          "uuid": "73d2775c81fd418fa5407ec25c7d0343"
+        },
+        {
+          "lcsc": "C53308911",
+          "mpn": "RT9193-33GB",
+          "footprint": "TSOT-23-5_L2.9-W1.6-P0.95-LS2.8-BL",
+          "jlcPartClass": "Extended Part",
+          "uuid": "b709d86de0234f07a982b9a72791a724"
+        },
+        {
+          "lcsc": "C15651",
+          "mpn": "RT9193-33GB",
+          "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BL",
+          "jlcPartClass": "Extended Part",
+          "uuid": "2ef73d2d2b5a490f862a441c3bc1a88e"
+        },
+        {
+          "lcsc": "C19268156",
+          "mpn": "RT9193-33GB",
+          "footprint": "SOT-23-5_L3.0-W1.5-P0.95-LS2.8-BL",
+          "jlcPartClass": "Extended Part",
+          "uuid": "0e36351b9c594b75bceaae24046a525d"
+        },
+        {
+          "lcsc": "C39846936",
+          "mpn": "RT9193-33GB-JSM",
+          "footprint": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BR_1",
+          "jlcPartClass": "Extended Part",
+          "uuid": "bdb13093ff8e43f89de183690916bfe7"
+        }
+      ],
+      "rejectedCount": 2,
+      "rejectedSample": [
+        {
+          "lcsc": "C9900015455",
+          "mpn": "RT9193-33",
+          "fp": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BL",
+          "uuid": "09a2a63b2b2f47b2b8b30b72421cf897",
+          "reason": "COMMUNITY_C99_OR_INVALID"
+        },
+        {
+          "lcsc": "C9900006434",
+          "mpn": "RT9193-33",
+          "fp": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-TL",
+          "uuid": "d0a4c3948c684c25a882f4173ff4d24f",
+          "reason": "COMMUNITY_C99_OR_INVALID"
+        }
+      ],
+      "error": null
+    },
+    {
+      "category": "ldo",
+      "query": "LP2985-33",
+      "validHitCount": 12,
+      "hits": [
+        {
+          "lcsc": "C20961362",
+          "mpn": "LP2985-33DBVTM3",
+          "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BL",
+          "jlcPartClass": "",
+          "uuid": "f389d3d7ea9b4ab3bedaa980567d5be1"
+        },
+        {
+          "lcsc": "C95414",
+          "mpn": "LP2985-33DBVR",
+          "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "fbb1d5eb191a4646aa282b0c9bd9afc6"
+        },
+        {
+          "lcsc": "C42422002",
+          "mpn": "LP2985-33DBVR-TD",
+          "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BL",
+          "jlcPartClass": "",
+          "uuid": "eb5fe010e1b544c9b848ba5fde960d14"
+        },
+        {
+          "lcsc": "C3744894",
+          "mpn": "LP2985-33DBVTE4",
+          "footprint": "SOT-23-5_L3.0-W1.6-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "b69de1bc72424fccb174b0a2e21e99a4"
+        },
+        {
+          "lcsc": "C22435104",
+          "mpn": "LP2985-33DBVR",
+          "footprint": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "2f8023dc3e254de98ed429cf875b6524"
+        },
+        {
+          "lcsc": "C3749533",
+          "mpn": "LP2985-33DBVRE4",
+          "footprint": "SOT-23-5_L3.0-W1.6-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "f37f28dca6884489ae82fd57b3e7a064"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "ldo",
+      "query": "LD1117S33",
+      "validHitCount": 4,
+      "hits": [
+        {
+          "lcsc": "C42411825",
+          "mpn": "LD1117S33CTR-HXY",
+          "footprint": "SOT-223-3_L6.4-W3.5-P2.30-LS7.0-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "9d09b870946546b2ac82a56249740487"
+        },
+        {
+          "lcsc": "C35879",
+          "mpn": "LD1117S33CTR",
+          "footprint": "SOT-223-4_L6.5-W3.5-P2.30-LS7.0-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "6ad100342d51496db658b036143532be"
+        },
+        {
+          "lcsc": "C20538890",
+          "mpn": "LD1117S33TR(MS)",
+          "footprint": "SOT-223-3_L6.5-W3.4-P2.30-LS7.0-BR-1",
+          "jlcPartClass": "Extended Part",
+          "uuid": "fdc64a48f922485bb3a79a24d0985be4"
+        },
+        {
+          "lcsc": "C86781",
+          "mpn": "LD1117S33TR",
+          "footprint": "SOT-223_L6.5-W3.5-P2.30-LS7.0-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "35e8ca04b6f24f538e27fe6c6f9d8752"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "ldo",
+      "query": "LM1117MP-3.3",
+      "validHitCount": 3,
+      "hits": [
+        {
+          "lcsc": "C3750685",
+          "mpn": "LM1117MP-3.3",
+          "footprint": "SOT-223-4_L6.5-W3.5-P2.30-LS7.0-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "560d271f254f4f8a97a4db7f4d4b4eeb"
+        },
+        {
+          "lcsc": "C2860766",
+          "mpn": "LM1117MP-3.3/NOPB",
+          "footprint": "SOT-223-4_L6.5-W3.5-P2.30-LS7.0-BL",
+          "jlcPartClass": "Extended Part",
+          "uuid": "fc62adf0193b44bcb087a288bf49280f"
+        },
+        {
+          "lcsc": "C498153",
+          "mpn": "LM1117MP-3.3/TR",
+          "footprint": "SOT-223-3_L6.5-W3.4-P2.30-LS7.0-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "4415683d835b46a7b9587b7a46e1e069"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "ldo",
+      "query": "AMS1117-1.8",
+      "validHitCount": 12,
+      "hits": [
+        {
+          "lcsc": "C351432",
+          "mpn": "AMS1117-1.8",
+          "footprint": "SOT-223-4_L6.5-W3.5-P2.30-LS7.0-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "98448f1a2eee4bba82283d6ebd465e4d"
+        },
+        {
+          "lcsc": "C54899525",
+          "mpn": "AMS1117-1.8 (AT)",
+          "footprint": "SOT-223-3_L6.6-W3.5-P2.30-LS7.0-BL",
+          "jlcPartClass": "Extended Part",
+          "uuid": "4bdf8cf3f16c4977aeac135136603a65"
+        },
+        {
+          "lcsc": "C498120",
+          "mpn": "AMS1117-1.8",
+          "footprint": "SOT-223-3_L6.5-W3.4-P2.30-LS7.0-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "db5815799c5b40c6b359711540680be6"
+        },
+        {
+          "lcsc": "C28642129",
+          "mpn": "AMS1117-1.8-EV",
+          "footprint": "SOT-223-3_L6.7-W3.7-P2.30-LS7.0-BR_2",
+          "jlcPartClass": "Extended Part",
+          "uuid": "409122d712ff43ca8ffede7151e68265"
+        },
+        {
+          "lcsc": "C2891837",
+          "mpn": "AMS1117-1.8",
+          "footprint": "SOT-223_L6.5-W3.5-P2.30-LS7.0-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "736986742496463387b2952ff6a9611d"
+        },
+        {
+          "lcsc": "C49424792",
+          "mpn": "AMS1117-1.8",
+          "footprint": "SOT-89-3_L4.5-W2.4-P1.50-LS4.0-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "3b4619a340e24824889d7f102b5eb666"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "ldo",
+      "query": "AMS1117-5.0",
+      "validHitCount": 11,
+      "hits": [
+        {
+          "lcsc": "C880753",
+          "mpn": "AMS1117-5.0",
+          "footprint": "SOT-89-3_L4.5-W2.5-P1.50-LS4.2-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "79340f013bd84d0bbd6dcf10c87efecf"
+        },
+        {
+          "lcsc": "C54899527",
+          "mpn": "AMS1117-5.0(AT)",
+          "footprint": "SOT-223-3_L6.6-W3.5-P2.30-LS7.0-BL",
+          "jlcPartClass": "Extended Part",
+          "uuid": "833643322c8940f8bc79b45beae0bff5"
+        },
+        {
+          "lcsc": "C28642133",
+          "mpn": "AMS1117-5.0-EV",
+          "footprint": "SOT-223-3_L6.7-W3.7-P2.30-LS7.0-BR_2",
+          "jlcPartClass": "Extended Part",
+          "uuid": "2337c99ddf5f4df981771c3a41683458"
+        },
+        {
+          "lcsc": "C351786",
+          "mpn": "AMS1117-5.0",
+          "footprint": "SOT-223-4_L6.5-W3.5-P2.30-LS7.0-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "050d6d713e1943278869f68812b64d7b"
+        },
+        {
+          "lcsc": "C50379992",
+          "mpn": "AMS1117-5.0VS",
+          "footprint": "SOT-89-3_L4.5-W2.5-P1.50-LS4.2-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "5d81b980c84441b2ad40992c039f6e2e"
+        },
+        {
+          "lcsc": "C42387175",
+          "mpn": "AMS1117-5.0",
+          "footprint": "SOT-89-3_L4.5-W2.4-P1.50-LS4.0-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "5cc2cee0f2d14057968e6600576510bc"
+        }
+      ],
+      "rejectedCount": 1,
+      "rejectedSample": [
+        {
+          "lcsc": "C9900020131",
+          "mpn": "AMS1117-5.0-YJLTY",
+          "fp": "SOT-223-3_L6.7-W3.7-P2.30-LS7.0-BR",
+          "uuid": "a6bd04953fb54d26aa1bbf5cc3bf93f8",
+          "reason": "COMMUNITY_C99_OR_INVALID"
+        }
+      ],
+      "error": null
+    },
+    {
+      "category": "ldo",
+      "query": "ME6211C30",
+      "validHitCount": 2,
+      "hits": [
+        {
+          "lcsc": "C94042",
+          "mpn": "ME6211C30M5G",
+          "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BR",
+          "jlcPartClass": "Extended Part",
+          "uuid": "78941b4050394e06bd1d165b5dbb3588"
+        },
+        {
+          "lcsc": "C403651",
+          "mpn": "ME6211C30M5G-N",
+          "footprint": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BL",
+          "jlcPartClass": "Extended Part",
+          "uuid": "28bfcdbba63c494cbe39085201b663eb"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "ldo",
+      "query": "TPS7A10",
+      "validHitCount": 12,
+      "hits": [
+        {
+          "lcsc": "C2864272",
+          "mpn": "TPS7A1011PYKAR",
+          "footprint": "DSBGA-5_L1.1-W0.7-P0.35-BL_IT_YKA",
+          "jlcPartClass": "Extended Part",
+          "uuid": "a469c89424a04679b83e78e87f4653af"
+        },
+        {
+          "lcsc": "C2862614",
+          "mpn": "TPS7A10105PDSER",
+          "footprint": "WSON-6_L1.5-W1.5-P0.50-TL",
+          "jlcPartClass": "Extended Part",
+          "uuid": "c866a292fcf24c9ca6f8f20d71d10d72"
+        },
+        {
+          "lcsc": "C2869864",
+          "mpn": "TPS7A1030PDSER",
+          "footprint": "WSON-6_L1.5-W1.5-P0.50-TL",
+          "jlcPartClass": "Extended Part",
+          "uuid": "1454c161ff104d7296118ff5b0da04ae"
+        },
+        {
+          "lcsc": "C2861181",
+          "mpn": "TPS7A1010PDSET",
+          "footprint": "WSON-6_L1.5-W1.5-P0.50-TL",
+          "jlcPartClass": "Extended Part",
+          "uuid": "51f5f9f152084e6ebc20c0701970becc"
+        },
+        {
+          "lcsc": "C2879502",
+          "mpn": "TPS7A1025PYKAR",
+          "footprint": "DSBGA-5_L1.1-W0.7-P0.35-BL_IT_YKA",
+          "jlcPartClass": "Extended Part",
+          "uuid": "d7b5becd272b45ddab74d08f4d552f05"
+        },
+        {
+          "lcsc": "C2871588",
+          "mpn": "TPS7A1025PDSER",
+          "footprint": "WSON-6_L1.5-W1.5-P0.50-TL",
+          "jlcPartClass": "Extended Part",
+          "uuid": "fc2f550a6df548b793dd2f29aaeb71ad"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "resistor",
+      "query": "RC0402FR-075K1L",
+      "validHitCount": 1,
+      "hits": [
+        {
+          "lcsc": "C105872",
+          "mpn": "RC0402FR-075K1L",
+          "footprint": "R0402",
+          "jlcPartClass": "Extended Part",
+          "uuid": "d04d2a496eaa43fc9f10e57c57e7d49e"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "resistor",
+      "query": "RC0402FR-071K5L",
+      "validHitCount": 1,
+      "hits": [
+        {
+          "lcsc": "C114759",
+          "mpn": "RC0402FR-071K5L",
+          "footprint": "R0402",
+          "jlcPartClass": "Extended Part",
+          "uuid": "c77319769ca842628e025660e19010e9"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "resistor",
+      "query": "RC0402FR-0710KL",
+      "validHitCount": 1,
+      "hits": [
+        {
+          "lcsc": "C60490",
+          "mpn": "RC0402FR-0710KL",
+          "footprint": "R0402",
+          "jlcPartClass": "Extended Part",
+          "uuid": "ac5105102d3347d6ae0d6db2abfe943d"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "resistor",
+      "query": "RC0402FR-071KL",
+      "validHitCount": 1,
+      "hits": [
+        {
+          "lcsc": "C106235",
+          "mpn": "RC0402FR-071KL",
+          "footprint": "R0402",
+          "jlcPartClass": "Extended Part",
+          "uuid": "75f6c515eb5447da88ddde6be059d298"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "resistor",
+      "query": "RC0603FR-075K1L",
+      "validHitCount": 1,
+      "hits": [
+        {
+          "lcsc": "C105580",
+          "mpn": "RC0603FR-075K1L",
+          "footprint": "R0603",
+          "jlcPartClass": "Extended Part",
+          "uuid": "3ed608ffc4124a349164c4ec40930375"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "resistor",
+      "query": "RC0603FR-071K5L",
+      "validHitCount": 1,
+      "hits": [
+        {
+          "lcsc": "C114668",
+          "mpn": "RC0603FR-071K5L",
+          "footprint": "R0603",
+          "jlcPartClass": "Extended Part",
+          "uuid": "e57fe376774e480c952804a9425eddba"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "resistor",
+      "query": "RC0603FR-0710KL",
+      "validHitCount": 1,
+      "hits": [
+        {
+          "lcsc": "C98220",
+          "mpn": "RC0603FR-0710KL",
+          "footprint": "R0603",
+          "jlcPartClass": "Extended Part",
+          "uuid": "9b698a84139c4c4b998625f003a0615f"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "resistor",
+      "query": "RC0603FR-071KL",
+      "validHitCount": 1,
+      "hits": [
+        {
+          "lcsc": "C22548",
+          "mpn": "RC0603FR-071KL",
+          "footprint": "R0603",
+          "jlcPartClass": "Extended Part",
+          "uuid": "3a88329dfeba4ae2b7e97c1498192bee"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "resistor",
+      "query": "RC0805FR-075K1L",
+      "validHitCount": 1,
+      "hits": [
+        {
+          "lcsc": "C84375",
+          "mpn": "RC0805FR-075K1L",
+          "footprint": "R0805",
+          "jlcPartClass": "Extended Part",
+          "uuid": "85a647cc6e26485292f3f773e5ebb183"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "resistor",
+      "query": "RC0805FR-071K5L",
+      "validHitCount": 1,
+      "hits": [
+        {
+          "lcsc": "C114555",
+          "mpn": "RC0805FR-071K5L",
+          "footprint": "R0805",
+          "jlcPartClass": "Extended Part",
+          "uuid": "015d23203ef9415ba415f1bca2435eab"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "resistor",
+      "query": "RC0805FR-0710KL",
+      "validHitCount": 1,
+      "hits": [
+        {
+          "lcsc": "C84376",
+          "mpn": "RC0805FR-0710KL",
+          "footprint": "R0805",
+          "jlcPartClass": "Extended Part",
+          "uuid": "cc404032959e485b843a8ec788c0124e"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "resistor",
+      "query": "RC0805FR-071KL",
+      "validHitCount": 1,
+      "hits": [
+        {
+          "lcsc": "C95781",
+          "mpn": "RC0805FR-071KL",
+          "footprint": "R0805",
+          "jlcPartClass": "Extended Part",
+          "uuid": "9cd6c92908254627892a84f4c8ac1e9e"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "capacitor",
+      "query": "CL05B104",
+      "validHitCount": 12,
+      "hits": [
+        {
+          "lcsc": "C7588166",
+          "mpn": "CL05B104KO5NNWC",
+          "footprint": "C0402",
+          "jlcPartClass": "Extended Part",
+          "uuid": "def9c6c3ee864e559e859c7359a80feb"
+        },
+        {
+          "lcsc": "C134153",
+          "mpn": "CL05B104KO5NNND",
+          "footprint": "C0402",
+          "jlcPartClass": "Extended Part",
+          "uuid": "07027665e4e846ff826ac1502b891467"
+        },
+        {
+          "lcsc": "C960916",
+          "mpn": "CL05B104KB5NNNC",
+          "footprint": "C0402",
+          "jlcPartClass": "Extended Part",
+          "uuid": "baba3c304cbb4e998c201a6788678583"
+        },
+        {
+          "lcsc": "C307332",
+          "mpn": "CL05B104KO5VPNC",
+          "footprint": "C0402",
+          "jlcPartClass": "Extended Part",
+          "uuid": "1f09c387207b47c1a5926985852e3ec4"
+        },
+        {
+          "lcsc": "C6534351",
+          "mpn": "CL05B104KQ5NNNC",
+          "footprint": "C0402",
+          "jlcPartClass": "Extended Part",
+          "uuid": "c9971577345a4da1bf6e23b51ef13740"
+        },
+        {
+          "lcsc": "C155422",
+          "mpn": "CL05B104KA5NNNC",
+          "footprint": "C0402",
+          "jlcPartClass": "Extended Part",
+          "uuid": "f890e6f868be47b484f606cb09054234"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "capacitor",
+      "query": "CL10B104",
+      "validHitCount": 10,
+      "hits": [
+        {
+          "lcsc": "C41381232",
+          "mpn": "CL10B104FB8NNNC",
+          "footprint": "C0603",
+          "jlcPartClass": "Extended Part",
+          "uuid": "779e00e59b6e4cfe96e296ba9c51f689"
+        },
+        {
+          "lcsc": "C2803384",
+          "mpn": "CL10B104KB8VPJC",
+          "footprint": "C0603",
+          "jlcPartClass": "Extended Part",
+          "uuid": "f0652801703f43c4a304112d22078e35"
+        },
+        {
+          "lcsc": "C16194176",
+          "mpn": "CL10B104KB8NNWC",
+          "footprint": "C0603",
+          "jlcPartClass": "Extended Part",
+          "uuid": "aede3bbb64274c7f88dc3f2cef71696a"
+        },
+        {
+          "lcsc": "C346189",
+          "mpn": "CL10B104KA8NFNC",
+          "footprint": "C0603",
+          "jlcPartClass": "Extended Part",
+          "uuid": "0d5382cfe75a40debdee73378f0fd535"
+        },
+        {
+          "lcsc": "C1591",
+          "mpn": "CL10B104KB8NNNC",
+          "footprint": "C0603",
+          "jlcPartClass": "Extended Part",
+          "uuid": "ac7072e4a0764739a31216c96ed3c9cc"
+        },
+        {
+          "lcsc": "C570192",
+          "mpn": "CL10B104KB8SNNC",
+          "footprint": "C0603",
+          "jlcPartClass": "Extended Part",
+          "uuid": "87e25451ddf947b78bd0f0cced76b4ce"
+        }
+      ],
+      "rejectedCount": 2,
+      "rejectedSample": [
+        {
+          "lcsc": "C9900008356",
+          "mpn": "CL10B104KB8NNNC",
+          "fp": "C0603",
+          "uuid": "b323e04987464b0cabd83a68bb755bc9",
+          "reason": "COMMUNITY_C99_OR_INVALID"
+        },
+        {
+          "lcsc": "C9900007620",
+          "mpn": "CL10B104KB8NNNC/0603",
+          "fp": "C0603",
+          "uuid": "b5e352162ed7430099628597e2bf7ce3",
+          "reason": "COMMUNITY_C99_OR_INVALID"
+        }
+      ],
+      "error": null
+    },
+    {
+      "category": "capacitor",
+      "query": "CL10A104",
+      "validHitCount": 1,
+      "hits": [
+        {
+          "lcsc": "C2762593",
+          "mpn": "CL10A104KA8NNNC",
+          "footprint": "C0603",
+          "jlcPartClass": "Extended Part",
+          "uuid": "9a7684eafcdc4083884d9d8a6aece479"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "capacitor",
+      "query": "CL10F104",
+      "validHitCount": 3,
+      "hits": [
+        {
+          "lcsc": "C95838",
+          "mpn": "CL10F104ZA8NNNC",
+          "footprint": "C0603",
+          "jlcPartClass": "Extended Part",
+          "uuid": "f7d49e6b6f1244d1ae3c1f6b1ba97a61"
+        },
+        {
+          "lcsc": "C2762283",
+          "mpn": "CL10F104ZO8NNNC",
+          "footprint": "C0603",
+          "jlcPartClass": "Extended Part",
+          "uuid": "47cbafdff620474985cdba075e7037e4"
+        },
+        {
+          "lcsc": "C1688",
+          "mpn": "CL10F104ZB8NNNC",
+          "footprint": "C0603",
+          "jlcPartClass": "Extended Part",
+          "uuid": "09f84ed71e7c49e4a614c9025a57a7f7"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "capacitor",
+      "query": "CL21B104",
+      "validHitCount": 12,
+      "hits": [
+        {
+          "lcsc": "C3856063",
+          "mpn": "CL21B104KBFXPJE",
+          "footprint": "C0805",
+          "jlcPartClass": "Extended Part",
+          "uuid": "aa3411da75bb4606aefd624f229e2bd8"
+        },
+        {
+          "lcsc": "C62912",
+          "mpn": "CL21B104JBCNNNC",
+          "footprint": "C0805",
+          "jlcPartClass": "Extended Part",
+          "uuid": "54e9627517494c23a997e0e0e5936236"
+        },
+        {
+          "lcsc": "C472810",
+          "mpn": "CL21B104KCCWPNC",
+          "footprint": "C0805",
+          "jlcPartClass": "Extended Part",
+          "uuid": "d317e88191b7437784244245e9dca7f0"
+        },
+        {
+          "lcsc": "C3901446",
+          "mpn": "CL21B104KBCNNWC",
+          "footprint": "C0805",
+          "jlcPartClass": "Extended Part",
+          "uuid": "47f1c82ae27d42f492ca37d9a708c0c8"
+        },
+        {
+          "lcsc": "C398816",
+          "mpn": "CL21B104KCFSFNE",
+          "footprint": "C0805",
+          "jlcPartClass": "Extended Part",
+          "uuid": "43edbdec58384864af108aae981a534c"
+        },
+        {
+          "lcsc": "C730460",
+          "mpn": "CL21B104MBFNNNE",
+          "footprint": "C0805",
+          "jlcPartClass": "Extended Part",
+          "uuid": "7d4bd05341224e338a41be36b1ed6cbe"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "capacitor",
+      "query": "GRM188R71H104",
+      "validHitCount": 2,
+      "hits": [
+        {
+          "lcsc": "C77055",
+          "mpn": "GRM188R71H104KA93D",
+          "footprint": "C0603",
+          "jlcPartClass": "Extended Part",
+          "uuid": "12b3818ac26c4590b4cad87fb3ce8d66"
+        },
+        {
+          "lcsc": "C77054",
+          "mpn": "GRM188R71H104JA93D",
+          "footprint": "C0603",
+          "jlcPartClass": "Extended Part",
+          "uuid": "241bfec0118d42078c33a3ab0859abdc"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "capacitor",
+      "query": "GRM188R71C104",
+      "validHitCount": 1,
+      "hits": [
+        {
+          "lcsc": "C45000",
+          "mpn": "GRM188R71C104KA01D",
+          "footprint": "C0603",
+          "jlcPartClass": "Extended Part",
+          "uuid": "582e6743b52f4d549473833313fcf026"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "capacitor",
+      "query": "CC0603KRX7R7BB104",
+      "validHitCount": 1,
+      "hits": [
+        {
+          "lcsc": "C108079",
+          "mpn": "CC0603KRX7R7BB104",
+          "footprint": "C0603",
+          "jlcPartClass": "Extended Part",
+          "uuid": "d2de5bbdb51449f1a62e04a235956650"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "capacitor",
+      "query": "0603 100nF Y5V",
+      "validHitCount": 10,
+      "hits": [
+        {
+          "lcsc": "C376851",
+          "mpn": "TCC0603Y5V104M500CT",
+          "footprint": "C0603",
+          "jlcPartClass": "Extended Part",
+          "uuid": "0fa6809f79c741c48bf0a071e49498ce"
+        },
+        {
+          "lcsc": "C106221",
+          "mpn": "CC0603ZRY5V9BB104",
+          "footprint": "C0603",
+          "jlcPartClass": "Extended Part",
+          "uuid": "a1640d80212a40269fbac6d84277eec8"
+        },
+        {
+          "lcsc": "C519502",
+          "mpn": "CC0603MRY5V8BB104",
+          "footprint": "C0603",
+          "jlcPartClass": "Extended Part",
+          "uuid": "cc5cd964a1124ad88ae5085516e38f22"
+        },
+        {
+          "lcsc": "C1853247",
+          "mpn": "CC0603MPY5V8BB104",
+          "footprint": "C0603",
+          "jlcPartClass": "Extended Part",
+          "uuid": "55fb360f310942b2b43c5d2babec0929"
+        },
+        {
+          "lcsc": "C389102",
+          "mpn": "CC0603ZRY5V8BB104",
+          "footprint": "C0603",
+          "jlcPartClass": "Extended Part",
+          "uuid": "216885f68b2f436bb2e6b60f46be2d1a"
+        },
+        {
+          "lcsc": "C519445",
+          "mpn": "CC0603ZRY5V7BB104",
+          "footprint": "C0603",
+          "jlcPartClass": "Extended Part",
+          "uuid": "2d8b056a54b04dee8149fb3c7c245cf7"
+        }
+      ],
+      "rejectedCount": 2,
+      "rejectedSample": [
+        {
+          "lcsc": "C9900017166",
+          "mpn": "G6K-2F-Y-DC5",
+          "fp": "RELAY-SMD_G6K-2F-Y",
+          "uuid": "be7847d4afe54cd59d7b55fc368dd2ca",
+          "reason": "COMMUNITY_C99_OR_INVALID"
+        },
+        {
+          "lcsc": "C9900014948",
+          "mpn": "MPP104K1000D131206B1015",
+          "fp": "CAP-TH_L13.0-W6.0-P10.00-D0.6",
+          "uuid": "f4031ec0d8584b6b8c275c860e9e1d81",
+          "reason": "COMMUNITY_C99_OR_INVALID"
+        }
+      ],
+      "error": null
+    },
+    {
+      "category": "capacitor",
+      "query": "0402 100nF X7R",
+      "validHitCount": 9,
+      "hits": [
+        {
+          "lcsc": "C314229",
+          "mpn": "C0402X7R104K250NTN",
+          "footprint": "C0402",
+          "jlcPartClass": "Extended Part",
+          "uuid": "3928028fd6f34588bc5b0688505291bd"
+        },
+        {
+          "lcsc": "C466614",
+          "mpn": "C0402X7R104K250NT",
+          "footprint": "C0402",
+          "jlcPartClass": "Extended Part",
+          "uuid": "805469520a314376a8a89bd6487a804c"
+        },
+        {
+          "lcsc": "C53084447",
+          "mpn": "CC0402X7R50V104KN",
+          "footprint": "C0402",
+          "jlcPartClass": "Extended Part",
+          "uuid": "eadd29eb4ab04d4da6a19d3a47c529b1"
+        },
+        {
+          "lcsc": "C5448875",
+          "mpn": "TCC0402X7R104J160AT",
+          "footprint": "C0402",
+          "jlcPartClass": "Extended Part",
+          "uuid": "37f09116e5d7411281caaed885a5e5f8"
+        },
+        {
+          "lcsc": "C36911363",
+          "mpn": "CGA0402X7R104K350GT",
+          "footprint": "C0402",
+          "jlcPartClass": "Extended Part",
+          "uuid": "d0fa7522a00b416c95acb799cb9b0cfb"
+        },
+        {
+          "lcsc": "C5142572",
+          "mpn": "TCC0402X7R104M250AT",
+          "footprint": "C0402",
+          "jlcPartClass": "Extended Part",
+          "uuid": "7dc6ca9df57f4f0ba46867356d6e2da0"
+        }
+      ],
+      "rejectedCount": 3,
+      "rejectedSample": [
+        {
+          "lcsc": "C9900026810",
+          "mpn": "CMC(5*5.4)",
+          "fp": "CAP-SMD_BD4.0-L4.3-W4.3-RD",
+          "uuid": "047f92897b2f4a1bb9850743ea7da544",
+          "reason": "COMMUNITY_C99_OR_INVALID"
+        },
+        {
+          "lcsc": "C9900014948",
+          "mpn": "MPP104K1000D131206B1015",
+          "fp": "CAP-TH_L13.0-W6.0-P10.00-D0.6",
+          "uuid": "f4031ec0d8584b6b8c275c860e9e1d81",
+          "reason": "COMMUNITY_C99_OR_INVALID"
+        },
+        {
+          "lcsc": "C9900014224",
+          "mpn": "CAP,MLCC,X7R,100nF,10V,10%,SMD0402,ROHS",
+          "fp": "C0402",
+          "uuid": "3ec9f5d0ed7d4ff69a5dc8c0551fac0d",
+          "reason": "COMMUNITY_C99_OR_INVALID"
+        }
+      ],
+      "error": null
+    },
+    {
+      "category": "capacitor",
+      "query": "0805 100nF X7R",
+      "validHitCount": 10,
+      "hits": [
+        {
+          "lcsc": "C4989578",
+          "mpn": "YFF21AC1H471MT0Y0N",
+          "footprint": "FILTER-SMD_4P-L2.0-W1.3-L_CX0805MRX7R0BB103",
+          "jlcPartClass": "Extended Part",
+          "uuid": "0ae91d7f98dd4ecfa2ca44e00a09b21e"
+        },
+        {
+          "lcsc": "C2661376",
+          "mpn": "YFF21AC1H220MT0Y0N",
+          "footprint": "FILTER-SMD_4P-L2.0-W1.3-L_CX0805MRX7R0BB103",
+          "jlcPartClass": "Extended Part",
+          "uuid": "44a568a9136046d8b3f2e2b2bb145a69"
+        },
+        {
+          "lcsc": "C26850631",
+          "mpn": "CX0805MRX7R0BB103",
+          "footprint": "FILTER-SMD_4P-L2.0-W1.3-L_CX0805MRX7R0BB103",
+          "jlcPartClass": "Extended Part",
+          "uuid": "33411a48fb9b43398b855a15b0e9efe7"
+        },
+        {
+          "lcsc": "C130752",
+          "mpn": "CX0805MRX7R0BB103",
+          "footprint": "FILTER-SMD_4P-L2.0-W1.3-L_CX0805MRX7R0BB103",
+          "jlcPartClass": "Extended Part",
+          "uuid": "f2b10f22fed147c58cc2395557a0a53a"
+        },
+        {
+          "lcsc": "C3869636",
+          "mpn": "CX0805MRX7R0BB472",
+          "footprint": "FILTER-SMD_4P-L2.0-W1.3-L_CX0805MRX7R0BB103",
+          "jlcPartClass": "Extended Part",
+          "uuid": "ffa33488ad6944478887c9857e433868"
+        },
+        {
+          "lcsc": "C3294398",
+          "mpn": "CC0805KRX7R9BB104-YJLTY",
+          "footprint": "C0805",
+          "jlcPartClass": "Extended Part",
+          "uuid": "d43e83840db94776949aa9278f0deebb"
+        }
+      ],
+      "rejectedCount": 2,
+      "rejectedSample": [
+        {
+          "lcsc": "C9900026810",
+          "mpn": "CMC(5*5.4)",
+          "fp": "CAP-SMD_BD4.0-L4.3-W4.3-RD",
+          "uuid": "047f92897b2f4a1bb9850743ea7da544",
+          "reason": "COMMUNITY_C99_OR_INVALID"
+        },
+        {
+          "lcsc": "C9900014948",
+          "mpn": "MPP104K1000D131206B1015",
+          "fp": "CAP-TH_L13.0-W6.0-P10.00-D0.6",
+          "uuid": "f4031ec0d8584b6b8c275c860e9e1d81",
+          "reason": "COMMUNITY_C99_OR_INVALID"
+        }
+      ],
+      "error": null
+    },
+    {
+      "category": "capacitor",
+      "query": "CL10A106",
+      "validHitCount": 11,
+      "hits": [
+        {
+          "lcsc": "C16193879",
+          "mpn": "CL10A106ML8NRNC",
+          "footprint": "C0603",
+          "jlcPartClass": "Extended Part",
+          "uuid": "35de18f20de2464d885da922a0f31d2c"
+        },
+        {
+          "lcsc": "C3871759",
+          "mpn": "CL10A106KQ8NNNL",
+          "footprint": "C0603",
+          "jlcPartClass": "Extended Part",
+          "uuid": "6ee5d6f267e446aeba16a1e42c9f35d0"
+        },
+        {
+          "lcsc": "C85713",
+          "mpn": "CL10A106MP8NNNC",
+          "footprint": "C0603",
+          "jlcPartClass": "Extended Part",
+          "uuid": "3ef96a68b34045f2945eb965df497253"
+        },
+        {
+          "lcsc": "C962136",
+          "mpn": "CL10A106KO8NQNC",
+          "footprint": "C0603",
+          "jlcPartClass": "Extended Part",
+          "uuid": "564a5f5b19cf460e929335ee7c6bce13"
+        },
+        {
+          "lcsc": "C1691",
+          "mpn": "CL10A106MQ8NNNC",
+          "footprint": "C0603",
+          "jlcPartClass": "Extended Part",
+          "uuid": "100e6b2c593341ec83b27186e327c41a"
+        },
+        {
+          "lcsc": "C19702",
+          "mpn": "CL10A106KP8NNNC",
+          "footprint": "C0603",
+          "jlcPartClass": "Basic Part",
+          "uuid": "80646d555bcf4558bdde69f7f0e5dc8d"
+        }
+      ],
+      "rejectedCount": 1,
+      "rejectedSample": [
+        {
+          "lcsc": "C9900126666",
+          "mpn": "CL10A106KB8NNNC",
+          "fp": "C0603",
+          "uuid": "a314b0fa9e0c4688bcaed6b35d74e14e",
+          "reason": "COMMUNITY_C99_OR_INVALID"
+        }
+      ],
+      "error": null
+    },
+    {
+      "category": "capacitor",
+      "query": "CL21A106",
+      "validHitCount": 11,
+      "hits": [
+        {
+          "lcsc": "C22467951",
+          "mpn": "CL21A106KLFNNNE",
+          "footprint": "C0805",
+          "jlcPartClass": "Extended Part",
+          "uuid": "2652d1cf26c9495f9f406b0c2b19286a"
+        },
+        {
+          "lcsc": "C2980800",
+          "mpn": "CL21A106KAYNNNE",
+          "footprint": "C0805",
+          "jlcPartClass": "Extended Part",
+          "uuid": "f0c7df795bfa440791f22a6df319d993"
+        },
+        {
+          "lcsc": "C318695",
+          "mpn": "CL21A106KOCLRNC",
+          "footprint": "C0805",
+          "jlcPartClass": "Extended Part",
+          "uuid": "9cd1bb5707cc402d9a36b4287bef2e1b"
+        },
+        {
+          "lcsc": "C962098",
+          "mpn": "CL21A106KQCLRNC",
+          "footprint": "C0805",
+          "jlcPartClass": "Extended Part",
+          "uuid": "62bc857fe6fa41ca82b62ef5aaff91f4"
+        },
+        {
+          "lcsc": "C15850",
+          "mpn": "CL21A106KAYNNNE",
+          "footprint": "C0805",
+          "jlcPartClass": "Basic Part",
+          "uuid": "8c1f4a9e9d204b148b36ce719c891bd1"
+        },
+        {
+          "lcsc": "C307518",
+          "mpn": "CL21A106KOFNNNE",
+          "footprint": "C0805",
+          "jlcPartClass": "Extended Part",
+          "uuid": "f55d4fc9209144f6a35c8d522e6d5aa5"
+        }
+      ],
+      "rejectedCount": 1,
+      "rejectedSample": [
+        {
+          "lcsc": "C9900069401",
+          "mpn": "CL21A106KAYNNNE",
+          "fp": "C0805",
+          "uuid": "1703bdc68c184fcdbe7ee60d8bac4c14",
+          "reason": "COMMUNITY_C99_OR_INVALID"
+        }
+      ],
+      "error": null
+    },
+    {
+      "category": "capacitor",
+      "query": "CL21B106",
+      "validHitCount": 9,
+      "hits": [
+        {
+          "lcsc": "C16194873",
+          "mpn": "CL21B106KPQNNWE",
+          "footprint": "C0805",
+          "jlcPartClass": "Extended Part",
+          "uuid": "b24a52a9cfe2421ea3376ddbe59ef942"
+        },
+        {
+          "lcsc": "C307538",
+          "mpn": "CL21B106KPQNFNE",
+          "footprint": "C0805",
+          "jlcPartClass": "Extended Part",
+          "uuid": "8ca895bde49f4cfc9cd9060f8e0c3eff"
+        },
+        {
+          "lcsc": "C377778",
+          "mpn": "CL21B106KOQNFNE",
+          "footprint": "C0805",
+          "jlcPartClass": "Extended Part",
+          "uuid": "04555e079ca84b028f6ba1a274897d92"
+        },
+        {
+          "lcsc": "C100083",
+          "mpn": "CL21B106KQQNNNE",
+          "footprint": "C0805",
+          "jlcPartClass": "Extended Part",
+          "uuid": "1a8c26b33a954c3b847518e33bd52176"
+        },
+        {
+          "lcsc": "C16194878",
+          "mpn": "CL21B106KPY6PNE",
+          "footprint": "C0805",
+          "jlcPartClass": "Extended Part",
+          "uuid": "395b64239921459bbdbc43ac25214ee9"
+        },
+        {
+          "lcsc": "C32635",
+          "mpn": "CL21B106KPQNNNE",
+          "footprint": "C0805",
+          "jlcPartClass": "Extended Part",
+          "uuid": "2a1b55e36dd94558a0ea259e5e0d0636"
+        }
+      ],
+      "rejectedCount": 0,
+      "rejectedSample": [],
+      "error": null
+    },
+    {
+      "category": "capacitor",
+      "query": "GRM21BR61",
+      "validHitCount": 11,
+      "hits": [
+        {
+          "lcsc": "C25968549",
+          "mpn": "GRM21BR61A476ME15L.",
+          "footprint": "C0805",
+          "jlcPartClass": "",
+          "uuid": "1c04d044e3bb409a8a63e5ba913e8ba3"
+        },
+        {
+          "lcsc": "C162415",
+          "mpn": "GRM21BR61A225KA01L",
+          "footprint": "C0805",
+          "jlcPartClass": "Extended Part",
+          "uuid": "d0ad7cd7d19a467d827c87d91b6f9cb9"
+        },
+        {
+          "lcsc": "C162421",
+          "mpn": "GRM21BR61H475ME51L",
+          "footprint": "C0805",
+          "jlcPartClass": "Extended Part",
+          "uuid": "474f2ba1462b4836b7f62692da8c8c91"
+        },
+        {
+          "lcsc": "C21794847",
+          "mpn": "GRM21BR61D106KE15K",
+          "footprint": "C0805",
+          "jlcPartClass": "",
+          "uuid": "40fb3323413648b98c3e3e683f37caaa"
+        },
+        {
+          "lcsc": "C408141",
+          "mpn": "GRM21BR61C106KE15K",
+          "footprint": "C0805",
+          "jlcPartClass": "Extended Part",
+          "uuid": "57378f42460a4647a42806f3fe036549"
+        },
+        {
+          "lcsc": "C86816",
+          "mpn": "GRM21BR61E226ME44L",
+          "footprint": "C0805",
+          "jlcPartClass": "Extended Part",
+          "uuid": "12477188fb4242298ab942da8fe1e223"
+        }
+      ],
+      "rejectedCount": 1,
+      "rejectedSample": [
+        {
+          "lcsc": "C9900110391",
+          "mpn": "GRM21BR61H106KE43L-YJLTY",
+          "fp": "C0805",
+          "uuid": "1feffaf0bf27404d87f87335086cfd60",
+          "reason": "COMMUNITY_C99_OR_INVALID"
+        }
+      ],
+      "error": null
+    }
+  ]
+}

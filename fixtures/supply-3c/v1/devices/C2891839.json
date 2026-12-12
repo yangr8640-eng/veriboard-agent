@@ -1,0 +1,267 @@
+{
+  "schemaVersion": 1,
+  "requestedLcsc": "C2891839",
+  "resolvedLcsc": "C2891839",
+  "status": "ok",
+  "correctedLcsc": null,
+  "lookupForm": "array",
+  "rawShape": null,
+  "matchCount": 1,
+  "provenance": {
+    "categories": [
+      "seed_id"
+    ],
+    "sources": [
+      "PROBE_3C.ids:C2891839"
+    ]
+  },
+  "matches": [
+    {
+      "uuid": "710e85d0901e4548925bb3e21a646fdd",
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "name": "AMS1117-3.3",
+      "description": "输出极性:正极;工作电压:18V;输出电压:3.3V;输出电压:3.3V;输出电流:1A;电源纹波抑制比(PSRR):60dB@(120Hz);输出类型:固定;",
+      "classification": [
+        "电源管理",
+        "线性稳压器(LDO)"
+      ],
+      "supplierId": "C2891839",
+      "manufacturer": "YONGYUTAI(永裕泰)",
+      "manufacturerId": "AMS1117-3.3",
+      "otherProperty": {
+        "LCSC Part Name": "3.3V 1A 12V",
+        "Supplier Part": "C2891839",
+        "Manufacturer": "YONGYUTAI(永裕泰)",
+        "Manufacturer Part": "AMS1117-3.3",
+        "Supplier Footprint": "SOT-223",
+        "JLCPCB Part Class": "Extended Part",
+        "Datasheet": "https://item.szlcsc.com/datasheet/AMS1117-3.3/3119758.html",
+        "Supplier": "LCSC",
+        "Add into BOM": "yes",
+        "Convert to PCB": "yes",
+        "Symbol": "f9bf0646a08f40bebd227f0a9ae9831c",
+        "Designator": "U?",
+        "Footprint": "20c29e37a9b84b4197418483096f9c05",
+        "3D Model": "925194bf9823436183a3e0b978a8d076",
+        "3D Model Title": "SOT-223-4P_L6.5-W3.5-H1.6-LS7.0-P2.30",
+        "3D Model Transform": "279.89794,255.905,0,180,0,0,-3.9385,-0.0005,0",
+        "Output Configuration": "正极",
+        "Voltage - Supply": "18V",
+        "Output Voltage": "3.3V",
+        "Output Current": "1A",
+        "Power Supply Rejection Ratio (PSRR)": "60dB@(120Hz)",
+        "Voltage Dropout": "1.3V@(1A)",
+        "standby current": "10mA",
+        "Noise": "0.005%Vout",
+        "Features": "过流保护；热关断",
+        "Operating Temperature": "-40℃~+125℃@(Tj)",
+        "Output Type": "固定",
+        "Number of Outputs": "1",
+        "Name": "={Manufacturer Part}",
+        "Description": "输出极性:正极;工作电压:18V;输出电压:3.3V;输出电压:3.3V;输出电流:1A;电源纹波抑制比(PSRR):60dB@(120Hz);输出类型:固定;"
+      },
+      "searchItemScalars": {
+        "uuid": "710e85d0901e4548925bb3e21a646fdd",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "ordinal": 0,
+        "name": "AMS1117-3.3",
+        "symbolName": "",
+        "symbolUuid": "f9bf0646a08f40bebd227f0a9ae9831c",
+        "footprintUuid": "20c29e37a9b84b4197418483096f9c05",
+        "model3DName": "SOT-223-4P_L6.5-W3.5-H1.6-LS7.0-P2.30",
+        "model3DUuid": "925194bf9823436183a3e0b978a8d076",
+        "imageUuid": "https://alimg.szlcsc.com/upload/public/product/middle/20230107/9342BFB74685EE093512E6DD84A06211.jpg",
+        "description": "输出极性:正极;工作电压:18V;输出电压:3.3V;输出电压:3.3V;输出电流:1A;电源纹波抑制比(PSRR):60dB@(120Hz);输出类型:固定;"
+      },
+      "devicePropScalars": {
+        "name": "AMS1117-3.3",
+        "designator": "U?",
+        "addIntoBom": true,
+        "addIntoPcb": true,
+        "manufacturer": "YONGYUTAI(永裕泰)",
+        "manufacturerId": "AMS1117-3.3",
+        "supplier": "LCSC",
+        "supplierId": "C2891839"
+      },
+      "subPartNames": [
+        "AMS1117-3.3_C2891839.1"
+      ],
+      "symbol": {
+        "uuid": "f9bf0646a08f40bebd227f0a9ae9831c",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "AMS1117-3.3_C2891839"
+      },
+      "footprint": {
+        "uuid": "20c29e37a9b84b4197418483096f9c05",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "SOT-223"
+      },
+      "symbolGeometry": {
+        "uuid": "f9bf0646a08f40bebd227f0a9ae9831c",
+        "subPartName": "AMS1117-3.3_C2891839.1",
+        "bodyBBox": {
+          "minX": -50,
+          "minY": -20,
+          "maxX": 40,
+          "maxY": 20
+        },
+        "fullBBox": {
+          "minX": -60,
+          "minY": -20,
+          "maxX": 50,
+          "maxY": 20
+        },
+        "pins": [
+          {
+            "pinId": "e5",
+            "pinNumber": "1",
+            "pinName": "ADJ(GND)",
+            "x": -60,
+            "y": 10,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e9",
+            "pinNumber": "2",
+            "pinName": "VOUT",
+            "x": -60,
+            "y": 0,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e13",
+            "pinNumber": "3",
+            "pinName": "VIN",
+            "x": -60,
+            "y": -10,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e17",
+            "pinNumber": "4",
+            "pinName": "VOUT",
+            "x": 50,
+            "y": 0,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          }
+        ]
+      },
+      "footprintGeometry": {
+        "uuid": "20c29e37a9b84b4197418483096f9c05",
+        "bodyBBox": {
+          "minX": -141.833,
+          "minY": -133.953,
+          "maxX": 198.8845,
+          "maxY": 133.953
+        },
+        "fullBBox": {
+          "minX": -162.99099999999999,
+          "minY": -133.953,
+          "maxX": 198.8845,
+          "maxY": 133.953
+        },
+        "courtyardBBox": null,
+        "pads": [
+          {
+            "padId": "e8",
+            "padNumber": "1",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 116.927,
+            "y": -90.55,
+            "rotation": 0,
+            "width": 98.425,
+            "height": 43.307,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 67.71450000000002,
+              "minY": -112.20349999999999,
+              "maxX": 166.1395,
+              "maxY": -68.8965
+            }
+          },
+          {
+            "padId": "e9",
+            "padNumber": "2",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 116.927,
+            "y": 0,
+            "rotation": 0,
+            "width": 98.425,
+            "height": 43.307,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 67.71450000000002,
+              "minY": -21.6535,
+              "maxX": 166.1395,
+              "maxY": 21.6535
+            }
+          },
+          {
+            "padId": "e10",
+            "padNumber": "3",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 116.927,
+            "y": 90.55,
+            "rotation": 0,
+            "width": 98.425,
+            "height": 43.307,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 67.71450000000002,
+              "minY": 68.8965,
+              "maxX": 166.1395,
+              "maxY": 112.20349999999999
+            }
+          },
+          {
+            "padId": "e11",
+            "padNumber": "4",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -116.928,
+            "y": 0,
+            "rotation": 0,
+            "width": 92.126,
+            "height": 141.732,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -162.99099999999999,
+              "minY": -70.866,
+              "maxX": -70.865,
+              "maxY": 70.866
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "geometryHash": "767fbc230ee066019a2596de1d9faad73c5a17f9198fb53b4c44446be1651430",
+  "errors": []
+}

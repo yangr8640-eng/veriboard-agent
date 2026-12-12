@@ -1,0 +1,284 @@
+{
+  "schemaVersion": 1,
+  "requestedLcsc": "C23384",
+  "resolvedLcsc": "C23384",
+  "status": "ok",
+  "correctedLcsc": null,
+  "lookupForm": "array",
+  "rawShape": null,
+  "matchCount": 1,
+  "provenance": {
+    "categories": [
+      "ldo"
+    ],
+    "sources": [
+      "ldo:RT9193-33"
+    ]
+  },
+  "matches": [
+    {
+      "uuid": "6f3fa9a9a5704df8818cfc5e9d217609",
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "name": "RT9193-33PU5",
+      "description": "输出类型:-;",
+      "classification": [],
+      "supplierId": "C23384",
+      "manufacturer": "",
+      "manufacturerId": "RT9193-33PU5",
+      "otherProperty": {
+        "LCSC Part Name": "RT9193-33PU5",
+        "Supplier Part": "C23384",
+        "Manufacturer": "",
+        "Manufacturer Part": "RT9193-33PU5",
+        "Supplier Footprint": "SC-70-5",
+        "JLCPCB Part Class": "Extended Part",
+        "Datasheet": "",
+        "Supplier": "LCSC",
+        "Add into BOM": "yes",
+        "Convert to PCB": "yes",
+        "Symbol": "29fa64fe1edf4a4490edb959c6ab94b4",
+        "Designator": "U?",
+        "Footprint": "b239955e251743669494532c3d7fe384",
+        "3D Model": "180ad2a85d044b18a9defb4b28abe560",
+        "3D Model Title": "SC-70-5_L2.0-W1.3-P0.65-LS2.1-BL",
+        "3D Model Transform": "78.74,86.614,0,0,0,0,-0.002,0.001,0",
+        "Output Type": "-",
+        "Name": "={Manufacturer Part}",
+        "Description": "输出类型:-;"
+      },
+      "searchItemScalars": {
+        "uuid": "6f3fa9a9a5704df8818cfc5e9d217609",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "ordinal": 0,
+        "name": "RT9193-33PU5",
+        "symbolName": "",
+        "symbolUuid": "29fa64fe1edf4a4490edb959c6ab94b4",
+        "footprintUuid": "b239955e251743669494532c3d7fe384",
+        "model3DName": "SC-70-5_L2.0-W1.3-P0.65-LS2.1-BL",
+        "model3DUuid": "180ad2a85d044b18a9defb4b28abe560",
+        "description": "输出类型:-;"
+      },
+      "devicePropScalars": {
+        "name": "RT9193-33PU5",
+        "designator": "U?",
+        "addIntoBom": true,
+        "addIntoPcb": true,
+        "manufacturer": "",
+        "manufacturerId": "RT9193-33PU5",
+        "supplier": "LCSC",
+        "supplierId": "C23384"
+      },
+      "subPartNames": [
+        "RT9193-33PU5.1"
+      ],
+      "symbol": {
+        "uuid": "29fa64fe1edf4a4490edb959c6ab94b4",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "RT9193-33PU5"
+      },
+      "footprint": {
+        "uuid": "b239955e251743669494532c3d7fe384",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "SC-70-5"
+      },
+      "symbolGeometry": {
+        "uuid": "29fa64fe1edf4a4490edb959c6ab94b4",
+        "subPartName": "RT9193-33PU5.1",
+        "bodyBBox": {
+          "minX": -40,
+          "minY": -22,
+          "maxX": 40,
+          "maxY": 22
+        },
+        "fullBBox": {
+          "minX": -50,
+          "minY": -22,
+          "maxX": 50,
+          "maxY": 22
+        },
+        "pins": [
+          {
+            "pinId": "e6",
+            "pinNumber": "1",
+            "pinName": "VIN",
+            "x": -50,
+            "y": 10,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e10",
+            "pinNumber": "2",
+            "pinName": "GND",
+            "x": -50,
+            "y": 0,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e14",
+            "pinNumber": "3",
+            "pinName": "EN",
+            "x": -50,
+            "y": -10,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e18",
+            "pinNumber": "4",
+            "pinName": "BP",
+            "x": 50,
+            "y": -10,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e22",
+            "pinNumber": "5",
+            "pinName": "VOUT",
+            "x": 50,
+            "y": 10,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          }
+        ]
+      },
+      "footprintGeometry": {
+        "uuid": "b239955e251743669494532c3d7fe384",
+        "bodyBBox": {
+          "minX": -46.0685,
+          "minY": -65.3465,
+          "maxX": 41.3365,
+          "maxY": 41.440000000000005
+        },
+        "fullBBox": {
+          "minX": -46.0685,
+          "minY": -65.3465,
+          "maxX": 41.3365,
+          "maxY": 60.0375
+        },
+        "courtyardBBox": null,
+        "pads": [
+          {
+            "padId": "e14",
+            "padNumber": "5",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -25.59,
+            "y": 43.305,
+            "rotation": 0,
+            "width": 13.78,
+            "height": 33.465,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -32.48,
+              "minY": 26.572499999999998,
+              "maxX": -18.7,
+              "maxY": 60.0375
+            }
+          },
+          {
+            "padId": "e15",
+            "padNumber": "4",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 25.59,
+            "y": 43.305,
+            "rotation": 0,
+            "width": 13.78,
+            "height": 33.465,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 18.7,
+              "minY": 26.572499999999998,
+              "maxX": 32.48,
+              "maxY": 60.0375
+            }
+          },
+          {
+            "padId": "e16",
+            "padNumber": "3",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 25.59,
+            "y": -43.305,
+            "rotation": 0,
+            "width": 13.78,
+            "height": 33.465,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 18.7,
+              "minY": -60.0375,
+              "maxX": 32.48,
+              "maxY": -26.572499999999998
+            }
+          },
+          {
+            "padId": "e17",
+            "padNumber": "2",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 0,
+            "y": -43.305,
+            "rotation": 0,
+            "width": 13.78,
+            "height": 33.465,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -6.89,
+              "minY": -60.0375,
+              "maxX": 6.89,
+              "maxY": -26.572499999999998
+            }
+          },
+          {
+            "padId": "e18",
+            "padNumber": "1",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -25.59,
+            "y": -43.305,
+            "rotation": 0,
+            "width": 13.78,
+            "height": 33.465,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -32.48,
+              "minY": -60.0375,
+              "maxX": -18.7,
+              "maxY": -26.572499999999998
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "geometryHash": "177c8b983c794ea4e6d4f7fd72402de7ebb2497f455d3a7ace63a76f7d5102a2",
+  "errors": []
+}

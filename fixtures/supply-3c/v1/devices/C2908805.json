@@ -1,0 +1,304 @@
+{
+  "schemaVersion": 1,
+  "requestedLcsc": "C2908805",
+  "resolvedLcsc": "C2908805",
+  "status": "ok",
+  "correctedLcsc": null,
+  "lookupForm": "array",
+  "rawShape": null,
+  "matchCount": 1,
+  "provenance": {
+    "categories": [
+      "ldo"
+    ],
+    "sources": [
+      "ldo:XC6220"
+    ]
+  },
+  "matches": [
+    {
+      "uuid": "1f84bf6a4c7249ef99211c08825b542f",
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "name": "XC6220-SOT89-5",
+      "description": "",
+      "classification": [],
+      "supplierId": "C2908805",
+      "manufacturer": "",
+      "manufacturerId": "XC6220-SOT89-5",
+      "otherProperty": {
+        "LCSC Part Name": "XC6220-SOT89-5",
+        "Supplier Part": "C2908805",
+        "Manufacturer": "",
+        "Manufacturer Part": "XC6220-SOT89-5",
+        "Supplier Footprint": "SOT-89-5",
+        "JLCPCB Part Class": "Extended Part",
+        "Datasheet": "https://atta.szlcsc.com/upload/public/pdf/source/20161119/1479540186106.pdf",
+        "Supplier": "LCSC",
+        "Add into BOM": "yes",
+        "Convert to PCB": "yes",
+        "Symbol": "c7879dd5647b4634afa8b19363e5598c",
+        "Designator": "U?",
+        "Footprint": "b0e8c2e030134b9ca26d6cdad5ceb3d5",
+        "3D Model": "b771de6eb6a9451dbe76949c49c1afb2",
+        "3D Model Title": "SOT-89-5_L4.5-W2.5-P1.50-LS4.4-BR",
+        "3D Model Transform": "173.228,177.165,0,0,0,0,0,0,0",
+        "Name": "={Manufacturer Part}",
+        "Description": ""
+      },
+      "searchItemScalars": {
+        "uuid": "1f84bf6a4c7249ef99211c08825b542f",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "ordinal": 0,
+        "name": "XC6220-SOT89-5",
+        "symbolName": "",
+        "symbolUuid": "c7879dd5647b4634afa8b19363e5598c",
+        "footprintUuid": "b0e8c2e030134b9ca26d6cdad5ceb3d5",
+        "model3DName": "SOT-89-5_L4.5-W2.5-P1.50-LS4.4-BR",
+        "model3DUuid": "b771de6eb6a9451dbe76949c49c1afb2",
+        "description": ""
+      },
+      "devicePropScalars": {
+        "name": "XC6220-SOT89-5",
+        "designator": "U?",
+        "addIntoBom": true,
+        "addIntoPcb": true,
+        "manufacturer": "",
+        "manufacturerId": "XC6220-SOT89-5",
+        "supplier": "LCSC",
+        "supplierId": "C2908805"
+      },
+      "subPartNames": [
+        "XC6220-SOT89-5.1"
+      ],
+      "symbol": {
+        "uuid": "c7879dd5647b4634afa8b19363e5598c",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "XC6220-SOT89-5"
+      },
+      "footprint": {
+        "uuid": "b0e8c2e030134b9ca26d6cdad5ceb3d5",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "SOT-89-5"
+      },
+      "symbolGeometry": {
+        "uuid": "c7879dd5647b4634afa8b19363e5598c",
+        "subPartName": "XC6220-SOT89-5.1",
+        "bodyBBox": {
+          "minX": -30,
+          "minY": -20,
+          "maxX": 30,
+          "maxY": 20
+        },
+        "fullBBox": {
+          "minX": -40,
+          "minY": -20,
+          "maxX": 40,
+          "maxY": 20
+        },
+        "pins": [
+          {
+            "pinId": "e5",
+            "pinNumber": "1",
+            "pinName": "CE",
+            "x": -40,
+            "y": 10,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e9",
+            "pinNumber": "2",
+            "pinName": "VSS",
+            "x": -40,
+            "y": 0,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e13",
+            "pinNumber": "3",
+            "pinName": "NC",
+            "x": -40,
+            "y": -10,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e17",
+            "pinNumber": "4",
+            "pinName": "VIN",
+            "x": 40,
+            "y": -5,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e21",
+            "pinNumber": "5",
+            "pinName": "VOUT",
+            "x": 40,
+            "y": 5,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          }
+        ]
+      },
+      "footprintGeometry": {
+        "uuid": "b0e8c2e030134b9ca26d6cdad5ceb3d5",
+        "bodyBBox": {
+          "minX": -85.72999999999999,
+          "minY": -94.578,
+          "maxX": 92.36,
+          "maxY": 94.588
+        },
+        "fullBBox": {
+          "minX": -97.04749999999999,
+          "minY": -94.578,
+          "maxX": 96.3575,
+          "maxY": 94.588
+        },
+        "courtyardBBox": null,
+        "pads": [
+          {
+            "padId": "e18",
+            "padNumber": "5",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -66.83,
+            "y": -59.055,
+            "rotation": 0,
+            "width": 59.055,
+            "height": 22.598,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -96.3575,
+              "minY": -70.354,
+              "maxX": -37.302499999999995,
+              "maxY": -47.756
+            }
+          },
+          {
+            "padId": "e19",
+            "padNumber": "4",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -66.83,
+            "y": 59.055,
+            "rotation": 0,
+            "width": 59.055,
+            "height": 22.598,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -96.3575,
+              "minY": 47.756,
+              "maxX": -37.302499999999995,
+              "maxY": 70.354
+            }
+          },
+          {
+            "padId": "e20",
+            "padNumber": "2",
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -28.15,
+            "y": -0.005,
+            "rotation": 0,
+            "width": 137.795,
+            "height": 69.291,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -97.04749999999999,
+              "minY": -34.6505,
+              "maxX": 40.747499999999995,
+              "maxY": 34.640499999999996
+            }
+          },
+          {
+            "padId": "e21",
+            "padNumber": "3",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 66.83,
+            "y": 59.055,
+            "rotation": 0,
+            "width": 59.055,
+            "height": 22.598,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 37.302499999999995,
+              "minY": 47.756,
+              "maxX": 96.3575,
+              "maxY": 70.354
+            }
+          },
+          {
+            "padId": "e22",
+            "padNumber": "2",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 52.86,
+            "y": 0.005,
+            "rotation": 0,
+            "width": 86.988,
+            "height": 22.598,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 9.366,
+              "minY": -11.293999999999999,
+              "maxX": 96.354,
+              "maxY": 11.304
+            }
+          },
+          {
+            "padId": "e23",
+            "padNumber": "1",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 66.83,
+            "y": -59.055,
+            "rotation": 0,
+            "width": 59.055,
+            "height": 22.598,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 37.302499999999995,
+              "minY": -70.354,
+              "maxX": 96.3575,
+              "maxY": -47.756
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "geometryHash": "1c51fbae8aca9efc98e341aca6ae90362e0d1b324910cbbf2208047fe1a98bd3",
+  "errors": []
+}

@@ -1,0 +1,195 @@
+{
+  "schemaVersion": 1,
+  "requestedLcsc": "C376851",
+  "resolvedLcsc": "C376851",
+  "status": "ok",
+  "correctedLcsc": null,
+  "lookupForm": "array",
+  "rawShape": null,
+  "matchCount": 1,
+  "provenance": {
+    "categories": [
+      "capacitor"
+    ],
+    "sources": [
+      "capacitor:0603 100nF Y5V"
+    ]
+  },
+  "matches": [
+    {
+      "uuid": "0fa6809f79c741c48bf0a071e49498ce",
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "name": "TCC0603Y5V104M500CT",
+      "description": "容值:100nF;精度:±20%;额定电压:50V;温度系数:Y5V;",
+      "classification": [
+        "电容",
+        "贴片电容(MLCC)"
+      ],
+      "supplierId": "C376851",
+      "manufacturer": "CCTC(三环)",
+      "manufacturerId": "TCC0603Y5V104M500CT",
+      "otherProperty": {
+        "LCSC Part Name": "100nF ±20% 50V",
+        "Supplier Part": "C376851",
+        "Manufacturer": "CCTC(三环)",
+        "Manufacturer Part": "TCC0603Y5V104M500CT",
+        "Supplier Footprint": "0603",
+        "JLCPCB Part Class": "Extended Part",
+        "Datasheet": "https://item.szlcsc.com/datasheet/TCC0603Y5V104M500CT/349210.html",
+        "Supplier": "LCSC",
+        "Add into BOM": "yes",
+        "Convert to PCB": "yes",
+        "Symbol": "45594027f0344fa4a1c2bc639196f3d1",
+        "Designator": "C?",
+        "Footprint": "76d6c29a47804db487f8a92b2621751b",
+        "3D Model": "ac125912035d415993ca9572d50418b1",
+        "3D Model Title": "C0603_L1.6-W0.8-H0.8",
+        "3D Model Transform": "62.992,31.496,0,0,0,0,0,0,0",
+        "Value": "100nF",
+        "Tolerance": "±20%",
+        "Voltage Rating": "50V",
+        "Temperature Coefficient": "Y5V",
+        "Name": "={Value}",
+        "Description": "容值:100nF;精度:±20%;额定电压:50V;温度系数:Y5V;"
+      },
+      "searchItemScalars": {
+        "uuid": "0fa6809f79c741c48bf0a071e49498ce",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "ordinal": 0,
+        "name": "TCC0603Y5V104M500CT",
+        "symbolName": "",
+        "symbolUuid": "45594027f0344fa4a1c2bc639196f3d1",
+        "footprintUuid": "76d6c29a47804db487f8a92b2621751b",
+        "model3DName": "C0603_L1.6-W0.8-H0.8",
+        "model3DUuid": "ac125912035d415993ca9572d50418b1",
+        "imageUuid": "https://alimg.szlcsc.com/upload/public/product/middle/20230109/D00396AB3DE01BA70DC3A01DD44F74F6.jpg",
+        "description": "容值:100nF;精度:±20%;额定电压:50V;温度系数:Y5V;"
+      },
+      "devicePropScalars": {
+        "name": "TCC0603Y5V104M500CT",
+        "designator": "C?",
+        "addIntoBom": true,
+        "addIntoPcb": true,
+        "manufacturer": "CCTC(三环)",
+        "manufacturerId": "TCC0603Y5V104M500CT",
+        "supplier": "LCSC",
+        "supplierId": "C376851"
+      },
+      "subPartNames": [
+        "TCC0603Y5V104M500CT.1"
+      ],
+      "symbol": {
+        "uuid": "45594027f0344fa4a1c2bc639196f3d1",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "TCC0603Y5V104M500CT"
+      },
+      "footprint": {
+        "uuid": "76d6c29a47804db487f8a92b2621751b",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "0603"
+      },
+      "symbolGeometry": {
+        "uuid": "45594027f0344fa4a1c2bc639196f3d1",
+        "subPartName": "TCC0603Y5V104M500CT.1",
+        "bodyBBox": {
+          "minX": -8.5,
+          "minY": -10.5,
+          "maxX": 8.5,
+          "maxY": 10.5
+        },
+        "fullBBox": {
+          "minX": -8.5,
+          "minY": -20,
+          "maxX": 8.5,
+          "maxY": 20
+        },
+        "pins": [
+          {
+            "pinId": "e4",
+            "pinNumber": "2",
+            "pinName": "2",
+            "x": 0,
+            "y": 20,
+            "rotation": 90,
+            "side": "top",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e10",
+            "pinNumber": "1",
+            "pinName": "1",
+            "x": 0,
+            "y": -20,
+            "rotation": 270,
+            "side": "bottom",
+            "length": 10,
+            "direction": "Undefined"
+          }
+        ]
+      },
+      "footprintGeometry": {
+        "uuid": "76d6c29a47804db487f8a92b2621751b",
+        "bodyBBox": {
+          "minX": -59.721,
+          "minY": -32.954,
+          "maxX": 59.725,
+          "maxY": 32.957
+        },
+        "fullBBox": {
+          "minX": -59.721,
+          "minY": -32.954,
+          "maxX": 59.725,
+          "maxY": 32.957
+        },
+        "courtyardBBox": null,
+        "pads": [
+          {
+            "padId": "e14",
+            "padNumber": "2",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 27.56,
+            "y": 0,
+            "rotation": 0,
+            "width": 31.496,
+            "height": 35.433,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 11.812,
+              "minY": -17.7165,
+              "maxX": 43.308,
+              "maxY": 17.7165
+            }
+          },
+          {
+            "padId": "e15",
+            "padNumber": "1",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -27.56,
+            "y": 0,
+            "rotation": 0,
+            "width": 31.496,
+            "height": 35.433,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -43.308,
+              "minY": -17.7165,
+              "maxX": -11.812,
+              "maxY": 17.7165
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "geometryHash": "772b692e2a95e131c346443902272d2403b66c240c086cf4010910e7bb228d54",
+  "errors": []
+}

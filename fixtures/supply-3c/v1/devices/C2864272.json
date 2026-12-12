@@ -1,0 +1,299 @@
+{
+  "schemaVersion": 1,
+  "requestedLcsc": "C2864272",
+  "resolvedLcsc": "C2864272",
+  "status": "ok",
+  "correctedLcsc": null,
+  "lookupForm": "array",
+  "rawShape": null,
+  "matchCount": 1,
+  "provenance": {
+    "categories": [
+      "ldo"
+    ],
+    "sources": [
+      "ldo:TPS7A10"
+    ]
+  },
+  "matches": [
+    {
+      "uuid": "a469c89424a04679b83e78e87f4653af",
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "name": "TPS7A1011PYKAR",
+      "description": "输出极性:正极;工作电压:3.3V;输出电压:1.1V;输出电流:300mA;电源纹波抑制比(PSRR):60dB@(1kHz);输出类型:固定;",
+      "classification": [
+        "电源管理",
+        "线性稳压器(LDO)"
+      ],
+      "supplierId": "C2864272",
+      "manufacturer": "TI(德州仪器)",
+      "manufacturerId": "TPS7A1011PYKAR",
+      "otherProperty": {
+        "LCSC Part Name": "1.1V 300mA 3.3V",
+        "Supplier Part": "C2864272",
+        "Manufacturer": "TI(德州仪器)",
+        "Manufacturer Part": "TPS7A1011PYKAR",
+        "Supplier Footprint": "DSBGA-5",
+        "JLCPCB Part Class": "Extended Part",
+        "Datasheet": "https://www.ti.com/cn/lit/gpn/tps7a10",
+        "Supplier": "LCSC",
+        "Add into BOM": "yes",
+        "Convert to PCB": "yes",
+        "Symbol": "8187401531764c9595293d04a73266d6",
+        "Designator": "U?",
+        "Footprint": "182982ab1c604fa39af2e612943a1530",
+        "3D Model": "ccf154b276ce4613a53bbc8cf16d7dfc",
+        "3D Model Title": "DSBGA-5_L1.1-W0.7-P0.35-BL_IT_YKA",
+        "3D Model Transform": "42.9133,29.134,0,0,0,0,0,0,0",
+        "Output Configuration": "正极",
+        "Voltage - Supply": "3.3V",
+        "Output Voltage": "1.1V",
+        "Output Current": "300mA",
+        "Power Supply Rejection Ratio (PSRR)": "60dB@(1kHz)",
+        "Voltage Dropout": "70mV@(300mA)",
+        "standby current": "1.6uA",
+        "Noise": "93.9uVrms",
+        "Features": "内置软启动；使能控制；短路保护；过流保护；输出放电；热关断；输入欠压保护",
+        "Operating Temperature": "-40℃~+125℃@(Tj)",
+        "Output Type": "固定",
+        "Number of Outputs": "1",
+        "Name": "={Manufacturer Part}",
+        "Description": "输出极性:正极;工作电压:3.3V;输出电压:1.1V;输出电流:300mA;电源纹波抑制比(PSRR):60dB@(1kHz);输出类型:固定;"
+      },
+      "searchItemScalars": {
+        "uuid": "a469c89424a04679b83e78e87f4653af",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "ordinal": 0,
+        "name": "TPS7A1011PYKAR",
+        "symbolName": "",
+        "symbolUuid": "8187401531764c9595293d04a73266d6",
+        "footprintUuid": "182982ab1c604fa39af2e612943a1530",
+        "model3DName": "DSBGA-5_L1.1-W0.7-P0.35-BL_IT_YKA",
+        "model3DUuid": "ccf154b276ce4613a53bbc8cf16d7dfc",
+        "imageUuid": "https://alimg.szlcsc.com/upload/public/product/middle/20260602/2F10FFBF837674120A4087E62079372B.jpg",
+        "description": "输出极性:正极;工作电压:3.3V;输出电压:1.1V;输出电流:300mA;电源纹波抑制比(PSRR):60dB@(1kHz);输出类型:固定;"
+      },
+      "devicePropScalars": {
+        "name": "TPS7A1011PYKAR",
+        "designator": "U?",
+        "addIntoBom": true,
+        "addIntoPcb": true,
+        "manufacturer": "TI(德州仪器)",
+        "manufacturerId": "TPS7A1011PYKAR",
+        "supplier": "LCSC",
+        "supplierId": "C2864272"
+      },
+      "subPartNames": [
+        "TPS7A1011PYKAR.1"
+      ],
+      "symbol": {
+        "uuid": "8187401531764c9595293d04a73266d6",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "TPS7A1011PYKAR"
+      },
+      "footprint": {
+        "uuid": "182982ab1c604fa39af2e612943a1530",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "DSBGA-5"
+      },
+      "symbolGeometry": {
+        "uuid": "8187401531764c9595293d04a73266d6",
+        "subPartName": "TPS7A1011PYKAR.1",
+        "bodyBBox": {
+          "minX": -30,
+          "minY": -20,
+          "maxX": 30,
+          "maxY": 20
+        },
+        "fullBBox": {
+          "minX": -40,
+          "minY": -20,
+          "maxX": 40,
+          "maxY": 20
+        },
+        "pins": [
+          {
+            "pinId": "e5",
+            "pinNumber": "A1",
+            "pinName": "IN",
+            "x": -40,
+            "y": 10,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e9",
+            "pinNumber": "A3",
+            "pinName": "OUT",
+            "x": 40,
+            "y": 10,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e13",
+            "pinNumber": "B2",
+            "pinName": "GND",
+            "x": -40,
+            "y": 0,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e17",
+            "pinNumber": "C1",
+            "pinName": "BIAS",
+            "x": -40,
+            "y": -10,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e21",
+            "pinNumber": "C3",
+            "pinName": "EN",
+            "x": 40,
+            "y": -10,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          }
+        ]
+      },
+      "footprintGeometry": {
+        "uuid": "182982ab1c604fa39af2e612943a1530",
+        "bodyBBox": {
+          "minX": -27.457,
+          "minY": -41.1885,
+          "maxX": 27.457,
+          "maxY": 20.567
+        },
+        "fullBBox": {
+          "minX": -27.457,
+          "minY": -41.1885,
+          "maxX": 27.457,
+          "maxY": 20.567
+        },
+        "courtyardBBox": null,
+        "pads": [
+          {
+            "padId": "e9",
+            "padNumber": "A1",
+            "shape": "ELLIPSE",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -13.78,
+            "y": -6.89,
+            "rotation": 0,
+            "width": 6.772,
+            "height": 6.772,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -17.166,
+              "minY": -10.276,
+              "maxX": -10.393999999999998,
+              "maxY": -3.5039999999999996
+            }
+          },
+          {
+            "padId": "e10",
+            "padNumber": "A3",
+            "shape": "ELLIPSE",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -13.78,
+            "y": 6.89,
+            "rotation": 0,
+            "width": 6.772,
+            "height": 6.772,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -17.166,
+              "minY": 3.5039999999999996,
+              "maxX": -10.393999999999998,
+              "maxY": 10.276
+            }
+          },
+          {
+            "padId": "e11",
+            "padNumber": "B2",
+            "shape": "ELLIPSE",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 0,
+            "y": 0,
+            "rotation": 0,
+            "width": 6.772,
+            "height": 6.772,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -3.386,
+              "minY": -3.386,
+              "maxX": 3.386,
+              "maxY": 3.386
+            }
+          },
+          {
+            "padId": "e12",
+            "padNumber": "C1",
+            "shape": "ELLIPSE",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 13.78,
+            "y": -6.89,
+            "rotation": 0,
+            "width": 6.772,
+            "height": 6.772,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 10.393999999999998,
+              "minY": -10.276,
+              "maxX": 17.166,
+              "maxY": -3.5039999999999996
+            }
+          },
+          {
+            "padId": "e13",
+            "padNumber": "C3",
+            "shape": "ELLIPSE",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 13.78,
+            "y": 6.89,
+            "rotation": 0,
+            "width": 6.772,
+            "height": 6.772,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 10.393999999999998,
+              "minY": 3.5039999999999996,
+              "maxX": 17.166,
+              "maxY": 10.276
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "geometryHash": "c01104bc792bf57b0c81156698b3fa6ed73690e7d50284fd5e665c5bdd4f64ec",
+  "errors": []
+}

@@ -1,0 +1,198 @@
+{
+  "schemaVersion": 1,
+  "requestedLcsc": "C60490",
+  "resolvedLcsc": "C60490",
+  "status": "ok",
+  "correctedLcsc": null,
+  "lookupForm": "array",
+  "rawShape": null,
+  "matchCount": 1,
+  "provenance": {
+    "categories": [
+      "resistor"
+    ],
+    "sources": [
+      "resistor:RC0402FR-0710KL"
+    ]
+  },
+  "matches": [
+    {
+      "uuid": "ac5105102d3347d6ae0d6db2abfe943d",
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "name": "RC0402FR-0710KL",
+      "description": "电阻类型:厚膜电阻;阻值:10kΩ;精度:±1%;功率:62.5mW;工作电压:50V;温度系数:±100ppm/℃;",
+      "classification": [
+        "电阻",
+        "贴片电阻"
+      ],
+      "supplierId": "C60490",
+      "manufacturer": "YAGEO(国巨)",
+      "manufacturerId": "RC0402FR-0710KL",
+      "otherProperty": {
+        "LCSC Part Name": "厚膜电阻 10kΩ ±1% 62.5mW",
+        "Supplier Part": "C60490",
+        "Manufacturer": "YAGEO(国巨)",
+        "Manufacturer Part": "RC0402FR-0710KL",
+        "Supplier Footprint": "0402",
+        "JLCPCB Part Class": "Extended Part",
+        "Datasheet": "https://item.szlcsc.com/datasheet/RC0402FR-0710KL/61542.html",
+        "Supplier": "LCSC",
+        "Add into BOM": "yes",
+        "Convert to PCB": "yes",
+        "Symbol": "19b421f12388459ea9ba870d1378462a",
+        "Designator": "R?",
+        "Footprint": "df9dfd54cabd403f88cae9927dcd418d",
+        "3D Model": "98c88bc2b9094f218f3a3e30a7012738",
+        "3D Model Title": "R0402_L1.0-W0.5-H0.4",
+        "3D Model Transform": "39.37,19.685,0,0,0,0,0,0,0",
+        "Type": "厚膜电阻",
+        "Value": "10kΩ",
+        "Tolerance": "±1%",
+        "Power(Watts)": "62.5mW",
+        "Voltage-Supply(Max)": "50V",
+        "Temperature Coefficient": "±100ppm/℃",
+        "Operating Temperature": "-55℃~+155℃",
+        "Name": "={Value}",
+        "Description": "电阻类型:厚膜电阻;阻值:10kΩ;精度:±1%;功率:62.5mW;工作电压:50V;温度系数:±100ppm/℃;"
+      },
+      "searchItemScalars": {
+        "uuid": "ac5105102d3347d6ae0d6db2abfe943d",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "ordinal": 0,
+        "name": "RC0402FR-0710KL",
+        "symbolName": "",
+        "symbolUuid": "19b421f12388459ea9ba870d1378462a",
+        "footprintUuid": "df9dfd54cabd403f88cae9927dcd418d",
+        "model3DName": "R0402_L1.0-W0.5-H0.4",
+        "model3DUuid": "98c88bc2b9094f218f3a3e30a7012738",
+        "imageUuid": "https://alimg.szlcsc.com/upload/public/product/middle/20250824/21206922E29AFC960273FFB31CB198B0.jpg",
+        "description": "电阻类型:厚膜电阻;阻值:10kΩ;精度:±1%;功率:62.5mW;工作电压:50V;温度系数:±100ppm/℃;"
+      },
+      "devicePropScalars": {
+        "name": "RC0402FR-0710KL",
+        "designator": "R?",
+        "addIntoBom": true,
+        "addIntoPcb": true,
+        "manufacturer": "YAGEO(国巨)",
+        "manufacturerId": "RC0402FR-0710KL",
+        "supplier": "LCSC",
+        "supplierId": "C60490"
+      },
+      "subPartNames": [
+        "RC0402FR-0710KL.1"
+      ],
+      "symbol": {
+        "uuid": "19b421f12388459ea9ba870d1378462a",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "RC0402FR-0710KL"
+      },
+      "footprint": {
+        "uuid": "df9dfd54cabd403f88cae9927dcd418d",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "0402"
+      },
+      "symbolGeometry": {
+        "uuid": "19b421f12388459ea9ba870d1378462a",
+        "subPartName": "RC0402FR-0710KL.1",
+        "bodyBBox": {
+          "minX": -10,
+          "minY": -4,
+          "maxX": 10,
+          "maxY": 4
+        },
+        "fullBBox": {
+          "minX": -20,
+          "minY": -4,
+          "maxX": 20,
+          "maxY": 4
+        },
+        "pins": [
+          {
+            "pinId": "e3",
+            "pinNumber": "2",
+            "pinName": "2",
+            "x": 20,
+            "y": 0,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "IN"
+          },
+          {
+            "pinId": "e7",
+            "pinNumber": "1",
+            "pinName": "1",
+            "x": -20,
+            "y": 0,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "IN"
+          }
+        ]
+      },
+      "footprintGeometry": {
+        "uuid": "df9dfd54cabd403f88cae9927dcd418d",
+        "bodyBBox": {
+          "minX": -40.175,
+          "minY": -22.63,
+          "maxX": 40.175,
+          "maxY": 22.63
+        },
+        "fullBBox": {
+          "minX": -40.175,
+          "minY": -22.63,
+          "maxX": 40.175,
+          "maxY": 22.63
+        },
+        "courtyardBBox": null,
+        "pads": [
+          {
+            "padId": "e12",
+            "padNumber": "2",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 17.04,
+            "y": 0,
+            "rotation": 0,
+            "width": 22.27,
+            "height": 21.26,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 5.904999999999999,
+              "minY": -10.63,
+              "maxX": 28.174999999999997,
+              "maxY": 10.63
+            }
+          },
+          {
+            "padId": "e13",
+            "padNumber": "1",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -17.04,
+            "y": 0,
+            "rotation": 0,
+            "width": 22.27,
+            "height": 21.26,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -28.174999999999997,
+              "minY": -10.63,
+              "maxX": -5.904999999999999,
+              "maxY": 10.63
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "geometryHash": "01ae2f82285d5505bbce3988f642f9f676c9ba83abc39796b8946f572997b12d",
+  "errors": []
+}

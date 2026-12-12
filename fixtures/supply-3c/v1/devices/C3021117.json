@@ -1,0 +1,299 @@
+{
+  "schemaVersion": 1,
+  "requestedLcsc": "C3021117",
+  "resolvedLcsc": "C3021117",
+  "status": "ok",
+  "correctedLcsc": null,
+  "lookupForm": "array",
+  "rawShape": null,
+  "matchCount": 1,
+  "provenance": {
+    "categories": [
+      "ldo"
+    ],
+    "sources": [
+      "ldo:TLV70033"
+    ]
+  },
+  "matches": [
+    {
+      "uuid": "a4cb1df7140c4bbb86daa06ad149065c",
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "name": "TPTLV70033DCKR",
+      "description": "输出极性:正极;工作电压:5.5V;输出电压:3.3V;输出电流:300mA;电源纹波抑制比(PSRR):75dB@(1kHz);输出类型:固定;",
+      "classification": [
+        "电源管理",
+        "线性稳压器(LDO)"
+      ],
+      "supplierId": "C3021117",
+      "manufacturer": "TECH PUBLIC(台舟)",
+      "manufacturerId": "TPTLV70033DCKR",
+      "otherProperty": {
+        "LCSC Part Name": "3.3V 300mA 5.5V",
+        "Supplier Part": "C3021117",
+        "Manufacturer": "TECH PUBLIC(台舟)",
+        "Manufacturer Part": "TPTLV70033DCKR",
+        "Supplier Footprint": "SC-70-5",
+        "JLCPCB Part Class": "Extended Part",
+        "Datasheet": "https://item.szlcsc.com/datasheet/TPTLV70033DCKR/3544099.html",
+        "Supplier": "LCSC",
+        "Add into BOM": "yes",
+        "Convert to PCB": "yes",
+        "Symbol": "fb26402d9de743dcad0e3473ddf1168a",
+        "Designator": "U?",
+        "Footprint": "777c4f4dba954a2485b0ca61559c0674",
+        "3D Model": "bbbea4ffa64849e5a6867c90e2cb6619",
+        "3D Model Title": "SC-70-5_L2.1-W1.3-P0.65-LS2.2-BR",
+        "3D Model Transform": "82.677,78.74,0,0,0,0,0,0,0",
+        "Output Configuration": "正极",
+        "Voltage - Supply": "5.5V",
+        "Output Voltage": "3.3V",
+        "Output Current": "300mA",
+        "Power Supply Rejection Ratio (PSRR)": "75dB@(1kHz)",
+        "Voltage Dropout": "200mV@(300mA)",
+        "standby current": "20uA",
+        "Noise": "51uVrms",
+        "Features": "使能控制；过流保护；热关断；输出放电",
+        "Operating Temperature": "-40℃~+85℃@(Ta)",
+        "Output Type": "固定",
+        "Number of Outputs": "1",
+        "Name": "={Manufacturer Part}",
+        "Description": "输出极性:正极;工作电压:5.5V;输出电压:3.3V;输出电流:300mA;电源纹波抑制比(PSRR):75dB@(1kHz);输出类型:固定;"
+      },
+      "searchItemScalars": {
+        "uuid": "a4cb1df7140c4bbb86daa06ad149065c",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "ordinal": 0,
+        "name": "TPTLV70033DCKR",
+        "symbolName": "",
+        "symbolUuid": "fb26402d9de743dcad0e3473ddf1168a",
+        "footprintUuid": "777c4f4dba954a2485b0ca61559c0674",
+        "model3DName": "SC-70-5_L2.1-W1.3-P0.65-LS2.2-BR",
+        "model3DUuid": "bbbea4ffa64849e5a6867c90e2cb6619",
+        "imageUuid": "https://alimg.szlcsc.com/upload/public/product/middle/20230105/E65CF6843460CB9F7410324333CFA3F5.jpg",
+        "description": "输出极性:正极;工作电压:5.5V;输出电压:3.3V;输出电流:300mA;电源纹波抑制比(PSRR):75dB@(1kHz);输出类型:固定;"
+      },
+      "devicePropScalars": {
+        "name": "TPTLV70033DCKR",
+        "designator": "U?",
+        "addIntoBom": true,
+        "addIntoPcb": true,
+        "manufacturer": "TECH PUBLIC(台舟)",
+        "manufacturerId": "TPTLV70033DCKR",
+        "supplier": "LCSC",
+        "supplierId": "C3021117"
+      },
+      "subPartNames": [
+        "TPTLV70033DCKR.1"
+      ],
+      "symbol": {
+        "uuid": "fb26402d9de743dcad0e3473ddf1168a",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "TPTLV70033DCKR"
+      },
+      "footprint": {
+        "uuid": "777c4f4dba954a2485b0ca61559c0674",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "SC-70-5"
+      },
+      "symbolGeometry": {
+        "uuid": "fb26402d9de743dcad0e3473ddf1168a",
+        "subPartName": "TPTLV70033DCKR.1",
+        "bodyBBox": {
+          "minX": -30,
+          "minY": -20,
+          "maxX": 30,
+          "maxY": 20
+        },
+        "fullBBox": {
+          "minX": -40,
+          "minY": -20,
+          "maxX": 40,
+          "maxY": 20
+        },
+        "pins": [
+          {
+            "pinId": "e5",
+            "pinNumber": "1",
+            "pinName": "VIN",
+            "x": -40,
+            "y": 10,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e9",
+            "pinNumber": "2",
+            "pinName": "GND",
+            "x": -40,
+            "y": 0,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e13",
+            "pinNumber": "3",
+            "pinName": "EN",
+            "x": -40,
+            "y": -10,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e17",
+            "pinNumber": "4",
+            "pinName": "NC",
+            "x": 40,
+            "y": -10,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e21",
+            "pinNumber": "5",
+            "pinName": "VOUT",
+            "x": 40,
+            "y": 10,
+            "rotation": 0,
+            "side": "right",
+            "length": 10,
+            "direction": "Undefined"
+          }
+        ]
+      },
+      "footprintGeometry": {
+        "uuid": "777c4f4dba954a2485b0ca61559c0674",
+        "bodyBBox": {
+          "minX": -43.407000000000004,
+          "minY": -59.998,
+          "maxX": 85,
+          "maxY": 50.279
+        },
+        "fullBBox": {
+          "minX": -61.0265,
+          "minY": -59.998,
+          "maxX": 85,
+          "maxY": 50.279
+        },
+        "courtyardBBox": null,
+        "pads": [
+          {
+            "padId": "e14",
+            "padNumber": "1",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 43.31,
+            "y": -25.588,
+            "rotation": 90,
+            "width": 15.748,
+            "height": 35.433,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 25.593500000000002,
+              "minY": -33.462,
+              "maxX": 61.0265,
+              "maxY": -17.714
+            }
+          },
+          {
+            "padId": "e15",
+            "padNumber": "2",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 43.31,
+            "y": 0.002,
+            "rotation": 90,
+            "width": 15.748,
+            "height": 35.433,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 25.593500000000002,
+              "minY": -7.872000000000001,
+              "maxX": 61.0265,
+              "maxY": 7.876
+            }
+          },
+          {
+            "padId": "e16",
+            "padNumber": "3",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 43.31,
+            "y": 25.592,
+            "rotation": 90,
+            "width": 15.748,
+            "height": 35.433,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 25.593500000000002,
+              "minY": 17.717999999999996,
+              "maxX": 61.0265,
+              "maxY": 33.466
+            }
+          },
+          {
+            "padId": "e17",
+            "padNumber": "4",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -43.31,
+            "y": 25.592,
+            "rotation": 90,
+            "width": 15.748,
+            "height": 35.433,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -61.0265,
+              "minY": 17.717999999999996,
+              "maxX": -25.593500000000002,
+              "maxY": 33.466
+            }
+          },
+          {
+            "padId": "e18",
+            "padNumber": "5",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -43.31,
+            "y": -25.588,
+            "rotation": 90,
+            "width": 15.748,
+            "height": 35.433,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -61.0265,
+              "minY": -33.462,
+              "maxX": -25.593500000000002,
+              "maxY": -17.714
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "geometryHash": "5d51fec2bf157885e89bfb0f7da67bd30fb313e9b16b7f001a29629c556452bb",
+  "errors": []
+}

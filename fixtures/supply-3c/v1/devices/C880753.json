@@ -1,0 +1,235 @@
+{
+  "schemaVersion": 1,
+  "requestedLcsc": "C880753",
+  "resolvedLcsc": "C880753",
+  "status": "ok",
+  "correctedLcsc": null,
+  "lookupForm": "array",
+  "rawShape": null,
+  "matchCount": 1,
+  "provenance": {
+    "categories": [
+      "ldo"
+    ],
+    "sources": [
+      "ldo:AMS1117-5.0"
+    ]
+  },
+  "matches": [
+    {
+      "uuid": "79340f013bd84d0bbd6dcf10c87efecf",
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "name": "AMS1117-5.0",
+      "description": "输出极性:正极;工作电压:18V;输出电压:5V;输出电流:1A;电源纹波抑制比(PSRR):70dB@(120Hz);输出类型:固定;",
+      "classification": [
+        "电源管理",
+        "线性稳压器(LDO)"
+      ],
+      "supplierId": "C880753",
+      "manufacturer": "Slkor(萨科微)",
+      "manufacturerId": "AMS1117-5.0",
+      "otherProperty": {
+        "LCSC Part Name": "5V 1A 18V",
+        "Supplier Part": "C880753",
+        "Manufacturer": "Slkor(萨科微)",
+        "Manufacturer Part": "AMS1117-5.0",
+        "Supplier Footprint": "SOT-89-3",
+        "JLCPCB Part Class": "Extended Part",
+        "Datasheet": "https://item.szlcsc.com/datasheet/AMS1117-5.0/943374.html",
+        "Supplier": "LCSC",
+        "Add into BOM": "yes",
+        "Convert to PCB": "yes",
+        "Symbol": "b84ac89f6fac42f19174e0f0091f0fbf",
+        "Designator": "U?",
+        "Footprint": "126a582a48b04e91ad87a339a89b4562",
+        "3D Model": "6db690b7897d4d18a30d90c1b89525ee",
+        "3D Model Title": "SOT-89-3_L4.3-W2.5-H1.6-LS4.1-P1.50",
+        "3D Model Transform": "161.417,169.291,0,180,0,0,-18.661,0,0",
+        "Output Configuration": "正极",
+        "Voltage - Supply": "18V",
+        "Output Voltage": "5V",
+        "Output Current": "1A",
+        "Power Supply Rejection Ratio (PSRR)": "70dB@(120Hz)",
+        "Voltage Dropout": "1.3V@(1000mA)",
+        "standby current": "3mA",
+        "Noise": "0.003%Vout",
+        "Features": "热关断",
+        "Operating Temperature": "-40℃~+125℃@(Tj)",
+        "Output Type": "固定",
+        "Number of Outputs": "1",
+        "Name": "={Manufacturer Part}",
+        "Description": "输出极性:正极;工作电压:18V;输出电压:5V;输出电流:1A;电源纹波抑制比(PSRR):70dB@(120Hz);输出类型:固定;"
+      },
+      "searchItemScalars": {
+        "uuid": "79340f013bd84d0bbd6dcf10c87efecf",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "ordinal": 0,
+        "name": "AMS1117-5.0",
+        "symbolName": "",
+        "symbolUuid": "b84ac89f6fac42f19174e0f0091f0fbf",
+        "footprintUuid": "126a582a48b04e91ad87a339a89b4562",
+        "model3DName": "SOT-89-3_L4.3-W2.5-H1.6-LS4.1-P1.50",
+        "model3DUuid": "6db690b7897d4d18a30d90c1b89525ee",
+        "imageUuid": "https://alimg.szlcsc.com/upload/public/product/middle/20241014/A02D9C6B8CB1A6B2B94FD57109DF8D8D.jpg",
+        "description": "输出极性:正极;工作电压:18V;输出电压:5V;输出电流:1A;电源纹波抑制比(PSRR):70dB@(120Hz);输出类型:固定;"
+      },
+      "devicePropScalars": {
+        "name": "AMS1117-5.0",
+        "designator": "U?",
+        "addIntoBom": true,
+        "addIntoPcb": true,
+        "manufacturer": "Slkor(萨科微)",
+        "manufacturerId": "AMS1117-5.0",
+        "supplier": "LCSC",
+        "supplierId": "C880753"
+      },
+      "subPartNames": [
+        "AMS1117-5.0_C880753.1"
+      ],
+      "symbol": {
+        "uuid": "b84ac89f6fac42f19174e0f0091f0fbf",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "AMS1117-5.0_C880753"
+      },
+      "footprint": {
+        "uuid": "126a582a48b04e91ad87a339a89b4562",
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "SOT-89-3"
+      },
+      "symbolGeometry": {
+        "uuid": "b84ac89f6fac42f19174e0f0091f0fbf",
+        "subPartName": "AMS1117-5.0_C880753.1",
+        "bodyBBox": {
+          "minX": -30,
+          "minY": -20,
+          "maxX": 30,
+          "maxY": 20
+        },
+        "fullBBox": {
+          "minX": -40,
+          "minY": -20,
+          "maxX": 30,
+          "maxY": 20
+        },
+        "pins": [
+          {
+            "pinId": "e5",
+            "pinNumber": "1",
+            "pinName": "ADJ/GND",
+            "x": -40,
+            "y": 10,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e9",
+            "pinNumber": "2",
+            "pinName": "VOUT",
+            "x": -40,
+            "y": 0,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          },
+          {
+            "pinId": "e13",
+            "pinNumber": "3",
+            "pinName": "VIN",
+            "x": -40,
+            "y": -10,
+            "rotation": 180,
+            "side": "left",
+            "length": 10,
+            "direction": "Undefined"
+          }
+        ]
+      },
+      "footprintGeometry": {
+        "uuid": "126a582a48b04e91ad87a339a89b4562",
+        "bodyBBox": {
+          "minX": -97.383,
+          "minY": -94.577,
+          "maxX": 79.3405,
+          "maxY": 94.587
+        },
+        "fullBBox": {
+          "minX": -97.383,
+          "minY": -94.577,
+          "maxX": 84.399,
+          "maxY": 137.794
+        },
+        "courtyardBBox": null,
+        "pads": [
+          {
+            "padId": "e10",
+            "padNumber": "1",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 53.395,
+            "y": -59.055,
+            "rotation": 0,
+            "width": 62.008,
+            "height": 26.457,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 22.391000000000002,
+              "minY": -72.2835,
+              "maxX": 84.399,
+              "maxY": -45.826499999999996
+            }
+          },
+          {
+            "padId": "e11",
+            "padNumber": "3",
+            "shape": "RECT",
+            "type": "NORMAL",
+            "plated": true,
+            "x": 53.395,
+            "y": 59.055,
+            "rotation": 0,
+            "width": 62.008,
+            "height": 26.457,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": 22.391000000000002,
+              "minY": 45.826499999999996,
+              "maxX": 84.399,
+              "maxY": 72.2835
+            }
+          },
+          {
+            "padId": "e12",
+            "padNumber": "2",
+            "shape": "POLYGON",
+            "type": "NORMAL",
+            "plated": true,
+            "x": -53.395,
+            "y": -0.005,
+            "rotation": 90,
+            "width": 211.685,
+            "height": 74.804,
+            "layerIds": [
+              1
+            ],
+            "bbox": {
+              "minX": -90.79500000000002,
+              "minY": -73.89099999999999,
+              "maxX": -15.991000000000007,
+              "maxY": 137.794
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "geometryHash": "16fb83425d0ace12ca3a75a2eb8fb9903da0ea8288c604c2964cc267109ca4fb",
+  "errors": []
+}
