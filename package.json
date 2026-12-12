@@ -1,0 +1,20 @@
+{
+  "name": "veriboard-agent",
+  "version": "0.1.0",
+  "description": "VeriBoard (真源造板) — Contract-Driven & Dual-Model Cross-Verified Autonomous EDA Agent for JLCEDA Pro",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.6.0"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "veriboard": "node apps/cli/src/index.ts",
+    "doctor": "node apps/cli/src/index.ts doctor",
+    "test": "node --test packages/*/test/*.test.ts"
+  }
+}

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+.env.*
+*.log
+evidence-pack/
+.tmp/
+*.eprj2-shm
+*.eprj2-wal
