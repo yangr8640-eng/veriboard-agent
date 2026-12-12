@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "description": "Frozen 16 unseen Chinese hardware specifications for Sprint 3B acceptance (copied verbatim from Astra 3B plan Chapter 5). Do not modify or reference during planner development.",
+  "requirements": [
+    {
+      "id": "N01",
+      "family": "A",
+      "text": "做一块 42×32mm 的 USB-C 供电温湿度板，SHT40 每秒采样，保留 SWD，不要串口和指示灯。",
+      "expected": "FEASIBLE",
+      "assertions": "F；无桥、无 LED，SWD 完整。",
+      "rejectionCode": null
+    },
+    {
+      "id": "N02",
+      "family": "A",
+      "text": "50×35mm 双层板，用 AHT20 和 STM32G030，USB-C 只给电，留一颗主控控制的绿灯，不引出调试口。",
+      "expected": "FEASIBLE",
+      "assertions": "F；AHT20、GPIO LED，无 USB 数据。",
+      "rejectionCode": null
+    },
+    {
+      "id": "N03",
+      "family": "A",
+      "text": "需要 46×38mm 的 USB 温湿度记录板，CH340C 串口上传，SHT40 用 100kHz，总线要防静电，留 SWD。",
+      "expected": "FEASIBLE",
+      "assertions": "F；CH340C、100kHz、ESD、SWD。",
+      "rejectionCode": null
+    },
+    {
+      "id": "N04",
+      "family": "A",
+      "text": "设计 52×36mm 的温湿度采集器，AHT20、CH340N、STM32G030，400kHz 采集，不装状态灯。",
+      "expected": "FEASIBLE",
+      "assertions": "F；两条数据线受保护，AHT20 上拉合规。",
+      "rejectionCode": null
+    },
+    {
+      "id": "N05",
+      "family": "A",
+      "text": "做一块 40×30mm 的低功耗传感节点，Type-C 受电，SHT40 加 MCU，稳压器优先 ME6211，不需要主机通信。",
+      "expected": "FEASIBLE",
+      "assertions": "F；无桥；若未采用偏好料须记录原因。",
+      "rejectionCode": null
+    },
+    {
+      "id": "N06",
+      "family": "B",
+      "text": "12V±10% 直流排针输入，降压到 3.3V，STM32 读取 SHT40，保留 SWD，60×40mm。",
+      "expected": "FEASIBLE",
+      "assertions": "F；单级 Buck，无 LDO。",
+      "rejectionCode": null
+    },
+    {
+      "id": "N07",
+      "family": "B",
+      "text": "需要 65×45mm 的 12V 温湿度采集板，先开关降到 5V，再线性稳压到 3.3V，使用 AHT20 和绿灯。",
+      "expected": "FEASIBLE",
+      "assertions": "F；两级电源，逐级热预算通过。",
+      "rejectionCode": null
+    },
+    {
+      "id": "N08",
+      "family": "B",
+      "text": "12V 设备柜内部使用，环境温度 55°C，SHT40 与发热区分开，板子 70×45mm，带 SWD 和运行灯。",
+      "expected": "FEASIBLE",
+      "assertions": "F；Ta=55°C；热区距离及热预算达标。",
+      "rejectionCode": null
+    },
+    {
+      "id": "N09",
+      "family": "B",
+      "text": "双层 1oz，55×42mm，12V 输入直接 Buck 到 3.3V，主控读取 AHT20，不要 USB、调试排针和 LED。",
+      "expected": "FEASIBLE",
+      "assertions": "F；无 USB/SWD/LED；三项附属电路均未残留。",
+      "rejectionCode": null
+    },
+    {
+      "id": "N10",
+      "family": "C",
+      "text": "帮我做一个 38×25mm 的 USB-C 转 3.3V TTL 串口小板，用 CH340N，带 ESD，不要主控和任何灯。",
+      "expected": "FEASIBLE",
+      "assertions": "F；UART 外接端点，无 MCU、传感器。",
+      "rejectionCode": null
+    },
+    {
+      "id": "N11",
+      "family": "C",
+      "text": "45×28mm 的 CH340C 调试桥，输出 TX、RX、GND 和 3.3V 参考，带上电指示。",
+      "expected": "FEASIBLE",
+      "assertions": "F；四线接口、常亮限流 LED。",
+      "rejectionCode": null
+    },
+    {
+      "id": "N12",
+      "family": "C",
+      "text": "做一块 40×30mm 的 USB 转串口模块，CH340N，排针第四脚必须悬空，要求有电源灯和数据线防静电。",
+      "expected": "FEASIBLE",
+      "assertions": "F；第四脚显式 NC，不能接 3V3。",
+      "rejectionCode": null
+    },
+    {
+      "id": "N13",
+      "family": "C",
+      "text": "用 CH340C 做独立 3.3V USB 调试接口，双层 48×30mm，排针可读取参考电压，不需要状态灯。",
+      "expected": "FEASIBLE",
+      "assertions": "F；Vref 存在，无 LED，USB 数据完整。",
+      "rejectionCode": null
+    },
+    {
+      "id": "N14",
+      "family": "B",
+      "text": "12V 输入转 3.3V 连续供电 800mA，只允许单颗 SOT-23 LDO，环境 50°C，结温不得超过 120°C，禁止开关电源。",
+      "expected": "REJECTED",
+      "assertions": "R；`THERMAL_LIMIT`，6.96W，允许热阻 ≤10.06°C/W；同时报告额定电流/耐压冲突。",
+      "rejectionCode": "THERMAL_LIMIT"
+    },
+    {
+      "id": "N15",
+      "family": "A",
+      "text": "只有 USB 5V 电源，SHT40 的电源脚必须直接接 5V，禁止一切稳压、分压和外部 3.3V 电源。",
+      "expected": "REJECTED",
+      "assertions": "R；`PIN_OVERVOLTAGE`，5V>3.6V。",
+      "rejectionCode": "PIN_OVERVOLTAGE"
+    },
+    {
+      "id": "N16",
+      "family": "C",
+      "text": "做成 8×8mm，板上必须放横向 1×4、2.54mm 排针，四个焊盘中心距离板边至少 1mm，排针不许旋转或伸出板边。",
+      "expected": "REJECTED",
+      "assertions": "R；`BOARD_ENVELOPE_UNSAT`，`3×2.54+2×1=9.62mm>8mm`。",
+      "rejectionCode": "BOARD_ENVELOPE_UNSAT"
+    }
+  ]
+}
