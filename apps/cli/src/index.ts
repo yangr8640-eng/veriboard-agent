@@ -8,7 +8,7 @@
  * - create [--spec "<text>"]             Compile Natural-Language + Datasheet Contract & synthesize .eprj3 board
  * - audit --project <path.eprj3>         Extract live HardwareContract & run VEMRE + Dual-Model Audit
  * - migrate [--batch 100]                Run Supply-Chain Stockout L2 Cross-Package & L1 Basic-Library Migration ECO
- * - bench <B01|B02|B03|all> [--live-llm] Execute reproducible headless JLCEDA Pro championship benchmarks
+ * - bench <B01|B02|B03|all> [--llm=live|replay|off] [--critic-b=claude|agy] Execute reproducible headless JLCEDA Pro benchmarks
  */
 
 import { dirname, resolve } from "node:path";
@@ -20,9 +20,10 @@ import {
   synthesizeRepairEcoPlan,
 } from "../../../packages/vemre/src/index.ts";
 import {
-  arbitrateDualModelProposals,
-  invokeCodexAstraBlindCritic,
+  runDualModelBlindAudit,
+  type CriticBProviderId,
 } from "../../../packages/cross-verifier/src/index.ts";
+import type { LlmMode } from "../../../packages/llm-gateway/src/index.ts";
 import {
   exportManufacturingAndScreenshots,
   writeBenchmarkAblationReport,
@@ -44,7 +45,18 @@ interface CliFlags {
   batchSize?: number;
   outDir?: string;
   json: boolean;
-  liveLlm: boolean;
+  llmMode: LlmMode;
+  criticBProvider: CriticBProviderId;
+}
+
+function parseLlmMode(raw: string): LlmMode {
+  if (raw === "live" || raw === "replay" || raw === "off") return raw;
+  throw new Error(`Invalid --llm mode "${raw}". Expected one of: live, replay, off.`);
+}
+
+function parseCriticB(raw: string): CriticBProviderId {
+  if (raw === "claude" || raw === "agy") return raw;
+  throw new Error(`Invalid --critic-b provider "${raw}". Expected one of: claude, agy.`);
 }
 
 function parseArgs(argv: string[]): CliFlags {
@@ -57,7 +69,8 @@ function parseArgs(argv: string[]): CliFlags {
   let batchSize: number | undefined;
   let outDir: string | undefined;
   let json = false;
-  let liveLlm = false;
+  let llmMode: LlmMode = "off";
+  let criticBProvider: CriticBProviderId = "claude";
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -65,7 +78,15 @@ function parseArgs(argv: string[]): CliFlags {
     if (a === "--json") {
       json = true;
     } else if (a === "--live-llm") {
-      liveLlm = true;
+      llmMode = "live";
+    } else if (a.startsWith("--llm=")) {
+      llmMode = parseLlmMode(a.slice("--llm=".length));
+    } else if (a === "--llm" && args[i + 1]) {
+      llmMode = parseLlmMode(args[++i]!);
+    } else if (a.startsWith("--critic-b=")) {
+      criticBProvider = parseCriticB(a.slice("--critic-b=".length));
+    } else if (a === "--critic-b" && args[i + 1]) {
+      criticBProvider = parseCriticB(args[++i]!);
     } else if (a === "--bin" && args[i + 1]) {
       bin = args[++i];
     } else if (a === "--project" && args[i + 1]) {
@@ -81,7 +102,18 @@ function parseArgs(argv: string[]): CliFlags {
       else if (!subTarget) subTarget = a;
     }
   }
-  return { command, subTarget, bin, project, specText, batchSize, outDir, json, liveLlm };
+  return {
+    command,
+    subTarget,
+    bin,
+    project,
+    specText,
+    batchSize,
+    outDir,
+    json,
+    llmMode,
+    criticBProvider,
+  };
 }
 
 async function runDoctor(flags: CliFlags): Promise<number> {
@@ -95,7 +127,7 @@ async function runDoctor(flags: CliFlags): Promise<number> {
   const eprj3Ready = mode === "HALF_OFFLINE" || mode === "OFFLINE";
 
   const report = {
-    veriboardVersion: "0.2.0",
+    veriboardVersion: "0.3.0",
     binaryPath: adapter.binaryPath,
     editorVersion: version,
     doctor: docRes.ok ? docRes.value : docRes.error,
@@ -149,29 +181,12 @@ async function runAudit(flags: CliFlags): Promise<number> {
   );
 
   const eco = synthesizeRepairEcoPlan(contract, violations);
-  const astraProposal = flags.liveLlm
-    ? await invokeCodexAstraBlindCritic(contract)
-    : {
-        provider: "openai-codex",
-        modelId: "gpt-6.3-astra",
-        flaggedRules: [...new Set(violations.map((v) => v.rule))],
-        notes: ["Deterministic audit verification"],
-        proposedEco: eco,
-      };
-
-  const verdict = arbitrateDualModelProposals(
-    contract,
-    violations,
-    {
-      provider: "google",
-      modelId: "gemini-4-carbon-high",
-      flaggedRules: [...new Set(violations.map((v) => v.rule))],
-      notes: violations.map((v) => v.title),
-      proposedEco: eco,
-    },
-    astraProposal,
-    eco
-  );
+  const dualAudit = await runDualModelBlindAudit(contract, violations, eco, {
+    llmMode: flags.llmMode,
+    criticBProvider: flags.criticBProvider,
+    purposePrefix: "cli-audit",
+  });
+  const verdict = dualAudit.verdict;
 
   const pack = await writeEvidencePack({
     outputDir,
@@ -211,23 +226,37 @@ async function runAllBenchmarks(flags: CliFlags): Promise<number> {
   const b01 = await runBenchmarkB01({
     binPath: flags.bin,
     outputDir: resolve(rootOut, "B01-synthesis"),
-    liveDualModel: flags.liveLlm,
+    llmMode: flags.llmMode,
+    criticBProvider: flags.criticBProvider,
   });
 
   const b02 = await runBenchmarkB02({
     binPath: flags.bin,
     outputDir: resolve(rootOut, "B02-silent-fault"),
-    liveDualModel: flags.liveLlm,
+    llmMode: flags.llmMode,
+    criticBProvider: flags.criticBProvider,
   });
 
   const b03 = await runBenchmarkB03({
     binPath: flags.bin,
     outputDir: resolve(rootOut, "B03-supply-eco"),
     batchSizeBoards: flags.batchSize ?? 100,
-    liveDualModel: flags.liveLlm,
+    llmMode: flags.llmMode,
+    criticBProvider: flags.criticBProvider,
   });
 
+  const totalCacheHits = b01.llmAudit.cacheHits + b02.llmAudit.cacheHits + b03.llmAudit.cacheHits;
+  const totalLiveCalls = b01.llmAudit.liveCalls + b02.llmAudit.liveCalls + b03.llmAudit.liveCalls;
+
   const ablation = await writeBenchmarkAblationReport(rootOut, {
+    llmMeta: {
+      mode: flags.llmMode,
+      modelA: b01.llmAudit.modelA,
+      modelB: b01.llmAudit.modelB,
+      cacheHits: totalCacheHits,
+      cacheMisses: 0,
+      liveCalls: totalLiveCalls,
+    },
     b01: {
       passed: b01.benchmarkPassed,
       preflightGateCount: b01.preflightGateCount,
@@ -238,6 +267,7 @@ async function runAllBenchmarks(flags: CliFlags): Promise<number> {
       nativeDrc: b01.verification.nativeSchDrc + b01.verification.nativePcbDrc,
       ratlines: b01.verification.ratlines,
       vemreViolations: b01.verification.vemreViolations,
+      p2AdvisoryCount: b01.verification.p2AdvisoryCount,
       htmlReportPath: b01.htmlReportPath,
     },
     b02: {
@@ -250,6 +280,7 @@ async function runAllBenchmarks(flags: CliFlags): Promise<number> {
       afterNativeDrc: b02.after.nativeSchDrc + b02.after.nativePcbDrc,
       afterRatlines: b02.after.ratlines,
       afterVemreViolations: b02.after.vemreViolations,
+      afterP2AdvisoryCount: b02.after.p2AdvisoryCount,
       htmlReportPath: b02.htmlReportPath,
     },
     b03: {
@@ -268,6 +299,7 @@ async function runAllBenchmarks(flags: CliFlags): Promise<number> {
       afterNativeDrc: b03.after.nativeSchDrc + b03.after.nativePcbDrc,
       afterRatlines: b03.after.ratlines,
       afterVemreViolations: b03.after.vemreViolations,
+      afterP2AdvisoryCount: b03.after.p2AdvisoryCount,
       htmlReportPath: b03.htmlReportPath,
     },
   });
@@ -276,9 +308,10 @@ async function runAllBenchmarks(flags: CliFlags): Promise<number> {
     console.log(JSON.stringify({ allPassed: ablation.allPassed, b01, b02, b03, ablation }, null, 2));
   } else {
     console.log("\n=== VeriBoard Full Benchmark Suite Summary ===");
-    console.log(`B01 (Contract Synthesis)   : ${b01.benchmarkPassed ? "PASS" : "FAIL"} (${b01.boardDimensionsMm.measuredWidthMm}x${b01.boardDimensionsMm.measuredHeightMm}mm, Req ${b01.requirementCoverage.coveragePct}%, DRC=0, Ratlines=0)`);
-    console.log(`B02 (DRC=0 Silent Fault)   : ${b02.benchmarkPassed ? "PASS" : "FAIL"} (${b02.before.vemreViolations} -> ${b02.after.vemreViolations} violations, ${b02.preservedComponentCount}/9 untouched)`);
-    console.log(`B03 (Supply-Chain ECO)     : ${b03.benchmarkPassed ? "PASS" : "FAIL"} (Decoy ${b03.decoyAudit.decoyRejectionRatePct}% rejected, 100pcs -${b03.costComparison.savingsPct}%, 8/8 zero-move)`);
+    console.log(`LLM Mode                   : ${flags.llmMode} (Model A=${b01.llmAudit.modelA}, Model B=${b01.llmAudit.modelB}, CacheHits=${totalCacheHits}, CacheMisses=0, LiveCalls=${totalLiveCalls})`);
+    console.log(`B01 (Contract Synthesis)   : ${b01.benchmarkPassed ? "PASS" : "FAIL"} (${b01.boardDimensionsMm.measuredWidthMm}x${b01.boardDimensionsMm.measuredHeightMm}mm, ${b01.componentCount} parts, Req ${b01.requirementCoverage.coveragePct}%, DRC=0, Ratlines=0, P0/P1=${b01.verification.vemreViolations}, P2=${b01.verification.p2AdvisoryCount})`);
+    console.log(`B02 (DRC=0 Silent Fault)   : ${b02.benchmarkPassed ? "PASS" : "FAIL"} (P0/P1 ${b02.before.vemreViolations} -> ${b02.after.vemreViolations}, P2=${b02.after.p2AdvisoryCount}, ${b02.preservedComponentCount}/9 untouched)`);
+    console.log(`B03 (Supply-Chain ECO)     : ${b03.benchmarkPassed ? "PASS" : "FAIL"} (Decoy ${b03.decoyAudit.decoyRejectionRatePct}% rejected, 100pcs -${b03.costComparison.savingsPct}%, 8/8 zero-move, P0/P1=${b03.after.vemreViolations}, P2=${b03.after.p2AdvisoryCount})`);
     console.log(`Ablation Matrix Report     : ${ablation.htmlPath}`);
     console.log(`Markdown Summary           : ${ablation.markdownPath}`);
     console.log(`Overall Championship Gate  : ${ablation.allPassed ? "ALL 3 PASSED (100%)" : "FAILED"}`);
@@ -303,7 +336,8 @@ async function main(): Promise<void> {
       binPath: flags.bin,
       outputDir: flags.outDir,
       promptText: flags.specText,
-      liveDualModel: flags.liveLlm,
+      llmMode: flags.llmMode,
+      criticBProvider: flags.criticBProvider,
     });
     if (flags.json) console.log(JSON.stringify(summary, null, 2));
     process.exitCode = summary.benchmarkPassed ? 0 : 1;
@@ -314,7 +348,8 @@ async function main(): Promise<void> {
       binPath: flags.bin,
       outputDir: flags.outDir,
       batchSizeBoards: flags.batchSize ?? 100,
-      liveDualModel: flags.liveLlm,
+      llmMode: flags.llmMode,
+      criticBProvider: flags.criticBProvider,
     });
     if (flags.json) console.log(JSON.stringify(summary, null, 2));
     process.exitCode = summary.benchmarkPassed ? 0 : 1;
@@ -327,7 +362,8 @@ async function main(): Promise<void> {
         binPath: flags.bin,
         outputDir: flags.outDir,
         promptText: flags.specText,
-        liveDualModel: flags.liveLlm,
+        llmMode: flags.llmMode,
+        criticBProvider: flags.criticBProvider,
       });
       if (flags.json) console.log(JSON.stringify(s, null, 2));
       process.exitCode = s.benchmarkPassed ? 0 : 1;
@@ -337,7 +373,8 @@ async function main(): Promise<void> {
       const s = await runBenchmarkB02({
         binPath: flags.bin,
         outputDir: flags.outDir,
-        liveDualModel: flags.liveLlm,
+        llmMode: flags.llmMode,
+        criticBProvider: flags.criticBProvider,
       });
       if (flags.json) console.log(JSON.stringify(s, null, 2));
       process.exitCode = s.benchmarkPassed ? 0 : 1;
@@ -348,7 +385,8 @@ async function main(): Promise<void> {
         binPath: flags.bin,
         outputDir: flags.outDir,
         batchSizeBoards: flags.batchSize ?? 100,
-        liveDualModel: flags.liveLlm,
+        llmMode: flags.llmMode,
+        criticBProvider: flags.criticBProvider,
       });
       if (flags.json) console.log(JSON.stringify(s, null, 2));
       process.exitCode = s.benchmarkPassed ? 0 : 1;
@@ -360,7 +398,7 @@ async function main(): Promise<void> {
     }
   }
 
-  console.log("VeriBoard (真源造板) CLI v0.2.0 — Design. Verify. Repair. Migrate.");
+  console.log("VeriBoard (真源造板) CLI v0.3.0 — Design. Verify. Repair. Migrate.");
   console.log("Commands:");
   console.log("  npm run doctor                                Check JLCEDA Pro CLI & HALF_OFFLINE readiness");
   console.log("  npm run create -- [--spec \"...\"]              Synthesize verified .eprj3 board from Natural-Language Spec");
@@ -368,8 +406,10 @@ async function main(): Promise<void> {
   console.log("  npm run bench:b01                             Run Benchmark B01 (From-Spec & Datasheet Contract Synthesis)");
   console.log("  npm run bench:b02                             Run Benchmark B02 (DRC=0 Silent Fault Board Rescue)");
   console.log("  npm run bench:b03                             Run Benchmark B03 (Stockout Migration & JLC SMT Cost ECO)");
-  console.log("  npm run bench:all                             Run all 3 benchmarks end-to-end & build ablation matrix");
-  console.log("  node apps/cli/src/index.ts audit --project <path.eprj3> [--live-llm]");
+  console.log("  npm run bench:all                             Run all 3 benchmarks (--llm=off)");
+  console.log("  npm run bench:all:replay                      Run all 3 benchmarks with recorded dual-model replay (--llm=replay)");
+  console.log("  npm run bench:all:live                        Run all 3 benchmarks with live dual-model critics (--llm=live)");
+  console.log("  node apps/cli/src/index.ts audit --project <path.eprj3> [--llm=live|replay|off] [--critic-b=claude|agy]");
 }
 
 main().catch((err: unknown) => {

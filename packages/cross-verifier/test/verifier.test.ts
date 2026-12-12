@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { arbitrateDualModelProposals } from "../src/index.ts";
+import {
+  arbitrateDualModelProposals,
+  buildCanonicalCriticSummary,
+} from "../src/index.ts";
+import { canonicalJsonStringify } from "../../llm-gateway/src/index.ts";
 import type { HardwareContractDocument, RuleViolation } from "../../contract-ir/src/index.ts";
 
 test("arbitrateDualModelProposals blocks unsafe IC deletion and arbitrates disagreements via VEMRE", () => {
@@ -49,8 +53,10 @@ test("arbitrateDualModelProposals blocks unsafe IC deletion and arbitrates disag
     contract,
     violations,
     {
-      provider: "google",
-      modelId: "gemini-4-carbon-high",
+      provider: "codex",
+      modelId: "gpt-6.3-astra",
+      actualModel: "gpt-6.3-astra",
+      llmMode: "replay",
       flaggedRules: ["E01_USBC_CC", "P10_SI_RETURN_PATH"],
       notes: ["Add R_CC2 5.1k to GND"],
       proposedEco: [
@@ -66,8 +72,10 @@ test("arbitrateDualModelProposals blocks unsafe IC deletion and arbitrates disag
       ],
     },
     {
-      provider: "openai",
-      modelId: "gpt-6.3-astra",
+      provider: "claude",
+      modelId: "claude-opus-5-5",
+      actualModel: "claude-opus-5-5",
+      llmMode: "replay",
       flaggedRules: ["E01_USBC_CC"],
       notes: ["Confirmed missing CC2 Rd"],
       proposedEco: [
@@ -89,4 +97,72 @@ test("arbitrateDualModelProposals blocks unsafe IC deletion and arbitrates disag
   assert.equal(verdict.approvedEcoPlan[0]?.opId, "eco-add-rcc2");
   assert.equal(verdict.rejectedEcoOps.length, 1, "Deleting MCU must be blocked by safety preflight");
   assert.ok(verdict.disagreements.some((d) => d.ruleOrTarget === "P10_SI_RETURN_PATH"));
+});
+
+test("buildCanonicalCriticSummary ignores timestamps, paths, primitive IDs, and ordering", () => {
+  const makeContract = (stamp: string, primPrefix: string, reverseOrder: boolean): HardwareContractDocument => {
+    const comps: HardwareContractDocument["components"] = [
+      {
+        designator: "R1",
+        schematicPrimitiveId: `${primPrefix}-r1`,
+        role: "resistor",
+        mpn: { observed: "0603WAF5101T5E", evidence: [] },
+        lcscPartNumber: { observed: "C23186", evidence: [] },
+        footprintName: { observed: "R0603", evidence: [] },
+        valueText: { observed: "5.1k", evidence: [] },
+        pins: [
+          { pinNumber: "2", padNumber: "2", logicalName: "2", electricalType: "passive", connectedNet: { observed: "GND", evidence: [] } },
+          { pinNumber: "1", padNumber: "1", logicalName: "1", electricalType: "passive", connectedNet: { observed: "CC1", evidence: [] } },
+        ],
+        pcbPlacement: {
+          primitiveId: `${primPrefix}-pcb-r1`,
+          xMil: 440.12,
+          yMil: 910.48,
+          layerId: 1,
+          rotationDeg: 0,
+          pads: [
+            { padNumber: "2", netName: "GND", xMil: 470.11, yMil: 910.42, layerId: 1 },
+            { padNumber: "1", netName: "CC1", xMil: 410.14, yMil: 910.39, layerId: 1 },
+          ],
+        },
+      },
+      {
+        designator: "C1",
+        schematicPrimitiveId: `${primPrefix}-c1`,
+        role: "capacitor",
+        mpn: { observed: "CL21A106KAYNNNE", evidence: [] },
+        lcscPartNumber: { observed: "C2980800", evidence: [] },
+        footprintName: { observed: "C0805", evidence: [] },
+        valueText: { observed: "10uF", evidence: [] },
+        pins: [],
+      },
+    ];
+    return {
+      schemaVersion: "0.1.0",
+      projectName: `vb-b01-${stamp}`,
+      projectPath: `/tmp/run-${stamp}/board.eprj3`,
+      mode: "synthesis",
+      boardConstraints: { layers: 2, copperWeightOz: 1, maxWidthMm: 50, maxHeightMm: 40 },
+      powerRails: [],
+      interfaces: [],
+      components: reverseOrder ? [...comps].reverse() : comps,
+      pcbPhysical: {
+        outlineBoundsMil: { minX: 0.04, minY: 0.01, maxX: 1889.76, maxY: 1417.32 },
+        traces: [
+          { id: `${primPrefix}-t1`, netName: "VBUS", layerId: 1, widthMil: 18.02, startXMil: 0, startYMil: 0, endXMil: 100, endYMil: 0 },
+        ],
+        vias: [],
+        differentialPairs: [],
+        dfm: { nativeSchDrcErrorCount: 0, nativePcbDrcErrorCount: 0, unroutedRatlineCount: 0 },
+      },
+      violations: [],
+      proposedEcoPlan: [],
+    };
+  };
+
+  const c1 = canonicalJsonStringify(buildCanonicalCriticSummary(makeContract("111", "aaa", false)));
+  const c2 = canonicalJsonStringify(buildCanonicalCriticSummary(makeContract("999", "zzz", true)));
+  assert.equal(c1, c2);
+  assert.ok(!c1.includes("111"));
+  assert.ok(!c1.includes("aaa"));
 });

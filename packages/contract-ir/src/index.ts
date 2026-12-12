@@ -15,6 +15,7 @@ export type RuleDomain =
   | "E06_DECOUPLING_3D"
   | "E07_MCU_MINSYS"
   | "E08_PIN_PAD_MAP"
+  | "E09_USB_ESD"
   | "P09_CURRENT_CAPACITY"
   | "P10_SI_RETURN_PATH"
   | "M11_JLC_DFM"

@@ -3,24 +3,37 @@
  * Blind Dual-Model Cross-Verification & Deterministic VEMRE Evidence Arbitration Engine.
  *
  * Key Invariants:
- * 1. Model A (e.g. Gemini 4 Carbon) and Model B (e.g. GPT 6.3-Astra) produce independent
- *    violation assessments and ECO proposals without seeing each other's draft (zero anchoring bias).
+ * 1. Model A (Codex gpt-6.3-astra) and Model B (Claude / optional agy) produce independent
+ *    violation assessments without seeing each other's draft or VEMRE's output (zero anchoring bias).
  * 2. Model consensus NEVER overrides deterministic P0 hardware physics / VEMRE violations.
  * 3. Every approved ECO operation must map to a verified violation or user requirement and
  *    satisfy safety invariants (no deleting required functional ICs, no DRC rule relaxation).
+ * 4. In --llm=off mode, proposals are explicitly labeled `vemre-deterministic` (never impersonating an LLM).
  */
 
-import { spawn } from "node:child_process";
 import type {
   EcoOperation,
   HardwareContractDocument,
   RuleDomain,
   RuleViolation,
 } from "../../contract-ir/src/index.ts";
+import {
+  callLlm,
+  canonicalJsonStringify,
+  type LlmMode,
+  type LlmProviderId,
+  type LlmProviderInvoker,
+} from "../../llm-gateway/src/index.ts";
+
+export type CriticBProviderId = "claude" | "agy";
 
 export interface ModelAuditProposal {
   provider: string;
   modelId: string;
+  actualModel?: string;
+  llmMode?: LlmMode;
+  fromCache?: boolean;
+  requestHash?: string;
   flaggedRules: RuleDomain[];
   notes: string[];
   proposedEco: EcoOperation[];
@@ -38,8 +51,9 @@ export interface ModelDisagreementRecord {
 
 export interface CrossVerificationReport {
   timestampIso: string;
-  modelA: { provider: string; modelId: string };
-  modelB: { provider: string; modelId: string };
+  llmMode: LlmMode;
+  modelA: { provider: string; modelId: string; actualModel?: string; fromCache?: boolean };
+  modelB: { provider: string; modelId: string; actualModel?: string; fromCache?: boolean };
   deterministicViolationCount: number;
   consensusRules: RuleDomain[];
   disagreements: ModelDisagreementRecord[];
@@ -47,6 +61,22 @@ export interface CrossVerificationReport {
   rejectedEcoOps: Array<{ op: EcoOperation; reason: string }>;
   releaseGatePassed: boolean;
 }
+
+const VALID_RULE_DOMAINS: ReadonlySet<RuleDomain> = new Set<RuleDomain>([
+  "E01_USBC_CC",
+  "E02_UART_IO",
+  "E03_I2C_PULLUP",
+  "E04_POWER_TREE",
+  "E05_LDO_STABILITY",
+  "E06_DECOUPLING_3D",
+  "E07_MCU_MINSYS",
+  "E08_PIN_PAD_MAP",
+  "E09_USB_ESD",
+  "P09_CURRENT_CAPACITY",
+  "P10_SI_RETURN_PATH",
+  "M11_JLC_DFM",
+  "S12_BOM_SUPPLY",
+]);
 
 const PROTECTED_ROLES = new Set(["mcu", "ldo", "dcdc", "usb_c_receptacle", "sensor", "usb_uart_bridge"]);
 
@@ -180,11 +210,23 @@ export function arbitrateDualModelProposals(
   const nativeSchErrors = contract.pcbPhysical?.dfm.nativeSchDrcErrorCount ?? 0;
   const nativePcbErrors = contract.pcbPhysical?.dfm.nativePcbDrcErrorCount ?? 0;
   const ratlines = contract.pcbPhysical?.dfm.unroutedRatlineCount ?? 0;
+  const resolvedMode: LlmMode = proposalA.llmMode ?? proposalB.llmMode ?? "off";
 
   return {
     timestampIso: new Date().toISOString(),
-    modelA: { provider: proposalA.provider, modelId: proposalA.modelId },
-    modelB: { provider: proposalB.provider, modelId: proposalB.modelId },
+    llmMode: resolvedMode,
+    modelA: {
+      provider: proposalA.provider,
+      modelId: proposalA.modelId,
+      actualModel: proposalA.actualModel ?? proposalA.modelId,
+      fromCache: proposalA.fromCache,
+    },
+    modelB: {
+      provider: proposalB.provider,
+      modelId: proposalB.modelId,
+      actualModel: proposalB.actualModel ?? proposalB.modelId,
+      fromCache: proposalB.fromCache,
+    },
     deterministicViolationCount: deterministicViolations.length,
     consensusRules,
     disagreements,
@@ -195,121 +237,350 @@ export function arbitrateDualModelProposals(
 }
 
 /**
- * Optional live Codex CLI (`gpt-6.3-astra`) blind hardware critic adapter.
- * Invokes local Codex CLI in read-only ephemeral mode to independently audit a compact HardwareContract summary.
+ * Builds a deterministic, run-independent canonical summary of a HardwareContractDocument
+ * for blind LLM review and reproducible SHA-256 record/replay caching.
+ *
+ * Strips timestamps (`projectName`), local filesystem paths (`projectPath`), and transient
+ * EDA primitive IDs; rounds pad coordinates to 1 mil; summarizes traces per net; sorts all arrays.
+ */
+export function buildCanonicalCriticSummary(contract: HardwareContractDocument): Record<string, unknown> {
+  const powerRails = [...contract.powerRails]
+    .sort((a, b) => a.netName.localeCompare(b.netName))
+    .map((r) => ({
+      netName: r.netName,
+      nominalVoltageV: r.nominalVoltageV,
+      tolerancePct: r.tolerancePct,
+      maxPeakCurrentMa: r.maxPeakCurrentMa,
+      continuousCurrentMa: r.continuousCurrentMa,
+      sourcePinRef: r.sourcePinRef,
+      loadPinRefs: [...r.loadPinRefs].sort(),
+    }));
+
+  const interfaces = [...contract.interfaces]
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .map((iface) => ({
+      id: iface.id,
+      protocol: iface.protocol,
+      nets: iface.nets,
+      endpoints: iface.endpoints,
+      parameters: iface.parameters,
+    }));
+
+  const components = [...contract.components]
+    .sort((a, b) => a.designator.localeCompare(b.designator))
+    .map((c) => {
+      const pins = [...c.pins]
+        .sort((a, b) => a.pinNumber.localeCompare(b.pinNumber))
+        .map((p) => ({
+          pin: p.pinNumber,
+          name: p.logicalName,
+          type: p.electricalType,
+          net: p.connectedNet.observed ?? p.connectedNet.required ?? "",
+        }));
+
+      const pads = [...(c.pcbPlacement?.pads ?? [])]
+        .sort((a, b) =>
+          a.padNumber !== b.padNumber
+            ? a.padNumber.localeCompare(b.padNumber)
+            : a.netName.localeCompare(b.netName)
+        )
+        .map((pad) => ({
+          designator: c.designator,
+          pin: pad.padNumber,
+          net: pad.netName,
+          layer: pad.layerId ?? c.pcbPlacement?.layerId ?? 1,
+          xMil: Math.round(pad.xMil),
+          yMil: Math.round(pad.yMil),
+        }));
+
+      return {
+        designator: c.designator,
+        role: c.role,
+        value: c.valueText.observed ?? c.valueText.required ?? "",
+        mpn: c.mpn.observed ?? c.mpn.required ?? "",
+        lcsc: c.lcscPartNumber.observed ?? c.lcscPartNumber.required ?? "",
+        assemblyTier: c.assemblyTier,
+        stockCount: c.stockCount,
+        resistorSpec: c.resistorSpec,
+        capacitorSpec: c.capacitorSpec,
+        regulatorSpec: c.regulatorSpec,
+        mcuSpec: c.mcuSpec,
+        usbSpec: c.usbSpec,
+        pins,
+        pads,
+      };
+    });
+
+  // Aggregate traces by net (no raw segment IDs or router-specific geometry)
+  const netTraceMap = new Map<string, { minWidthMil: number; segmentCount: number }>();
+  for (const seg of contract.pcbPhysical?.traces ?? []) {
+    const net = seg.netName || "UNASSIGNED";
+    const w = Number(seg.widthMil.toFixed(1));
+    const cur = netTraceMap.get(net);
+    if (!cur) {
+      netTraceMap.set(net, { minWidthMil: w, segmentCount: 1 });
+    } else {
+      cur.minWidthMil = Math.min(cur.minWidthMil, w);
+      cur.segmentCount += 1;
+    }
+  }
+  const traceSummaryByNet = [...netTraceMap.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([net, stats]) => ({
+      net,
+      minWidthMil: stats.minWidthMil,
+      segmentCount: stats.segmentCount,
+    }));
+
+  const bounds = contract.pcbPhysical?.outlineBoundsMil;
+  const outlineBoundsMil = bounds
+    ? {
+        minX: Math.round(bounds.minX),
+        minY: Math.round(bounds.minY),
+        maxX: Math.round(bounds.maxX),
+        maxY: Math.round(bounds.maxY),
+      }
+    : undefined;
+
+  const dfm = contract.pcbPhysical?.dfm
+    ? {
+        nativeSchDrcErrorCount: contract.pcbPhysical.dfm.nativeSchDrcErrorCount,
+        nativePcbDrcErrorCount: contract.pcbPhysical.dfm.nativePcbDrcErrorCount,
+        unroutedRatlineCount: contract.pcbPhysical.dfm.unroutedRatlineCount,
+        minTrackWidthMil:
+          contract.pcbPhysical.dfm.minTrackWidthMil !== undefined
+            ? Number(contract.pcbPhysical.dfm.minTrackWidthMil.toFixed(1))
+            : undefined,
+      }
+    : undefined;
+
+  return {
+    mode: contract.mode,
+    boardConstraints: contract.boardConstraints,
+    powerRails,
+    interfaces,
+    components,
+    outlineBoundsMil,
+    traceSummaryByNet,
+    dfm,
+  };
+}
+
+function buildBlindCriticPrompt(contract: HardwareContractDocument): string {
+  const canonicalSummary = buildCanonicalCriticSummary(contract);
+  const validIds = [...VALID_RULE_DOMAINS].join(", ");
+  return [
+    "Do NOT run any shell commands, read any files, or call any tools.",
+    "Perform an independent blind hardware audit of the following canonical HardwareContract JSON.",
+    "Return ONLY a single raw JSON object (no markdown fences) with shape:",
+    '{"flaggedRules": ["E01_USBC_CC", ...], "notes": ["short finding 1", ...]}',
+    `Valid rule IDs: ${validIds}.`,
+    `Contract:\n${canonicalJsonStringify(canonicalSummary)}`,
+  ].join("\n");
+}
+
+function parseBlindCriticResponse(rawText: string): { flaggedRules: RuleDomain[]; notes: string[] } {
+  const jsonMatches = rawText.match(/\{[\s\S]*?"flaggedRules"\s*:\s*\[[\s\S]*?\}/g);
+  const candidate = jsonMatches?.at(-1);
+  if (candidate) {
+    try {
+      const parsed = JSON.parse(candidate) as { flaggedRules?: string[]; notes?: string[] };
+      const validRules = (parsed.flaggedRules ?? []).filter((r): r is RuleDomain =>
+        VALID_RULE_DOMAINS.has(r as RuleDomain)
+      );
+      return {
+        flaggedRules: [...new Set(validRules)],
+        notes: Array.isArray(parsed.notes) ? parsed.notes.map((n) => String(n)) : [],
+      };
+    } catch {
+      // fall through
+    }
+  }
+  return {
+    flaggedRules: [],
+    notes: [`Raw critic output unparsed (${rawText.length} chars)`],
+  };
+}
+
+export interface InvokeBlindCriticOptions {
+  providerId: LlmProviderId;
+  model?: string;
+  mode: LlmMode;
+  purpose: string;
+  sampleId?: number;
+  reasoningEffort?: string;
+  cacheDir?: string;
+  timeoutMs?: number;
+  providerImpl?: LlmProviderInvoker;
+}
+
+/**
+ * Invokes a real blind hardware critic model via @veriboard/llm-gateway (supporting live/replay/off).
+ */
+export async function invokeBlindCritic(
+  contract: HardwareContractDocument,
+  options: InvokeBlindCriticOptions
+): Promise<ModelAuditProposal> {
+  if (options.mode === "off") {
+    return {
+      provider: "vemre-deterministic",
+      modelId: "vemre-deterministic",
+      actualModel: "vemre-deterministic",
+      llmMode: "off",
+      flaggedRules: [],
+      notes: ["LLM critic disabled (--llm=off)."],
+      proposedEco: [],
+    };
+  }
+
+  const prompt = buildBlindCriticPrompt(contract);
+  const res = await callLlm(
+    {
+      providerId: options.providerId,
+      model: options.model,
+      purpose: options.purpose,
+      prompt,
+      params: options.reasoningEffort ? { reasoningEffort: options.reasoningEffort } : undefined,
+      sampleId: options.sampleId ?? 0,
+    },
+    {
+      mode: options.mode,
+      cacheDir: options.cacheDir,
+      timeoutMs: options.timeoutMs ?? 180_000,
+      providerImpl: options.providerImpl,
+    }
+  );
+
+  if (!res) {
+    throw new Error("callLlm unexpectedly returned null outside off mode");
+  }
+
+  const parsed = parseBlindCriticResponse(res.record.rawText);
+  return {
+    provider: options.providerId,
+    modelId: res.record.actualModel,
+    actualModel: res.record.actualModel,
+    llmMode: options.mode,
+    fromCache: res.fromCache,
+    requestHash: res.record.requestHash,
+    flaggedRules: parsed.flaggedRules,
+    notes: parsed.notes,
+    proposedEco: [],
+    latencyMs: res.record.latencyMs,
+  };
+}
+
+/**
+ * Backward-compatible thin wrapper for Codex GPT 6.3-Astra blind critic.
  */
 export async function invokeCodexAstraBlindCritic(
   contract: HardwareContractDocument,
-  options: { model?: string; timeoutMs?: number } = {}
+  options: { model?: string; timeoutMs?: number; mode?: LlmMode; purpose?: string; cacheDir?: string } = {}
 ): Promise<ModelAuditProposal> {
-  const modelId = options.model ?? "gpt-6.3-astra";
-  const timeoutMs = options.timeoutMs ?? 90_000;
-  const startMs = Date.now();
-
-  const compactSummary = {
-    projectName: contract.projectName,
-    boardConstraints: contract.boardConstraints,
-    powerRails: contract.powerRails,
-    interfaces: contract.interfaces,
-    components: contract.components.map((c) => ({
-      designator: c.designator,
-      role: c.role,
-      value: c.valueText.observed,
-      mpn: c.mpn.observed,
-      resistorSpec: c.resistorSpec,
-      capacitorSpec: c.capacitorSpec,
-      regulatorSpec: c.regulatorSpec,
-      mcuSpec: c.mcuSpec,
-      usbSpec: c.usbSpec,
-      pins: c.pins.map((p) => ({
-        pin: p.pinNumber,
-        name: p.logicalName,
-        type: p.electricalType,
-        net: p.connectedNet.observed,
-      })),
-      pads: c.pcbPlacement?.pads,
-    })),
-    traces: contract.pcbPhysical?.traces,
-    dfm: contract.pcbPhysical?.dfm,
-  };
-
-  const prompt = [
-    "Do NOT run any shell commands. Perform a blind hardware audit of the following HardwareContract JSON.",
-    "Return ONLY a single raw JSON object (no markdown fences) with shape:",
-    '{"flaggedRules": ["E01_USBC_CC", ...], "notes": ["short finding 1", ...]}',
-    "Valid rule IDs: E01_USBC_CC, E02_UART_IO, E03_I2C_PULLUP, E04_POWER_TREE, E05_LDO_STABILITY, E06_DECOUPLING_3D, E07_MCU_MINSYS, E08_PIN_PAD_MAP, P09_CURRENT_CAPACITY, P10_SI_RETURN_PATH, M11_JLC_DFM, S12_BOM_SUPPLY.",
-    `Contract:\n${JSON.stringify(compactSummary)}`,
-  ].join("\n");
-
-  return new Promise((resolve, reject) => {
-    const cmd = process.platform === "win32" ? "cmd.exe" : "codex";
-    const args =
-      process.platform === "win32"
-        ? [
-            "/d",
-            "/s",
-            "/c",
-            `codex exec --ephemeral --skip-git-repo-check -s read-only -c approval_policy=never -c model_reasoning_effort=medium -m ${modelId} -`,
-          ]
-        : [
-            "exec",
-            "--ephemeral",
-            "--skip-git-repo-check",
-            "-s",
-            "read-only",
-            "-c",
-            "approval_policy=never",
-            "-c",
-            "model_reasoning_effort=medium",
-            "-m",
-            modelId,
-            "-",
-          ];
-
-    const child = spawn(cmd, args, { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
-    const outChunks: Buffer[] = [];
-    const timer = setTimeout(() => {
-      child.kill();
-      reject(new Error(`Codex blind critic timed out after ${timeoutMs}ms`));
-    }, timeoutMs);
-
-    child.stdout.on("data", (d: Buffer) => outChunks.push(d));
-    child.on("error", (e) => {
-      clearTimeout(timer);
-      reject(e);
-    });
-    child.on("close", () => {
-      clearTimeout(timer);
-      const rawText = Buffer.concat(outChunks).toString("utf8");
-      const jsonMatches = rawText.match(/\{[\s\S]*?"flaggedRules"\s*:\s*\[[\s\S]*?\}/g);
-      const candidate = jsonMatches?.at(-1);
-      if (candidate) {
-        try {
-          const parsed = JSON.parse(candidate) as { flaggedRules?: RuleDomain[]; notes?: string[] };
-          resolve({
-            provider: "openai-codex",
-            modelId,
-            flaggedRules: parsed.flaggedRules ?? [],
-            notes: parsed.notes ?? [],
-            proposedEco: [],
-            latencyMs: Date.now() - startMs,
-          });
-          return;
-        } catch {
-          // fall through
-        }
-      }
-      resolve({
-        provider: "openai-codex",
-        modelId,
-        flaggedRules: [],
-        notes: [`Raw critic output unparsed (${rawText.length} chars)`],
-        proposedEco: [],
-        latencyMs: Date.now() - startMs,
-      });
-    });
-
-    child.stdin.write(prompt, "utf8");
-    child.stdin.end();
+  return invokeBlindCritic(contract, {
+    providerId: "codex",
+    model: options.model ?? "gpt-6.3-astra",
+    mode: options.mode ?? "live",
+    purpose: options.purpose ?? "codex-blind-critic",
+    reasoningEffort: "medium",
+    timeoutMs: options.timeoutMs ?? 180_000,
+    cacheDir: options.cacheDir,
   });
+}
+
+export interface DualModelAuditOptions {
+  llmMode: LlmMode;
+  criticBProvider?: CriticBProviderId;
+  purposePrefix: string;
+  cacheDir?: string;
+  timeoutMs?: number;
+  deterministicNotesA?: string[];
+  deterministicNotesB?: string[];
+}
+
+export interface DualModelAuditResult {
+  proposalA: ModelAuditProposal;
+  proposalB: ModelAuditProposal;
+  verdict: CrossVerificationReport;
+  cacheHits: number;
+  liveCalls: number;
+}
+
+/**
+ * Runs blind dual-model verification (Model A = codex/gpt-6.3-astra, Model B = claude or agy)
+ * in `live` or `replay` mode, or honest `vemre-deterministic` verification in `off` mode.
+ */
+export async function runDualModelBlindAudit(
+  contract: HardwareContractDocument,
+  deterministicViolations: RuleViolation[],
+  deterministicEco: EcoOperation[],
+  options: DualModelAuditOptions
+): Promise<DualModelAuditResult> {
+  if (options.llmMode === "off") {
+    const flagged = [...new Set(deterministicViolations.map((v) => v.rule))];
+    const proposalA: ModelAuditProposal = {
+      provider: "vemre-deterministic",
+      modelId: "vemre-physics-primary",
+      actualModel: "vemre-physics-primary",
+      llmMode: "off",
+      flaggedRules: flagged,
+      notes:
+        options.deterministicNotesA ??
+        (deterministicViolations.length === 0
+          ? ["Deterministic VEMRE offline check (--llm=off): 0 blocking violations."]
+          : deterministicViolations.map((v) => v.title)),
+      proposedEco: deterministicEco,
+    };
+    const proposalB: ModelAuditProposal = {
+      provider: "vemre-deterministic",
+      modelId: "vemre-safety-arbiter",
+      actualModel: "vemre-safety-arbiter",
+      llmMode: "off",
+      flaggedRules: flagged,
+      notes:
+        options.deterministicNotesB ?? [
+          "Deterministic safety-invariant arbiter (--llm=off; pass --llm=replay or --llm=live for real dual-model blind review).",
+        ],
+      proposedEco: deterministicEco,
+    };
+    const verdict = arbitrateDualModelProposals(
+      contract,
+      deterministicViolations,
+      proposalA,
+      proposalB,
+      deterministicEco
+    );
+    return { proposalA, proposalB, verdict, cacheHits: 0, liveCalls: 0 };
+  }
+
+  const criticBProvider: CriticBProviderId = options.criticBProvider ?? "claude";
+  const [proposalA, proposalB] = await Promise.all([
+    invokeBlindCritic(contract, {
+      providerId: "codex",
+      model: "gpt-6.3-astra",
+      mode: options.llmMode,
+      purpose: `${options.purposePrefix}-critic-a`,
+      reasoningEffort: "medium",
+      cacheDir: options.cacheDir,
+      timeoutMs: options.timeoutMs ?? 180_000,
+    }),
+    invokeBlindCritic(contract, {
+      providerId: criticBProvider,
+      mode: options.llmMode,
+      purpose: `${options.purposePrefix}-critic-b`,
+      cacheDir: options.cacheDir,
+      timeoutMs: options.timeoutMs ?? 300_000,
+    }),
+  ]);
+
+  const verdict = arbitrateDualModelProposals(
+    contract,
+    deterministicViolations,
+    proposalA,
+    proposalB,
+    deterministicEco
+  );
+  const cacheHits = (proposalA.fromCache ? 1 : 0) + (proposalB.fromCache ? 1 : 0);
+  const liveCalls = (proposalA.fromCache ? 0 : 1) + (proposalB.fromCache ? 0 : 1);
+  return { proposalA, proposalB, verdict, cacheHits, liveCalls };
 }

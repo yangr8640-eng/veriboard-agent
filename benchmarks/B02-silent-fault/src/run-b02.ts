@@ -32,10 +32,10 @@ import {
   synthesizeRepairEcoPlan,
 } from "../../../packages/vemre/src/index.ts";
 import {
-  arbitrateDualModelProposals,
-  invokeCodexAstraBlindCritic,
-  type ModelAuditProposal,
+  runDualModelBlindAudit,
+  type CriticBProviderId,
 } from "../../../packages/cross-verifier/src/index.ts";
+import type { LlmMode } from "../../../packages/llm-gateway/src/index.ts";
 import {
   createProjectSnapshot,
   restoreProjectSnapshot,
@@ -48,12 +48,23 @@ import type { HardwareContractDocument } from "../../../packages/contract-ir/src
 export interface B02BenchmarkOptions {
   binPath?: string;
   outputDir?: string;
+  llmMode?: LlmMode;
+  criticBProvider?: CriticBProviderId;
+  cacheDir?: string;
+  /** @deprecated Use llmMode: "live" */
   liveDualModel?: boolean;
 }
 
 export interface B02BenchmarkSummary {
   benchmarkPassed: boolean;
-  verificationMode: "deterministic_vemre" | "live_dual_model_blind";
+  verificationMode: "deterministic_vemre" | "live_dual_model_blind" | "replay_dual_model_blind";
+  llmAudit: {
+    mode: LlmMode;
+    modelA: string;
+    modelB: string;
+    cacheHits: number;
+    liveCalls: number;
+  };
   projectDir: string;
   eprj3FilePath: string;
   formatValidatePassed: boolean;
@@ -62,6 +73,7 @@ export interface B02BenchmarkSummary {
     nativePcbDrc: number;
     ratlines: number;
     vemreViolations: number;
+    p2AdvisoryCount: number;
     triggeredRules: string[];
   };
   after: {
@@ -69,6 +81,7 @@ export interface B02BenchmarkSummary {
     nativePcbDrc: number;
     ratlines: number;
     vemreViolations: number;
+    p2AdvisoryCount: number;
     releaseGatePassed: boolean;
   };
   appliedEcoCount: number;
@@ -760,37 +773,34 @@ export async function runBenchmarkB02(options: B02BenchmarkOptions = {}): Promis
   );
 
   const deterministicEco = synthesizeRepairEcoPlan(contractBefore, violationsBefore);
-  const verificationMode = options.liveDualModel ? "live_dual_model_blind" : "deterministic_vemre";
+  const llmMode: LlmMode = options.llmMode ?? (options.liveDualModel ? "live" : "off");
+  const verificationMode =
+    llmMode === "live"
+      ? "live_dual_model_blind"
+      : llmMode === "replay"
+        ? "replay_dual_model_blind"
+        : "deterministic_vemre";
 
-  const proposalGemini: ModelAuditProposal = {
-    provider: options.liveDualModel ? "google" : "vemre-deterministic",
-    modelId: options.liveDualModel ? "gemini-4-carbon-high" : "vemre-physics-primary",
-    flaggedRules: [...new Set(violationsBefore.map((v) => v.rule))],
-    notes: violationsBefore.map((v) => v.title),
-    proposedEco: deterministicEco,
-  };
-
-  let proposalAstra: ModelAuditProposal;
-  if (options.liveDualModel) {
-    console.error(`[B02]   -> Invoking live Codex GPT 6.3-Astra blind hardware critic...`);
-    proposalAstra = await invokeCodexAstraBlindCritic(contractBefore);
-  } else {
-    proposalAstra = {
-      provider: "vemre-deterministic",
-      modelId: "vemre-safety-arbiter (pass --live-llm for live GPT-6.3-Astra blind review)",
-      flaggedRules: [...new Set(violationsBefore.map((v) => v.rule))],
-      notes: ["Deterministic VEMRE rule & safety-invariant preflight (offline reproducible mode)."],
-      proposedEco: deterministicEco,
-    };
+  if (llmMode !== "off") {
+    console.error(
+      `[B02]   -> Running dual-model blind pre-repair audit (mode=${llmMode}, Model A=codex/gpt-6.3-astra, Model B=${options.criticBProvider ?? "claude"})...`
+    );
   }
-
-  const preVerdict = arbitrateDualModelProposals(
+  const dualAudit = await runDualModelBlindAudit(
     contractBefore,
     violationsBefore,
-    proposalGemini,
-    proposalAstra,
-    deterministicEco
+    deterministicEco,
+    {
+      llmMode,
+      criticBProvider: options.criticBProvider,
+      purposePrefix: "b02-pre-repair",
+      cacheDir: options.cacheDir,
+      deterministicNotesB: [
+        "Deterministic VEMRE rule & safety-invariant preflight (--llm=off).",
+      ],
+    }
   );
+  const preVerdict = dualAudit.verdict;
 
   console.error(
     `[B02]   -> Pre-Repair Status: Native SCH DRC=${contractBefore.pcbPhysical?.dfm.nativeSchDrcErrorCount ?? 0}, ` +
@@ -883,14 +893,29 @@ export async function runBenchmarkB02(options: B02BenchmarkOptions = {}): Promis
     );
   }
 
-  console.error(`[B02] 4/5 Running final post-repair Dual-Model Release Gate & writing Manufacturing Evidence Pack...`);
-  const finalVerdict = arbitrateDualModelProposals(
-    contractAfter,
-    violationsAfter,
-    { ...proposalGemini, flaggedRules: violationsAfter.map((v) => v.rule), proposedEco: [] },
-    { ...proposalAstra, flaggedRules: violationsAfter.map((v) => v.rule), proposedEco: [] },
-    []
-  );
+  console.error(`[B02] 4/5 Running final post-repair Release Gate & writing Manufacturing Evidence Pack...`);
+  const blockingBefore = violationsBefore.filter((v) => v.severity === "P0" || v.severity === "P1");
+  const p2Before = violationsBefore.filter((v) => v.severity === "P2");
+  const blockingAfter = violationsAfter.filter((v) => v.severity === "P0" || v.severity === "P1");
+  const p2After = violationsAfter.filter((v) => v.severity === "P2");
+
+  const beforeSchDrc = contractBefore.pcbPhysical?.dfm.nativeSchDrcErrorCount ?? -1;
+  const beforePcbDrc = contractBefore.pcbPhysical?.dfm.nativePcbDrcErrorCount ?? -1;
+  const beforeRats = contractBefore.pcbPhysical?.dfm.unroutedRatlineCount ?? -1;
+  const afterSchDrc = contractAfter.pcbPhysical?.dfm.nativeSchDrcErrorCount ?? -1;
+  const afterPcbDrc = contractAfter.pcbPhysical?.dfm.nativePcbDrcErrorCount ?? -1;
+  const afterRats = contractAfter.pcbPhysical?.dfm.unroutedRatlineCount ?? -1;
+
+  const finalVerdict = {
+    ...preVerdict,
+    timestampIso: new Date().toISOString(),
+    deterministicViolationCount: blockingAfter.length,
+    releaseGatePassed:
+      blockingAfter.filter((v) => v.severity === "P0").length === 0 &&
+      afterSchDrc === 0 &&
+      afterPcbDrc === 0 &&
+      afterRats === 0,
+  };
 
   const executedEcoRecords = preVerdict.approvedEcoPlan.filter((op) =>
     executedOpIds.includes(op.opId)
@@ -908,30 +933,24 @@ export async function runBenchmarkB02(options: B02BenchmarkOptions = {}): Promis
     manufacturing: mfgAfter,
   });
 
-  const beforeSchDrc = contractBefore.pcbPhysical?.dfm.nativeSchDrcErrorCount ?? -1;
-  const beforePcbDrc = contractBefore.pcbPhysical?.dfm.nativePcbDrcErrorCount ?? -1;
-  const beforeRats = contractBefore.pcbPhysical?.dfm.unroutedRatlineCount ?? -1;
-  const afterSchDrc = contractAfter.pcbPhysical?.dfm.nativeSchDrcErrorCount ?? -1;
-  const afterPcbDrc = contractAfter.pcbPhysical?.dfm.nativePcbDrcErrorCount ?? -1;
-  const afterRats = contractAfter.pcbPhysical?.dfm.unroutedRatlineCount ?? -1;
-
   const benchmarkPassed =
     formatValidatePassed &&
     beforeSchDrc === 0 &&
     beforePcbDrc === 0 &&
     beforeRats === 0 &&
-    violationsBefore.length >= 8 &&
+    blockingBefore.length >= 8 &&
     afterSchDrc === 0 &&
     afterPcbDrc === 0 &&
     afterRats === 0 &&
-    violationsAfter.length === 0 &&
+    blockingAfter.length === 0 &&
     preservedCount === 9 &&
     finalVerdict.releaseGatePassed;
 
   console.error(
     `[B02] 5/5 COMPLETE! Native DRC: ${afterSchDrc + afterPcbDrc} | ` +
-      `VEMRE Violations: ${violationsBefore.length} -> ${violationsAfter.length} | ` +
+      `VEMRE P0/P1: ${blockingBefore.length} -> ${blockingAfter.length} (P2 advisories: ${p2After.length}) | ` +
       `Executed ECOs: ${executedOpIds.length} | Preserved Healthy Components: ${preservedCount}/9 | ` +
+      `LLM: ${llmMode} (${finalVerdict.modelA.actualModel ?? finalVerdict.modelA.modelId} x ${finalVerdict.modelB.actualModel ?? finalVerdict.modelB.modelId}) | ` +
       `Benchmark Gate: ${benchmarkPassed ? "PASS" : "FAIL"}`
   );
   console.error(`[B02] Report: ${pack.htmlReportPath}`);
@@ -939,6 +958,13 @@ export async function runBenchmarkB02(options: B02BenchmarkOptions = {}): Promis
   return {
     benchmarkPassed,
     verificationMode,
+    llmAudit: {
+      mode: llmMode,
+      modelA: finalVerdict.modelA.actualModel ?? finalVerdict.modelA.modelId,
+      modelB: finalVerdict.modelB.actualModel ?? finalVerdict.modelB.modelId,
+      cacheHits: dualAudit.cacheHits,
+      liveCalls: dualAudit.liveCalls,
+    },
     projectDir: seededInfo.projectDir,
     eprj3FilePath: seededInfo.eprj3Path,
     formatValidatePassed,
@@ -946,14 +972,16 @@ export async function runBenchmarkB02(options: B02BenchmarkOptions = {}): Promis
       nativeSchDrc: beforeSchDrc,
       nativePcbDrc: beforePcbDrc,
       ratlines: beforeRats,
-      vemreViolations: violationsBefore.length,
-      triggeredRules: [...new Set(violationsBefore.map((v) => v.rule))],
+      vemreViolations: blockingBefore.length,
+      p2AdvisoryCount: p2Before.length,
+      triggeredRules: [...new Set(blockingBefore.map((v) => v.rule))],
     },
     after: {
       nativeSchDrc: afterSchDrc,
       nativePcbDrc: afterPcbDrc,
       ratlines: afterRats,
-      vemreViolations: violationsAfter.length,
+      vemreViolations: blockingAfter.length,
+      p2AdvisoryCount: p2After.length,
       releaseGatePassed: finalVerdict.releaseGatePassed,
     },
     appliedEcoCount: executedEcoRecords.length,

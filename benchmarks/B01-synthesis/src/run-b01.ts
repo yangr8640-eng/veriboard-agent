@@ -38,10 +38,10 @@ import {
 } from "../../../packages/project-reader/src/index.ts";
 import { createDefaultVemreEngine } from "../../../packages/vemre/src/index.ts";
 import {
-  arbitrateDualModelProposals,
-  invokeCodexAstraBlindCritic,
-  type ModelAuditProposal,
+  runDualModelBlindAudit,
+  type CriticBProviderId,
 } from "../../../packages/cross-verifier/src/index.ts";
+import type { LlmMode } from "../../../packages/llm-gateway/src/index.ts";
 import {
   exportManufacturingAndScreenshots,
   writeEvidencePack,
@@ -51,12 +51,23 @@ export interface B01BenchmarkOptions {
   binPath?: string;
   outputDir?: string;
   promptText?: string;
+  llmMode?: LlmMode;
+  criticBProvider?: CriticBProviderId;
+  cacheDir?: string;
+  /** @deprecated Use llmMode: "live" */
   liveDualModel?: boolean;
 }
 
 export interface B01BenchmarkSummary {
   benchmarkPassed: boolean;
-  verificationMode: "deterministic_vemre" | "live_dual_model_blind";
+  verificationMode: "deterministic_vemre" | "live_dual_model_blind" | "replay_dual_model_blind";
+  llmAudit: {
+    mode: LlmMode;
+    modelA: string;
+    modelB: string;
+    cacheHits: number;
+    liveCalls: number;
+  };
   projectDir: string;
   eprj3FilePath: string;
   preflightPassed: boolean;
@@ -80,6 +91,8 @@ export interface B01BenchmarkSummary {
     nativePcbDrc: number;
     ratlines: number;
     vemreViolations: number;
+    p2AdvisoryCount: number;
+    e09ViolationCount: number;
     releaseGatePassed: boolean;
   };
   htmlReportPath: string;
@@ -168,10 +181,12 @@ export async function runBenchmarkB01(
     { path: synthesized.eprj3Path }
   );
 
-  // Filter out informational P2 extended-library advisory in B01 (addressed explicitly in B03 SMT optimization)
+  // Separate P0/P1 blocking violations from P2 advisories (e.g. extended-library hints or E09)
   const blockingOrMajorViolations = violations.filter(
     (v) => v.severity === "P0" || v.severity === "P1"
   );
+  const p2Advisories = violations.filter((v) => v.severity === "P2");
+  const e09Violations = violations.filter((v) => v.rule === "E09_USB_ESD");
 
   const reqCoverage = verifySynthesizedContractAgainstRequirements(
     requiredContract,
@@ -179,39 +194,38 @@ export async function runBenchmarkB01(
     blockingOrMajorViolations
   );
 
-  const verificationMode = options.liveDualModel ? "live_dual_model_blind" : "deterministic_vemre";
-  const proposalGemini: ModelAuditProposal = {
-    provider: options.liveDualModel ? "google" : "vemre-deterministic",
-    modelId: options.liveDualModel ? "gemini-4-carbon-high" : "vemre-physics-primary",
-    flaggedRules: [...new Set(blockingOrMajorViolations.map((v) => v.rule))],
-    notes:
-      blockingOrMajorViolations.length === 0
-        ? ["Zero P0/P1 hardware semantic violations on independent post-synthesis readback."]
-        : blockingOrMajorViolations.map((v) => v.title),
-    proposedEco: [],
-  };
+  const llmMode: LlmMode = options.llmMode ?? (options.liveDualModel ? "live" : "off");
+  const verificationMode =
+    llmMode === "live"
+      ? "live_dual_model_blind"
+      : llmMode === "replay"
+        ? "replay_dual_model_blind"
+        : "deterministic_vemre";
 
-  let proposalAstra: ModelAuditProposal;
-  if (options.liveDualModel) {
-    console.error(`[B01]   -> Invoking live Codex GPT 6.3-Astra blind post-synthesis hardware critic...`);
-    proposalAstra = await invokeCodexAstraBlindCritic(verifiedContract);
-  } else {
-    proposalAstra = {
-      provider: "vemre-deterministic",
-      modelId: "vemre-safety-arbiter (pass --live-llm for live GPT-6.3-Astra blind review)",
-      flaggedRules: [...new Set(blockingOrMajorViolations.map((v) => v.rule))],
-      notes: ["Deterministic closed-loop readback & requirement coverage verification."],
-      proposedEco: [],
-    };
+  if (llmMode !== "off") {
+    console.error(
+      `[B01]   -> Running dual-model blind post-synthesis audit (mode=${llmMode}, Model A=codex/gpt-6.3-astra, Model B=${options.criticBProvider ?? "claude"})...`
+    );
   }
-
-  const finalVerdict = arbitrateDualModelProposals(
+  const dualAudit = await runDualModelBlindAudit(
     verifiedContract,
     blockingOrMajorViolations,
-    proposalGemini,
-    proposalAstra,
-    []
+    [],
+    {
+      llmMode,
+      criticBProvider: options.criticBProvider,
+      purposePrefix: "b01-post-synthesis",
+      cacheDir: options.cacheDir,
+      deterministicNotesA:
+        blockingOrMajorViolations.length === 0
+          ? ["Zero P0/P1 hardware semantic violations on independent post-synthesis readback."]
+          : blockingOrMajorViolations.map((v) => v.title),
+      deterministicNotesB: [
+        "Deterministic closed-loop readback & requirement coverage verification (--llm=off).",
+      ],
+    }
   );
+  const finalVerdict = dualAudit.verdict;
 
   const pack = await writeEvidencePack({
     outputDir,
@@ -219,7 +233,7 @@ export async function runBenchmarkB01(
     contractBefore: requiredContract,
     contractAfter: verifiedContract,
     violationsBefore: [],
-    violationsAfter: blockingOrMajorViolations,
+    violationsAfter: violations,
     appliedEco: [],
     crossVerification: finalVerdict,
     manufacturing: mfg,
@@ -241,6 +255,7 @@ export async function runBenchmarkB01(
     pcbDrc === 0 &&
     ratlines === 0 &&
     blockingOrMajorViolations.length === 0 &&
+    e09Violations.length === 0 &&
     finalVerdict.releaseGatePassed &&
     Boolean(mfg.bomCsvPath) &&
     Boolean(mfg.pickAndPlaceCsvPath) &&
@@ -249,7 +264,8 @@ export async function runBenchmarkB01(
   console.error(
     `[B01] 5/5 COMPLETE! Board: ${measuredW}x${measuredH}mm (<=${spec.maxWidthMm}x${spec.maxHeightMm}mm) | ` +
       `Req Coverage: ${reqCoverage.verifiedClauses}/${reqCoverage.totalClauses} (${reqCoverage.coveragePct}%) | ` +
-      `Native SCH/PCB DRC: ${schDrc + pcbDrc} | Ratlines: ${ratlines} | VEMRE P0/P1: ${blockingOrMajorViolations.length} | ` +
+      `Native SCH/PCB DRC: ${schDrc + pcbDrc} | Ratlines: ${ratlines} | VEMRE P0/P1: ${blockingOrMajorViolations.length} (P2: ${p2Advisories.length}, E09: ${e09Violations.length}) | ` +
+      `LLM: ${llmMode} (${finalVerdict.modelA.actualModel ?? finalVerdict.modelA.modelId} x ${finalVerdict.modelB.actualModel ?? finalVerdict.modelB.modelId}) | ` +
       `Benchmark Gate: ${benchmarkPassed ? "PASS" : "FAIL"}`
   );
   console.error(`[B01] Report: ${pack.htmlReportPath}`);
@@ -257,6 +273,13 @@ export async function runBenchmarkB01(
   return {
     benchmarkPassed,
     verificationMode,
+    llmAudit: {
+      mode: llmMode,
+      modelA: finalVerdict.modelA.actualModel ?? finalVerdict.modelA.modelId,
+      modelB: finalVerdict.modelB.actualModel ?? finalVerdict.modelB.modelId,
+      cacheHits: dualAudit.cacheHits,
+      liveCalls: dualAudit.liveCalls,
+    },
     projectDir: synthesized.projectDir,
     eprj3FilePath: synthesized.eprj3Path,
     preflightPassed: preflight.passed,
@@ -280,6 +303,8 @@ export async function runBenchmarkB01(
       nativePcbDrc: pcbDrc,
       ratlines,
       vemreViolations: blockingOrMajorViolations.length,
+      p2AdvisoryCount: p2Advisories.length,
+      e09ViolationCount: e09Violations.length,
       releaseGatePassed: finalVerdict.releaseGatePassed,
     },
     htmlReportPath: pack.htmlReportPath,
