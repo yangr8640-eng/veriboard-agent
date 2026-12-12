@@ -1,0 +1,192 @@
+{
+  "correctedLcsc": "C223066",
+  "errors": [
+    "batchSearch:unexpected batch-search response shape: \"result.lists\" is not an array"
+  ],
+  "expectedMpn": "NR5040T100M",
+  "geometryHash": "c97169c79739f6072ce803aab42e5ca3e537115d64d0d5987aba18c2ced6aa7d",
+  "group": "P",
+  "lookupForm": "array",
+  "matchCount": 1,
+  "matches": [
+    {
+      "classification": [
+        "电感/线圈/变压器",
+        "功率电感"
+      ],
+      "description": "电感值:10uH;精度:±20%;额定电流:2.1A;饱和电流(Isat):2.3A;类型:-;",
+      "footprint": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "SMD,4.9x4.9mm",
+        "uuid": "323593fb815c406a9730de91c12679e7"
+      },
+      "footprintGeometry": {
+        "bodyBBox": {
+          "maxX": 101.456,
+          "maxY": 101.458,
+          "minX": -101.456,
+          "minY": -101.458
+        },
+        "courtyardBBox": null,
+        "fullBBox": {
+          "maxX": 101.456,
+          "maxY": 101.458,
+          "minX": -101.456,
+          "minY": -101.458
+        },
+        "pads": [
+          {
+            "bbox": {
+              "maxX": -41.33749999999999,
+              "maxY": 78.74,
+              "minX": -100.3925,
+              "minY": -78.74
+            },
+            "height": 157.48,
+            "layerIds": [
+              1
+            ],
+            "padId": "e9",
+            "padNumber": "1",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 59.055,
+            "x": -70.865,
+            "y": 0
+          },
+          {
+            "bbox": {
+              "maxX": 100.3925,
+              "maxY": 78.74,
+              "minX": 41.33749999999999,
+              "minY": -78.74
+            },
+            "height": 157.48,
+            "layerIds": [
+              1
+            ],
+            "padId": "e10",
+            "padNumber": "2",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 59.055,
+            "x": 70.865,
+            "y": 0
+          }
+        ],
+        "uuid": "323593fb815c406a9730de91c12679e7"
+      },
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "manufacturer": "TAIYO YUDEN(太诱)",
+      "manufacturerId": "NR5040T100M",
+      "name": "NR5040T100M",
+      "subPartNames": [
+        "NR5040T100M.1"
+      ],
+      "supplierId": "C223066",
+      "symbol": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "NR5040T100M",
+        "uuid": "a46770f5036045b699253801ec6e09d4"
+      },
+      "symbolGeometry": {
+        "bodyBBox": {
+          "maxX": 17.185445319907046,
+          "maxY": 0.4500074089929822,
+          "minX": -17.399485289988547,
+          "minY": -4.859512194931108
+        },
+        "fullBBox": {
+          "maxX": 20,
+          "maxY": 0.4500074089929822,
+          "minX": -20,
+          "minY": -4.859512194931108
+        },
+        "pins": [
+          {
+            "direction": "Undefined",
+            "length": 3,
+            "pinId": "e3",
+            "pinName": "2",
+            "pinNumber": "2",
+            "rotation": 0,
+            "side": "right",
+            "x": 20,
+            "y": 0
+          },
+          {
+            "direction": "Undefined",
+            "length": 3,
+            "pinId": "e7",
+            "pinName": "1",
+            "pinNumber": "1",
+            "rotation": 180,
+            "side": "left",
+            "x": -20,
+            "y": 0
+          }
+        ],
+        "subPartName": "NR5040T100M.1",
+        "uuid": "a46770f5036045b699253801ec6e09d4"
+      },
+      "uuid": "f55d53f8ef954b138a6afa46025c3f1d"
+    }
+  ],
+  "rawShape": {
+    "firstElemKeys": [
+      "uuid",
+      "libraryUuid",
+      "classification",
+      "ordinal",
+      "name",
+      "symbolName",
+      "symbolUuid",
+      "symbol",
+      "footprintName",
+      "footprintUuid",
+      "footprint",
+      "model3DName",
+      "model3DUuid",
+      "model3D",
+      "imageUuid"
+    ],
+    "isArray": true,
+    "length": 1,
+    "topKeys": [],
+    "typeof": "object"
+  },
+  "requestedLcsc": "C223066",
+  "resolvedLcsc": "C223066",
+  "reverseSearchCandidates": [
+    {
+      "footprint": "IND-SMD_L4.9-W4.9_NRS50XX",
+      "lcsc": "C223066",
+      "mpn": "NR5040T100M",
+      "uuid": "f55d53f8ef954b138a6afa46025c3f1d"
+    },
+    {
+      "footprint": "IND-SMD_L5.0-W5.0",
+      "lcsc": "C42428048",
+      "mpn": "ZENR5040T100M-10uH",
+      "uuid": "87eeb01627d248b8afd25cf9d3bad358"
+    },
+    {
+      "footprint": "IND-SMD_L5.0-W5.0_MNR5040T",
+      "lcsc": "C18222068",
+      "mpn": "MNR5040T100MT",
+      "uuid": "0fb2cfd5a25d4cb8a871d1e5217dfdb4"
+    },
+    {
+      "footprint": "IND-SMD_L5.0-W5.0-LQH5BPN1R5NT0L",
+      "lcsc": "C7427121",
+      "mpn": "ANR5040T100M",
+      "uuid": "3a20a1e44ed342adad70a1116b64d994"
+    }
+  ],
+  "schemaVersion": 1,
+  "status": "ok"
+}

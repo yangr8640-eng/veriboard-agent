@@ -1,0 +1,174 @@
+{
+  "correctedLcsc": "C84608",
+  "errors": [
+    "batchSearch:unexpected batch-search response shape: \"result.lists\" is not an array"
+  ],
+  "expectedMpn": "SWPA5040S100MT",
+  "geometryHash": "8f4d715775e2a945a02a8e06eb9dfa3a5fe677948231a5d517ead80989cfa0dd",
+  "group": "P",
+  "lookupForm": "array",
+  "matchCount": 1,
+  "matches": [
+    {
+      "classification": [
+        "电感/线圈/变压器",
+        "功率电感"
+      ],
+      "description": "电感值:10uH;精度:±20%;额定电流:2.1A;饱和电流(Isat):2.9A;类型:-;",
+      "footprint": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "SMD,5x5mm",
+        "uuid": "4de6e59045f34c7ba2f10b79ca46f622"
+      },
+      "footprintGeometry": {
+        "bodyBBox": {
+          "maxX": 102.457,
+          "maxY": 102.457,
+          "minX": -102.457,
+          "minY": -102.457
+        },
+        "courtyardBBox": null,
+        "fullBBox": {
+          "maxX": 120.55099999999999,
+          "maxY": 102.457,
+          "minX": -120.55099999999999,
+          "minY": -102.457
+        },
+        "pads": [
+          {
+            "bbox": {
+              "maxX": 120.55099999999999,
+              "maxY": 83.071,
+              "minX": 36.928999999999995,
+              "minY": -83.071
+            },
+            "height": 166.142,
+            "layerIds": [
+              1
+            ],
+            "padId": "e10",
+            "padNumber": "1",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 83.622,
+            "x": 78.74,
+            "y": 0
+          },
+          {
+            "bbox": {
+              "maxX": -36.928999999999995,
+              "maxY": 83.071,
+              "minX": -120.55099999999999,
+              "minY": -83.071
+            },
+            "height": 166.142,
+            "layerIds": [
+              1
+            ],
+            "padId": "e11",
+            "padNumber": "2",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 83.622,
+            "x": -78.74,
+            "y": 0
+          }
+        ],
+        "uuid": "4de6e59045f34c7ba2f10b79ca46f622"
+      },
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "manufacturer": "Sunlord(顺络)",
+      "manufacturerId": "SWPA5040S100MT",
+      "name": "SWPA5040S100MT",
+      "subPartNames": [
+        "SWPA5040S100MT.1"
+      ],
+      "supplierId": "C84608",
+      "symbol": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "SWPA5040S100MT",
+        "uuid": "87da34e12ffa433baf59545f7de643c3"
+      },
+      "symbolGeometry": {
+        "bodyBBox": {
+          "maxX": 17.185445319907032,
+          "maxY": 0.45000740899298464,
+          "minX": -17.399485289988565,
+          "minY": -4.859512194931049
+        },
+        "fullBBox": {
+          "maxX": 20,
+          "maxY": 0.45000740899298464,
+          "minX": -20,
+          "minY": -4.859512194931049
+        },
+        "pins": [
+          {
+            "direction": "Undefined",
+            "length": 3,
+            "pinId": "e3",
+            "pinName": "2",
+            "pinNumber": "2",
+            "rotation": 0,
+            "side": "right",
+            "x": 20,
+            "y": 0
+          },
+          {
+            "direction": "Undefined",
+            "length": 3,
+            "pinId": "e7",
+            "pinName": "1",
+            "pinNumber": "1",
+            "rotation": 180,
+            "side": "left",
+            "x": -20,
+            "y": 0
+          }
+        ],
+        "subPartName": "SWPA5040S100MT.1",
+        "uuid": "87da34e12ffa433baf59545f7de643c3"
+      },
+      "uuid": "481100b8dce045b1a470e9ad3c162d23"
+    }
+  ],
+  "rawShape": {
+    "firstElemKeys": [
+      "uuid",
+      "libraryUuid",
+      "classification",
+      "ordinal",
+      "name",
+      "symbolName",
+      "symbolUuid",
+      "symbol",
+      "footprintName",
+      "footprintUuid",
+      "footprint",
+      "model3DName",
+      "model3DUuid",
+      "model3D",
+      "imageUuid"
+    ],
+    "isArray": true,
+    "length": 1,
+    "topKeys": [],
+    "typeof": "object"
+  },
+  "requestedLcsc": "C84608",
+  "resolvedLcsc": "C84608",
+  "reverseSearchCandidates": [
+    {
+      "footprint": "IND-SMD_L5.0-W5.0",
+      "lcsc": "C84608",
+      "mpn": "SWPA5040S100MT",
+      "uuid": "481100b8dce045b1a470e9ad3c162d23"
+    }
+  ],
+  "schemaVersion": 1,
+  "status": "ok"
+}

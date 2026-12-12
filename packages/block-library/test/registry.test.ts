@@ -57,7 +57,9 @@ describe("@veriboard/block-library", () => {
         assert.match(cand.lcsc, /^C\d+$/, `Invalid LCSC part number ${cand.lcsc} in ${block.id}`);
         assert.equal(cand.state, "seed", `Initial candidate state must be "seed" for ${cand.lcsc}`);
         assert.ok(
-          cand.specSource === "existing_contract" || cand.specSource === "pending_datasheet",
+          cand.specSource === "existing_contract" ||
+            cand.specSource === "datasheet_cited" ||
+            cand.specSource === "pending_datasheet",
           `Invalid specSource on ${cand.lcsc}`
         );
         assert.ok(cand.evidence.length > 0, `Candidate ${cand.lcsc} must carry non-empty evidence`);
@@ -65,12 +67,23 @@ describe("@veriboard/block-library", () => {
         for (const sel of cand.selectors) {
           assert.ok(sel.evidence.length > 0, `PinSelector ${cand.lcsc}.${sel.logical} must carry evidence`);
         }
-        // Pending datasheet parts must not fabricate regulator/capacitor/resistor specs
+        // Pending datasheet parts must not fabricate regulator or inductor specs
         if (cand.specSource === "pending_datasheet") {
           assert.equal(
             cand.regulatorSpec,
             undefined,
             `Pending-datasheet candidate ${cand.lcsc} must not hardcode regulatorSpec`
+          );
+          assert.equal(
+            cand.inductorSpec,
+            undefined,
+            `Pending-datasheet candidate ${cand.lcsc} must not hardcode inductorSpec`
+          );
+        }
+        if (cand.specSource === "datasheet_cited") {
+          assert.ok(
+            cand.evidence.some((e) => e.sourceType === "datasheet" && e.documentId.includes("http")),
+            `datasheet_cited candidate ${cand.lcsc} must cite official datasheet URL`
           );
         }
       }

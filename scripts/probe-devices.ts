@@ -65,6 +65,15 @@ export const PROBE_CATALOG: ProbeSpecEntry[] = [
   { lcsc: "C49257", group: "P", expectedMpn: null, searchHint: "2.54 1x4P 排针" },
   { lcsc: "C2286", group: "P", expectedMpn: null, searchHint: "0603 红色 LED" },
   { lcsc: "C513981", group: "P", expectedMpn: "TPD2E2U06DRLR", searchHint: "TPD2E2U06DRLR" },
+
+  // Buck passives (real non-C99 LCSC IDs verified via MPN probe)
+  { lcsc: "C38117", group: "P", expectedMpn: "SWPA4030S100MT", searchHint: "SWPA4030S100MT" },
+  { lcsc: "C84608", group: "P", expectedMpn: "SWPA5040S100MT", searchHint: "SWPA5040S100MT" },
+  { lcsc: "C223066", group: "P", expectedMpn: "NR5040T100M", searchHint: "NR5040T100M" },
+  { lcsc: "C83475", group: "P", expectedMpn: "SWPA4030S150MT", searchHint: "SWPA4030S150MT" },
+  { lcsc: "C45783", group: "P", expectedMpn: "CL21A226MAQNNNE", searchHint: "CL21A226MAQNNNE" },
+  { lcsc: "C23058", group: "P", expectedMpn: "0603WAF4532T5E", searchHint: "0603WAF4532T5E" },
+  { lcsc: "C14890", group: "P", expectedMpn: "0603WAF7322T5E", searchHint: "0603WAF7322T5E" },
 ];
 
 export const BUCK_DISCOVERY_QUERIES = [
@@ -322,7 +331,10 @@ async function probeSingleLcsc(lcscId) {
 
 const out = [];
 for (const entry of entries) {
-  const probed = await probeSingleLcsc(entry.lcsc);
+  const isMpnSearch = entry.lcsc.startsWith('MPN:');
+  const probed = isMpnSearch
+    ? { lcsc: entry.lcsc, lookupForm: 'mpn_search', rawShape: null, matchCount: 0, matches: [], errors: [] }
+    : await probeSingleLcsc(entry.lcsc);
   const primary = probed.matches[0] || null;
   const actualMpn = primary ? (primary.manufacturerId || primary.name) : '';
   const matchedExpected = primary !== null && mpnMatches(actualMpn, entry.expectedMpn);
@@ -339,12 +351,12 @@ for (const entry of entries) {
       try {
         const groups = await eda.lib_Device.batchSearchDevices({
           uid: 'lcsc',
-          queries: [{ wd: queryWd, limit: 5 }],
+          queries: [{ wd: queryWd, limit: 10 }],
         });
         devices = (groups && groups[0] && Array.isArray(groups[0].devices)) ? groups[0].devices : [];
       } catch (batchErr) {
         probed.errors.push('batchSearch:' + String(batchErr && batchErr.message ? batchErr.message : batchErr));
-        const fallback = await eda.lib_Device.search(queryWd, sysLib, undefined, undefined, 5, 1);
+        const fallback = await eda.lib_Device.search(queryWd, sysLib, undefined, undefined, 10, 1);
         devices = Array.isArray(fallback) ? fallback : [];
       }
       for (const d of devices) {
@@ -358,7 +370,7 @@ for (const entry of entries) {
         const dOther = dProp.otherProperty || d.otherProperty || {};
         const candLcsc = String(dProp.supplierId || d.supplierId || dOther['Supplier Part'] || '');
         const candMpn = String(dProp.manufacturerId || d.manufacturerId || d.displayTitle || d.name || '');
-        const candFp = String((d.footprint && (d.footprint.displayTitle || d.footprint.name)) || d.footprintName || dOther['Footprint'] || '');
+        const candFp = String((d.footprint && (d.footprint.displayTitle || d.footprint.name)) || d.footprintName || dOther['Supplier Footprint'] || '');
         reverseSearchCandidates.push({
           lcsc: candLcsc,
           mpn: candMpn,
@@ -367,12 +379,12 @@ for (const entry of entries) {
         });
       }
       const exactCand = reverseSearchCandidates.find(
-        (c) => /^C\\d+$/.test(c.lcsc) && (entry.expectedMpn ? mpnMatches(c.mpn, entry.expectedMpn) : true)
+        (c) => /^C\\d+$/.test(c.lcsc) && !/^C99/i.test(c.lcsc) && (entry.expectedMpn ? mpnMatches(c.mpn, entry.expectedMpn) : true)
       );
       if (exactCand && exactCand.lcsc !== entry.lcsc) {
         correctedLcsc = exactCand.lcsc;
         correctedProbe = await probeSingleLcsc(correctedLcsc);
-        status = correctedProbe.matchCount > 0 ? 'corrected' : 'not_found';
+        status = correctedProbe.matchCount > 0 ? (isMpnSearch ? 'ok' : 'corrected') : 'not_found';
       } else if (!primary) {
         status = 'not_found';
       } else {
@@ -765,9 +777,19 @@ async function main() {
       errors: [...(item.probed?.errors ?? []), ...(item.correctedProbe?.errors ?? [])],
     };
 
-    const filePath = resolve(SNAPSHOT_DIR, `${item.requestedLcsc}.json`);
-    await writeSafeJson(filePath, snapshot);
-    writtenLcsc.add(item.requestedLcsc);
+    const targetFileLcsc = item.requestedLcsc.startsWith("MPN:")
+      ? item.correctedLcsc
+      : item.requestedLcsc;
+
+    if (targetFileLcsc) {
+      const filePath = resolve(SNAPSHOT_DIR, `${targetFileLcsc}.json`);
+      await writeSafeJson(filePath, {
+        ...snapshot,
+        requestedLcsc: targetFileLcsc,
+        resolvedLcsc: targetFileLcsc,
+      });
+      writtenLcsc.add(targetFileLcsc);
+    }
 
     if (item.correctedLcsc && !writtenLcsc.has(item.correctedLcsc)) {
       const corrSnapshot = {

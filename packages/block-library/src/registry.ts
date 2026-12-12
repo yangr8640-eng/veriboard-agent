@@ -12,6 +12,7 @@ import {
   LED_CANDIDATES,
   MCU_CANDIDATES,
   PASSIVE_CAPACITOR_CANDIDATES,
+  PASSIVE_INDUCTOR_CANDIDATES,
   PASSIVE_RESISTOR_CANDIDATES,
   USB_C_SINK_CANDIDATES,
   USB_ESD_CANDIDATES,
@@ -29,6 +30,9 @@ import {
   USB_UART_SUPPORT_RULES,
 } from "./support.ts";
 import type { BlockId, FunctionalBlock } from "./types.ts";
+
+export const DC_INPUT_PINOUT_TOKENS = ["VIN", "GND", "NC"] as const;
+export const UART_HEADER_PINOUT_TOKENS = ["GND", "TXD", "RXD", "VREF", "NC"] as const;
 
 export const FUNCTIONAL_BLOCKS: readonly FunctionalBlock[] = [
   {
@@ -322,6 +326,7 @@ export const FUNCTIONAL_BLOCKS: readonly FunctionalBlock[] = [
     ],
     parameters: {
       nominalVoltageV: { type: "number", default: 12, min: 6, max: 24, unit: "V", required: true },
+      pinout: { type: "string", default: "VIN,VIN,GND,GND", required: false },
     },
     candidates: HEADER_4P_CANDIDATES,
     selection: {
@@ -351,6 +356,7 @@ export const FUNCTIONAL_BLOCKS: readonly FunctionalBlock[] = [
     parameters: {
       exposeVref: { type: "boolean", default: true, required: true },
       pitchMm: { type: "number", default: 2.54, choices: [2.54], unit: "mm", required: false },
+      pinout: { type: "string", default: "GND,TXD,RXD,VREF", required: false },
     },
     candidates: HEADER_UART_CANDIDATES,
     selection: {
@@ -446,6 +452,11 @@ export function listAllUniqueCandidates() {
       } else {
         byLcsc.set(cand.lcsc, { blockIds: [block.id], candidate: cand });
       }
+    }
+  }
+  for (const ind of PASSIVE_INDUCTOR_CANDIDATES) {
+    if (!byLcsc.has(ind.lcsc)) {
+      byLcsc.set(ind.lcsc, { blockIds: ["buck"], candidate: ind });
     }
   }
   return [...byLcsc.values()];

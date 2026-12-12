@@ -1,0 +1,180 @@
+{
+  "correctedLcsc": "C45783",
+  "errors": [
+    "batchSearch:unexpected batch-search response shape: \"result.lists\" is not an array"
+  ],
+  "expectedMpn": "CL21A226MAQNNNE",
+  "geometryHash": "a619156e064041295a966da348dd63145df9c5accb6105ec7378f11c181be884",
+  "group": "P",
+  "lookupForm": "array",
+  "matchCount": 1,
+  "matches": [
+    {
+      "classification": [
+        "电容",
+        "贴片电容(MLCC)"
+      ],
+      "description": "容值:22uF;精度:±20%;额定电压:25V;温度系数:X5R;",
+      "footprint": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "0805",
+        "uuid": "ccb32feceadc4298b406326a506ce8e7"
+      },
+      "footprintGeometry": {
+        "bodyBBox": {
+          "maxX": 80.307,
+          "maxY": 38.575,
+          "minX": -80.307,
+          "minY": -38.575
+        },
+        "courtyardBBox": null,
+        "fullBBox": {
+          "maxX": 80.307,
+          "maxY": 38.575,
+          "minX": -80.307,
+          "minY": -38.575
+        },
+        "pads": [
+          {
+            "bbox": {
+              "maxX": 67.126,
+              "maxY": 26.575,
+              "minX": 11.613999999999997,
+              "minY": -26.575
+            },
+            "height": 53.15,
+            "layerIds": [
+              1
+            ],
+            "padId": "e15",
+            "padNumber": "2",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 55.512,
+            "x": 39.37,
+            "y": 0
+          },
+          {
+            "bbox": {
+              "maxX": -11.613999999999997,
+              "maxY": 26.575,
+              "minX": -67.126,
+              "minY": -26.575
+            },
+            "height": 53.15,
+            "layerIds": [
+              1
+            ],
+            "padId": "e16",
+            "padNumber": "1",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 55.512,
+            "x": -39.37,
+            "y": 0
+          }
+        ],
+        "uuid": "ccb32feceadc4298b406326a506ce8e7"
+      },
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "manufacturer": "SAMSUNG(三星)",
+      "manufacturerId": "CL21A226MAQNNNE",
+      "name": "CL21A226MAQNNNE",
+      "subPartNames": [
+        "CL21A226MAQNNNE.1"
+      ],
+      "supplierId": "C45783",
+      "symbol": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "CL21A226MAQNNNE",
+        "uuid": "a945ad0780e84529829fad9eef7941b6"
+      },
+      "symbolGeometry": {
+        "bodyBBox": {
+          "maxX": 10.5,
+          "maxY": 8.5,
+          "minX": -10.5,
+          "minY": -8.5
+        },
+        "fullBBox": {
+          "maxX": 20,
+          "maxY": 8.5,
+          "minX": -20,
+          "minY": -8.5
+        },
+        "pins": [
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e4",
+            "pinName": "1",
+            "pinNumber": "1",
+            "rotation": 180,
+            "side": "left",
+            "x": -20,
+            "y": 0
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e10",
+            "pinName": "2",
+            "pinNumber": "2",
+            "rotation": 0,
+            "side": "right",
+            "x": 20,
+            "y": 0
+          }
+        ],
+        "subPartName": "CL21A226MAQNNNE.1",
+        "uuid": "a945ad0780e84529829fad9eef7941b6"
+      },
+      "uuid": "159c3da60be9490abf4e97599788a0d5"
+    }
+  ],
+  "rawShape": {
+    "firstElemKeys": [
+      "uuid",
+      "libraryUuid",
+      "classification",
+      "ordinal",
+      "name",
+      "symbolName",
+      "symbolUuid",
+      "symbol",
+      "footprintName",
+      "footprintUuid",
+      "footprint",
+      "model3DName",
+      "model3DUuid",
+      "model3D",
+      "imageUuid"
+    ],
+    "isArray": true,
+    "length": 1,
+    "topKeys": [],
+    "typeof": "object"
+  },
+  "requestedLcsc": "C45783",
+  "resolvedLcsc": "C45783",
+  "reverseSearchCandidates": [
+    {
+      "footprint": "C0805",
+      "lcsc": "C45783",
+      "mpn": "CL21A226MAQNNNE",
+      "uuid": "159c3da60be9490abf4e97599788a0d5"
+    },
+    {
+      "footprint": "C0805",
+      "lcsc": "C2922481",
+      "mpn": "CL21A226MAQNNNE-(作废)",
+      "uuid": "97f828644c2d4797924fe632ced581de"
+    }
+  ],
+  "schemaVersion": 1,
+  "status": "ok"
+}

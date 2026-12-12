@@ -115,6 +115,17 @@ export interface RegulatorElectricalSpec {
   maxOutputEsrOhm?: number;
   thetaJaCPerW?: number;
   maxJunctionTempC?: number;
+  efficiencyMinPct?: number;
+  switchingFreqKhz?: number;
+  vrefV?: number;
+  quiescentCurrentUa?: number;
+  maxInputV?: number;
+}
+
+export interface InductorElectricalSpec {
+  inductanceUh: number;
+  saturationCurrentMa: number;
+  dcrMohm: number;
 }
 
 export interface McuSystemSpec {
@@ -163,6 +174,7 @@ export interface ComponentContract {
   maxCurrentDrawMa?: number;
   resistorSpec?: ResistorElectricalSpec;
   capacitorSpec?: CapacitorElectricalSpec;
+  inductorSpec?: InductorElectricalSpec;
   regulatorSpec?: RegulatorElectricalSpec;
   mcuSpec?: McuSystemSpec;
   usbSpec?: UsbConnectorSpec;

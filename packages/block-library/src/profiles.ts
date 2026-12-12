@@ -1,14 +1,12 @@
 /**
  * @veriboard/block-library/profiles
- * Candidate component catalog for the 13 functional blocks.
- * - S-group parts retain verified electrical specs copied verbatim from existing contracts (`specSource: "existing_contract"`).
- * - P-group parts carry ONLY verified identity + PinSelectors (`specSource: "pending_datasheet"`),
- *   deferring electrical/thermal datasheet parameterization until Step 3.
- * - All candidates start in `state: "seed"` and are promoted to `"verified"` or `"quarantined"`
- *   by `@veriboard/device-resolver` against real JLCEDA library snapshots.
+ * Candidate component catalog for the 13 functional blocks + support inductors.
+ * - `existing_contract`: S-group electrical specs preserved from verified contracts.
+ * - `datasheet_cited`: Admitted P-group candidates with manufacturer datasheet citations.
+ * - `pending_datasheet`: Verified-identity candidates awaiting datasheet review (NOT admitted to planner).
  */
 
-import type { EvidenceRef } from "../../contract-ir/src/index.ts";
+import type { EvidenceRef, VoltageDomainSpec } from "../../contract-ir/src/index.ts";
 import type { BlockCandidate, PinSelector } from "./types.ts";
 
 function ev(
@@ -25,7 +23,18 @@ function sel(
   aliases: string[],
   electrical: PinSelector["electrical"],
   evidence: EvidenceRef[],
-  opts: Partial<Pick<PinSelector, "pinNumbers" | "cardinality" | "functionId" | "required" | "requiresThermalPadGnd" | "subPart">> = {}
+  opts: Partial<
+    Pick<
+      PinSelector,
+      | "pinNumbers"
+      | "voltageDomainV"
+      | "cardinality"
+      | "functionId"
+      | "required"
+      | "requiresThermalPadGnd"
+      | "subPart"
+    >
+  > = {}
 ): PinSelector {
   return {
     logical,
@@ -34,12 +43,21 @@ function sel(
     cardinality: opts.cardinality ?? "one",
     required: opts.required ?? true,
     ...(opts.pinNumbers ? { pinNumbers: opts.pinNumbers } : {}),
+    ...(opts.voltageDomainV ? { voltageDomainV: opts.voltageDomainV } : {}),
     ...(opts.functionId ? { functionId: opts.functionId } : {}),
     ...(opts.requiresThermalPadGnd ? { requiresThermalPadGnd: opts.requiresThermalPadGnd } : {}),
     ...(opts.subPart ? { subPart: opts.subPart } : {}),
     evidence,
   };
 }
+
+const VD_3V3_IO_3V6: VoltageDomainSpec = { min: -0.3, nominal: 3.3, maxTolerance: 3.6 };
+const VD_3V3_IO_5V5: VoltageDomainSpec = { min: -0.3, nominal: 3.3, maxTolerance: 5.5 };
+const VD_3V3_PWR_3V6: VoltageDomainSpec = { min: 2.0, nominal: 3.3, maxTolerance: 3.6 };
+const VD_3V3_PWR_CH340: VoltageDomainSpec = { min: 3.0, nominal: 3.3, maxTolerance: 5.5 };
+const VD_3V3_V3_CH340: VoltageDomainSpec = { min: 3.0, nominal: 3.3, maxTolerance: 3.6 };
+const VD_SHT40_PWR: VoltageDomainSpec = { min: 1.08, nominal: 3.3, maxTolerance: 3.6 };
+const VD_AHT20_PWR: VoltageDomainSpec = { min: 2.2, nominal: 3.3, maxTolerance: 5.5 };
 
 const EV_USBC = [
   ev(
@@ -70,19 +88,40 @@ const EV_AMS1117 = [
     "V_out=3.3V, V_dropout<=1.1V@800mA, theta_JA=90C/W, C_out_eff>=4.7uF."
   ),
 ];
+const EV_ME6211 = [
+  ev(
+    "Microne ME6211 Datasheet https://www.stm32-base.org/assets/pdf/regulators/ME6211.pdf",
+    "Absolute Maximum Ratings & Electrical Characteristics (SOT-23-5)",
+    "Vin=2.0..6.0V (abs max 6.5V), Vout=3.3V, Iout=500mA, Vdrop=260mV typ@200mA, Iq=40-60uA, theta_JA=500C/W (SOT-23-5), Tj_max=150C, Cout>=1uF ceramic."
+  ),
+];
+const EV_XC6206 = [
+  ev(
+    "Torex XC6206 Datasheet https://product.torexsemi.com/system/files/series/xc6206.pdf",
+    "Electrical Characteristics & Thermal Data (SOT-23)",
+    "Vin=1.8..6.0V (max 6.0V), Vout=3.3V, Iout=200mA, Vdrop=250mV typ@100mA, Iq=1uA typ, theta_JA=250C/W, Tj_max=125C, Cout>=1uF low-ESR ceramic."
+  ),
+];
+const EV_TPS54302 = [
+  ev(
+    "TI SLVSDG6 (TPS54302) https://www.ti.com/lit/ds/symlink/tps54302.pdf",
+    "Section 6 Specifications, 7.4 Thermal Information & 8.2 Typical Application (TSOT-23-6)",
+    "Vin=4.5..28V, Iout=3A sync buck, Vref=0.596V, fsw=400kHz, theta_JA=118.9C/W (JEDEC), Tj_max=125C, eff>=87% (12V->3.3V/5V), EN internal pull-up allows floating to enable, BOOT-SW=0.1uF, L=10uH typ, Cout=22uF."
+  ),
+];
 const EV_PENDING_LDO = [
   ev(
     "JLCEDA-System-Library-Probe",
     "Candidate identity & pin geometry (electrical params pending datasheet audit)",
-    "Probed candidate LDO identity and pinout; electrical limits deferred to Step 3.",
+    "Probed candidate LDO identity and pinout; electrical limits pending review.",
     "jlceda_lib"
   ),
 ];
 const EV_PENDING_BUCK = [
   ev(
     "JLCEDA-System-Library-Probe",
-    "Candidate identity & pin geometry (Buck datasheet params pending Step 3)",
-    "Probed candidate step-down regulator identity and pinout; efficiency/inductor specs deferred to Step 3.",
+    "Candidate identity & pin geometry (Buck datasheet params pending review)",
+    "Probed candidate step-down regulator identity and pinout; efficiency/inductor specs pending review.",
     "jlceda_lib"
   ),
 ];
@@ -95,10 +134,9 @@ const EV_CH340N = [
 ];
 const EV_CH340C = [
   ev(
-    "WCH-CH340DS1-Rev2.9",
-    "Pin Configuration (SOP-16, electrical details pending Step 3)",
-    "CH340C integrates internal clock; exposes VCC, V3, GND, D+, D-, TXD, RXD.",
-    "jlceda_lib"
+    "WCH CH340DS1 https://www.wch-ic.com/downloads/CH340DS1_PDF.html",
+    "Section 5 & Pin Description (CH340C SOP-16)",
+    "CH340C integrates internal clock (no crystal required; XI floating). In 3.3V mode tie VCC and V3 directly to 3V3 with local 0.1uF decoupling; TXD/RXD operate in 3.3V CMOS domain."
   ),
 ];
 const EV_STM32G030 = [
@@ -111,8 +149,8 @@ const EV_STM32G030 = [
 const EV_PENDING_MCU = [
   ev(
     "JLCEDA-System-Library-Probe",
-    "Candidate MCU identity & pinout (AF/power specs pending Step 3)",
-    "Probed candidate MCU identity and pinout; full electrical/AF matrix deferred to Step 3.",
+    "Candidate MCU identity & pinout (AF/power specs pending review)",
+    "Probed candidate MCU identity and pinout; full electrical/AF matrix pending review.",
     "jlceda_lib"
   ),
 ];
@@ -120,14 +158,21 @@ const EV_SHT40 = [
   ev(
     "Sensirion-SHT4x-Datasheet-V7",
     "Section 3.2 (DFN-4 Center Pad & 400kHz I2C)",
-    "Pin 1=SDA, Pin 2=SCL, Pin 3=VDD, Pin 4=VSS, Pin 5=EP (connect to GND)."
+    "Pin 1=SDA, Pin 2=SCL, Pin 3=VDD (1.08-3.6V), Pin 4=VSS, Pin 5=EP (connect to GND)."
+  ),
+];
+const EV_AHT20 = [
+  ev(
+    "ASAIR AHT20 Datasheet http://www.aosong.com/userfiles/files/media/Data%20Sheet%20AHT20.pdf",
+    "Section 2 Sensor Performance & Electrical Specifications",
+    "VDD=2.2..5.5V (3.3V typ), I2C SCL 10..400kHz, active measuring current ~980uA (<1mA), sleep <1uA."
   ),
 ];
 const EV_PENDING_SENSOR = [
   ev(
     "JLCEDA-System-Library-Probe",
-    "Candidate I2C sensor identity & pinout (electrical specs pending Step 3)",
-    "Probed candidate I2C sensor identity and pinout; supply/timing parameters deferred to Step 3.",
+    "Candidate I2C sensor identity & pinout (electrical specs pending review)",
+    "Probed candidate I2C sensor identity and pinout; supply/timing parameters pending review.",
     "jlceda_lib"
   ),
 ];
@@ -148,7 +193,7 @@ const EV_LED_GREEN = [
 const EV_LED_RED = [
   ev(
     "JLCEDA-System-Library-Probe",
-    "0603 Red LED pinout (Vf/current spec pending Step 3)",
+    "0603 Red LED pinout (Vf/current spec pending review)",
     "Probed KT-0603R red LED: Pin 1=A (Anode), Pin 2=K (Cathode).",
     "jlceda_lib"
   ),
@@ -158,6 +203,34 @@ const EV_PASSIVE = [
     "Passive-Component-Catalog",
     "Standard 0603/0805 SMD Passives",
     "Two-terminal passive resistor or MLCC capacitor from verified system library."
+  ),
+];
+const EV_SAMSUNG_22UF = [
+  ev(
+    "Samsung Electro-Mechanics CL21A226MAQNNNE https://product.samsungsem.com/",
+    "CL21A226MAQNNNE Product Specification (0805)",
+    "22uF +/-20%, 25Vdc rated voltage, X5R dielectric (-55C to +85C), EIA 0805 (2012 metric)."
+  ),
+];
+const EV_UNIROYAL_0603 = [
+  ev(
+    "UNI-ROYAL 0603WAF Series Datasheet https://www.uniroyalglobal.com/",
+    "0603 Thick Film Chip Resistor +/-1% (1/10W)",
+    "0603 1% tolerance, 100mW rated power thick-film precision chip resistor."
+  ),
+];
+const EV_SUNLORD_4030 = [
+  ev(
+    "Sunlord SWPA4030S Series Datasheet https://www.sunlordinc.com/",
+    "SWPA4030S100MT Electrical Characteristics (4.0x4.0x3.0mm)",
+    "L=10uH +/-20% @100kHz, Isat=2.4A (-30% L), Irms=1.5A, DCR=130mohm max."
+  ),
+];
+const EV_SUNLORD_5040 = [
+  ev(
+    "Sunlord SWPA5040S Series Datasheet https://www.sunlordinc.com/",
+    "SWPA5040S100MT Electrical Characteristics (5.0x5.0x4.0mm)",
+    "L=10uH +/-20% @100kHz, Isat=2.35A min / 2.9A typ (-30% L), Irms=2.1A, DCR=83mohm max."
   ),
 ];
 
@@ -216,6 +289,12 @@ export const USB_ESD_CANDIDATES: BlockCandidate[] = [
     specSource: "existing_contract",
     profileId: "esd_usblc6_2sc6",
     assemblyTier: "extended",
+    portMap: {
+      dp_in: "dp",
+      dp_out: "dp",
+      dm_in: "dm",
+      dm_out: "dm",
+    },
     capabilities: ["usb2_esd_2ch", "vbus_clamp"],
     selectors: [
       sel("dp_in", ["IO1_IN", "IO1", "1"], "diff_p", EV_ESD_USBLC6, { pinNumbers: ["1"] }),
@@ -235,6 +314,10 @@ export const USB_ESD_CANDIDATES: BlockCandidate[] = [
     state: "seed",
     specSource: "pending_datasheet",
     profileId: "esd_tpd2e2u06drlr",
+    portMap: {
+      dp_in: "dp",
+      dm_in: "dm",
+    },
     capabilities: ["usb2_esd_2ch", "no_vbus_clamp"],
     selectors: [
       sel("dp_in", ["IO1"], "diff_p", EV_ESD_TPD2E),
@@ -259,6 +342,7 @@ export const LDO_CANDIDATES: BlockCandidate[] = [
       topology: "LDO",
       vinMinV: 4.5,
       vinMaxV: 12.0,
+      maxInputV: 15.0,
       voutV: 3.3,
       dropoutV: 1.1,
       maxOutputCurrentMa: 800,
@@ -294,18 +378,32 @@ export const LDO_CANDIDATES: BlockCandidate[] = [
     lcsc: "C82942",
     mpn: "ME6211C33M5G-N",
     manufacturer: "Microne",
-    packages: ["SOT-23-5"],
+    packages: ["SOT-23-5", "SOT-23"],
     state: "seed",
-    specSource: "pending_datasheet",
+    specSource: "datasheet_cited",
     profileId: "ldo_me6211_3v3",
-    capabilities: ["ldo_3v3", "sot23_5", "has_enable"],
+    assemblyTier: "basic",
+    regulatorSpec: {
+      topology: "LDO",
+      vinMinV: 2.0,
+      vinMaxV: 6.0,
+      maxInputV: 6.5,
+      voutV: 3.3,
+      dropoutV: 0.26,
+      maxOutputCurrentMa: 500,
+      minEffectiveOutputCapUf: 1.0,
+      thetaJaCPerW: 500,
+      maxJunctionTempC: 150,
+      quiescentCurrentUa: 50,
+    },
+    capabilities: ["ldo_3v3", "sot23_5", "sot23", "has_enable", "low_iq"],
     selectors: [
-      sel("vin", ["VIN"], "power_in", EV_PENDING_LDO),
-      sel("gnd", ["VSS", "GND"], "gnd", EV_PENDING_LDO),
-      sel("en", ["CE", "EN"], "digital_in", EV_PENDING_LDO),
-      sel("vout", ["VOUT"], "power_out", EV_PENDING_LDO),
+      sel("vin", ["VIN"], "power_in", EV_ME6211),
+      sel("gnd", ["VSS", "GND"], "gnd", EV_ME6211),
+      sel("en", ["CE", "EN"], "digital_in", EV_ME6211),
+      sel("vout", ["VOUT"], "power_out", EV_ME6211),
     ],
-    evidence: EV_PENDING_LDO,
+    evidence: EV_ME6211,
   },
   {
     lcsc: "C5446",
@@ -313,15 +411,29 @@ export const LDO_CANDIDATES: BlockCandidate[] = [
     manufacturer: "Torex",
     packages: ["SOT-23-3L", "SOT-23"],
     state: "seed",
-    specSource: "pending_datasheet",
+    specSource: "datasheet_cited",
     profileId: "ldo_xc6206_3v3",
-    capabilities: ["ldo_3v3", "sot23_3"],
+    assemblyTier: "basic",
+    regulatorSpec: {
+      topology: "LDO",
+      vinMinV: 1.8,
+      vinMaxV: 6.0,
+      maxInputV: 6.0,
+      voutV: 3.3,
+      dropoutV: 0.25,
+      maxOutputCurrentMa: 200,
+      minEffectiveOutputCapUf: 1.0,
+      thetaJaCPerW: 250,
+      maxJunctionTempC: 125,
+      quiescentCurrentUa: 1.0,
+    },
+    capabilities: ["ldo_3v3", "sot23_3", "sot23", "ultra_low_iq"],
     selectors: [
-      sel("gnd", ["GND", "VSS"], "gnd", EV_PENDING_LDO),
-      sel("vin", ["VIN"], "power_in", EV_PENDING_LDO),
-      sel("vout", ["VOUT"], "power_out", EV_PENDING_LDO),
+      sel("gnd", ["GND", "VSS"], "gnd", EV_XC6206),
+      sel("vin", ["VIN"], "power_in", EV_XC6206),
+      sel("vout", ["VOUT"], "power_out", EV_XC6206),
     ],
-    evidence: EV_PENDING_LDO,
+    evidence: EV_XC6206,
   },
 ];
 
@@ -332,18 +444,33 @@ export const BUCK_CANDIDATES: BlockCandidate[] = [
     manufacturer: "Texas Instruments",
     packages: ["TSOT-23-6"],
     state: "seed",
-    specSource: "pending_datasheet",
+    specSource: "datasheet_cited",
     profileId: "buck_tps54302",
-    capabilities: ["buck_sync", "wide_vin"],
+    assemblyTier: "extended",
+    regulatorSpec: {
+      topology: "BUCK",
+      vinMinV: 4.5,
+      vinMaxV: 28.0,
+      maxInputV: 28.0,
+      voutV: 3.3,
+      maxOutputCurrentMa: 3000,
+      minEffectiveOutputCapUf: 10.0,
+      thetaJaCPerW: 118.9,
+      maxJunctionTempC: 125,
+      efficiencyMinPct: 87,
+      switchingFreqKhz: 400,
+      vrefV: 0.596,
+    },
+    capabilities: ["buck_sync", "wide_vin", "vout_3v3", "vout_5v", "en_floating_auto_enable"],
     selectors: [
-      sel("gnd", ["GND"], "gnd", EV_PENDING_BUCK),
-      sel("sw", ["SW"], "power_out", EV_PENDING_BUCK),
-      sel("vin", ["VIN"], "power_in", EV_PENDING_BUCK),
-      sel("fb", ["FB"], "analog", EV_PENDING_BUCK),
-      sel("en", ["EN"], "digital_in", EV_PENDING_BUCK),
-      sel("boot", ["BOOT", "BST"], "analog", EV_PENDING_BUCK),
+      sel("gnd", ["GND"], "gnd", EV_TPS54302),
+      sel("sw", ["SW"], "power_out", EV_TPS54302),
+      sel("vin", ["VIN"], "power_in", EV_TPS54302),
+      sel("fb", ["FB"], "analog", EV_TPS54302),
+      sel("en", ["EN"], "digital_in", EV_TPS54302, { required: false }),
+      sel("boot", ["BOOT", "BST"], "analog", EV_TPS54302),
     ],
-    evidence: EV_PENDING_BUCK,
+    evidence: EV_TPS54302,
   },
   {
     lcsc: "C454188",
@@ -384,10 +511,10 @@ export const USB_UART_CANDIDATES: BlockCandidate[] = [
       sel("usb_dp", ["UD+", "UDP", "DP", "D+"], "diff_p", EV_CH340N),
       sel("usb_dm", ["UD-", "UDM", "DM", "D-"], "diff_n", EV_CH340N),
       sel("gnd", ["GND"], "gnd", EV_CH340N),
-      sel("vcc", ["VCC"], "power_in", EV_CH340N),
-      sel("txd", ["TXD"], "digital_out", EV_CH340N),
-      sel("rxd", ["RXD"], "digital_in", EV_CH340N),
-      sel("v3", ["V3"], "power_in", EV_CH340N),
+      sel("vcc", ["VCC"], "power_in", EV_CH340N, { voltageDomainV: VD_3V3_PWR_CH340 }),
+      sel("txd", ["TXD"], "digital_out", EV_CH340N, { voltageDomainV: VD_3V3_IO_5V5 }),
+      sel("rxd", ["RXD"], "digital_in", EV_CH340N, { voltageDomainV: VD_3V3_IO_5V5 }),
+      sel("v3", ["V3"], "power_in", EV_CH340N, { voltageDomainV: VD_3V3_V3_CH340 }),
     ],
     evidence: EV_CH340N,
   },
@@ -397,17 +524,19 @@ export const USB_UART_CANDIDATES: BlockCandidate[] = [
     manufacturer: "WCH",
     packages: ["SOP-16"],
     state: "seed",
-    specSource: "pending_datasheet",
+    specSource: "datasheet_cited",
     profileId: "uart_ch340c",
+    assemblyTier: "basic",
+    maxCurrentDrawMa: 20,
     capabilities: ["usb2_uart", "internal_clock", "mode_3v3", "modem_ctrl"],
     selectors: [
       sel("usb_dp", ["D+", "DP", "UD+"], "diff_p", EV_CH340C),
       sel("usb_dm", ["D-", "DM", "UD-"], "diff_n", EV_CH340C),
       sel("gnd", ["GND"], "gnd", EV_CH340C),
-      sel("vcc", ["VCC"], "power_in", EV_CH340C),
-      sel("txd", ["TXD"], "digital_out", EV_CH340C),
-      sel("rxd", ["RXD"], "digital_in", EV_CH340C),
-      sel("v3", ["V3"], "power_in", EV_CH340C),
+      sel("vcc", ["VCC"], "power_in", EV_CH340C, { voltageDomainV: VD_3V3_PWR_CH340 }),
+      sel("txd", ["TXD"], "digital_out", EV_CH340C, { voltageDomainV: VD_3V3_IO_5V5 }),
+      sel("rxd", ["RXD"], "digital_in", EV_CH340C, { voltageDomainV: VD_3V3_IO_5V5 }),
+      sel("v3", ["V3"], "power_in", EV_CH340C, { voltageDomainV: VD_3V3_V3_CH340 }),
     ],
     evidence: EV_CH340C,
   },
@@ -433,17 +562,52 @@ export const MCU_CANDIDATES: BlockCandidate[] = [
     },
     capabilities: ["arm_swd", "i2c", "uart", "gpio_led", "boot0_shared_swclk"],
     selectors: [
-      sel("vdd", ["VDDADDA", "VDDA", "VDD"], "power_in", EV_STM32G030, { cardinality: "all" }),
+      sel("vdd", ["VDDADDA", "VDDA", "VDD"], "power_in", EV_STM32G030, {
+        cardinality: "all",
+        voltageDomainV: VD_3V3_PWR_3V6,
+      }),
       sel("gnd", ["VSSASSA", "VSSA", "VSS", "GND"], "gnd", EV_STM32G030, { cardinality: "all" }),
-      sel("nrst", ["NRST"], "digital_in", EV_STM32G030, { functionId: "NRST" }),
-      sel("gpio_led", ["PA0"], "digital_out", EV_STM32G030, { functionId: "GPIO_OUT_LED", required: false }),
-      sel("uart_tx", ["PA2"], "digital_out", EV_STM32G030, { functionId: "USART2_TX", required: false }),
-      sel("uart_rx", ["PA3"], "digital_in", EV_STM32G030, { functionId: "USART2_RX", required: false }),
-      sel("i2c_scl", ["PA11PA9", "PA11"], "open_drain", EV_STM32G030, { functionId: "I2C1_SCL", required: false }),
-      sel("i2c_sda", ["PA12PA10", "PA12"], "open_drain", EV_STM32G030, { functionId: "I2C1_SDA", required: false }),
-      sel("swdio", ["PA13"], "digital_bidir", EV_STM32G030, { functionId: "SWDIO" }),
-      sel("swclk", ["PA15PA14BOOT0", "PA14BOOT0"], "digital_in", EV_STM32G030, { functionId: "SWCLK_BOOT0" }),
-      sel("boot0", ["PA15PA14BOOT0", "PA14BOOT0"], "digital_in", EV_STM32G030, { functionId: "SWCLK_BOOT0" }),
+      sel("nrst", ["NRST"], "digital_in", EV_STM32G030, {
+        functionId: "NRST",
+        voltageDomainV: VD_3V3_IO_3V6,
+      }),
+      sel("gpio_led", ["PA0"], "digital_out", EV_STM32G030, {
+        functionId: "GPIO_OUT_LED",
+        required: false,
+        voltageDomainV: VD_3V3_IO_3V6,
+      }),
+      sel("uart_tx", ["PA2"], "digital_out", EV_STM32G030, {
+        functionId: "USART2_TX",
+        required: false,
+        voltageDomainV: VD_3V3_IO_3V6,
+      }),
+      sel("uart_rx", ["PA3"], "digital_in", EV_STM32G030, {
+        functionId: "USART2_RX",
+        required: false,
+        voltageDomainV: VD_3V3_IO_3V6,
+      }),
+      sel("i2c_scl", ["PA11PA9", "PA11"], "open_drain", EV_STM32G030, {
+        functionId: "I2C1_SCL",
+        required: false,
+        voltageDomainV: VD_3V3_IO_3V6,
+      }),
+      sel("i2c_sda", ["PA12PA10", "PA12"], "open_drain", EV_STM32G030, {
+        functionId: "I2C1_SDA",
+        required: false,
+        voltageDomainV: VD_3V3_IO_3V6,
+      }),
+      sel("swdio", ["PA13"], "digital_bidir", EV_STM32G030, {
+        functionId: "SWDIO",
+        voltageDomainV: VD_3V3_IO_3V6,
+      }),
+      sel("swclk", ["PA15PA14BOOT0", "PA14BOOT0"], "digital_in", EV_STM32G030, {
+        functionId: "SWCLK_BOOT0",
+        voltageDomainV: VD_3V3_IO_3V6,
+      }),
+      sel("boot0", ["PA15PA14BOOT0", "PA14BOOT0"], "digital_in", EV_STM32G030, {
+        functionId: "SWCLK_BOOT0",
+        voltageDomainV: VD_3V3_IO_3V6,
+      }),
     ],
     evidence: EV_STM32G030,
   },
@@ -507,9 +671,9 @@ export const I2C_SENSOR_CANDIDATES: BlockCandidate[] = [
     maxCurrentDrawMa: 1,
     capabilities: ["temperature", "humidity", "i2c_400khz", "exposed_pad_gnd"],
     selectors: [
-      sel("sda", ["SDA"], "open_drain", EV_SHT40),
-      sel("scl", ["SCL"], "open_drain", EV_SHT40),
-      sel("vdd", ["VDD"], "power_in", EV_SHT40),
+      sel("sda", ["SDA"], "open_drain", EV_SHT40, { voltageDomainV: VD_3V3_IO_3V6 }),
+      sel("scl", ["SCL"], "open_drain", EV_SHT40, { voltageDomainV: VD_3V3_IO_3V6 }),
+      sel("vdd", ["VDD"], "power_in", EV_SHT40, { voltageDomainV: VD_SHT40_PWR }),
       sel("gnd", ["VSS", "GND"], "gnd", EV_SHT40),
       sel("ep", ["EP", "EPAD"], "gnd", EV_SHT40, { requiresThermalPadGnd: true }),
     ],
@@ -521,16 +685,18 @@ export const I2C_SENSOR_CANDIDATES: BlockCandidate[] = [
     manufacturer: "ASAIR",
     packages: ["SMD"],
     state: "seed",
-    specSource: "pending_datasheet",
+    specSource: "datasheet_cited",
     profileId: "sensor_aht20",
+    assemblyTier: "extended",
+    maxCurrentDrawMa: 1,
     capabilities: ["temperature", "humidity", "i2c_400khz"],
     selectors: [
-      sel("vdd", ["VDD"], "power_in", EV_PENDING_SENSOR),
-      sel("scl", ["SCL"], "open_drain", EV_PENDING_SENSOR),
-      sel("sda", ["SDA"], "open_drain", EV_PENDING_SENSOR),
-      sel("gnd", ["GND", "VSS"], "gnd", EV_PENDING_SENSOR),
+      sel("vdd", ["VDD"], "power_in", EV_AHT20, { voltageDomainV: VD_AHT20_PWR }),
+      sel("scl", ["SCL"], "open_drain", EV_AHT20, { voltageDomainV: VD_3V3_IO_5V5 }),
+      sel("sda", ["SDA"], "open_drain", EV_AHT20, { voltageDomainV: VD_3V3_IO_5V5 }),
+      sel("gnd", ["GND", "VSS"], "gnd", EV_AHT20),
     ],
-    evidence: EV_PENDING_SENSOR,
+    evidence: EV_AHT20,
   },
   {
     lcsc: "C92489",
@@ -623,6 +789,7 @@ export const LED_CANDIDATES: BlockCandidate[] = [
     specSource: "existing_contract",
     profileId: "led_0603_green",
     assemblyTier: "basic",
+    maxCurrentDrawMa: 2,
     capabilities: ["led_green", "smd_0603"],
     selectors: [
       sel("anode", ["A", "ANODE"], "passive", EV_LED_GREEN),
@@ -716,6 +883,40 @@ export const PASSIVE_RESISTOR_CANDIDATES: BlockCandidate[] = [
     ],
     evidence: EV_PASSIVE,
   },
+  {
+    lcsc: "C23058",
+    mpn: "0603WAF4532T5E",
+    manufacturer: "UNI-ROYAL",
+    packages: ["0603", "R0603"],
+    state: "seed",
+    specSource: "datasheet_cited",
+    profileId: "res_0603_45k3",
+    assemblyTier: "basic",
+    resistorSpec: { resistanceOhms: 45300, tolerancePct: 1, ratedPowerMw: 100 },
+    capabilities: ["resistor_0603", "ohm_45300", "buck_fb"],
+    selectors: [
+      sel("p1", ["1"], "passive", EV_UNIROYAL_0603, { pinNumbers: ["1"] }),
+      sel("p2", ["2"], "passive", EV_UNIROYAL_0603, { pinNumbers: ["2"] }),
+    ],
+    evidence: EV_UNIROYAL_0603,
+  },
+  {
+    lcsc: "C14890",
+    mpn: "0603WAF7322T5E",
+    manufacturer: "UNI-ROYAL",
+    packages: ["0603", "R0603"],
+    state: "seed",
+    specSource: "datasheet_cited",
+    profileId: "res_0603_73k2",
+    assemblyTier: "basic",
+    resistorSpec: { resistanceOhms: 73200, tolerancePct: 1, ratedPowerMw: 100 },
+    capabilities: ["resistor_0603", "ohm_73200", "buck_fb"],
+    selectors: [
+      sel("p1", ["1"], "passive", EV_UNIROYAL_0603, { pinNumbers: ["1"] }),
+      sel("p2", ["2"], "passive", EV_UNIROYAL_0603, { pinNumbers: ["2"] }),
+    ],
+    evidence: EV_UNIROYAL_0603,
+  },
 ];
 
 export const PASSIVE_CAPACITOR_CANDIDATES: BlockCandidate[] = [
@@ -752,5 +953,59 @@ export const PASSIVE_CAPACITOR_CANDIDATES: BlockCandidate[] = [
       sel("p2", ["2"], "passive", EV_PASSIVE, { pinNumbers: ["2"] }),
     ],
     evidence: EV_PASSIVE,
+  },
+  {
+    lcsc: "C45783",
+    mpn: "CL21A226MAQNNNE",
+    manufacturer: "Samsung",
+    packages: ["0805", "C0805"],
+    state: "seed",
+    specSource: "datasheet_cited",
+    profileId: "cap_0805_22uf_25v",
+    assemblyTier: "basic",
+    capacitorSpec: { nominalUf: 22, ratedVoltageV: 25, dielectric: "X5R" },
+    capabilities: ["cap_bulk", "smd_0805", "uf_22", "buck_output_cap"],
+    selectors: [
+      sel("p1", ["1"], "passive", EV_SAMSUNG_22UF, { pinNumbers: ["1"] }),
+      sel("p2", ["2"], "passive", EV_SAMSUNG_22UF, { pinNumbers: ["2"] }),
+    ],
+    evidence: EV_SAMSUNG_22UF,
+  },
+];
+
+export const PASSIVE_INDUCTOR_CANDIDATES: BlockCandidate[] = [
+  {
+    lcsc: "C84608",
+    mpn: "SWPA5040S100MT",
+    manufacturer: "Sunlord",
+    packages: ["SMD,5x5mm"],
+    state: "seed",
+    specSource: "datasheet_cited",
+    profileId: "ind_5040_10uh",
+    assemblyTier: "extended",
+    inductorSpec: { inductanceUh: 10, saturationCurrentMa: 2350, dcrMohm: 83 },
+    capabilities: ["power_inductor", "uh_10", "buck_inductor"],
+    selectors: [
+      sel("p1", ["1"], "passive", EV_SUNLORD_5040, { pinNumbers: ["1"] }),
+      sel("p2", ["2"], "passive", EV_SUNLORD_5040, { pinNumbers: ["2"] }),
+    ],
+    evidence: EV_SUNLORD_5040,
+  },
+  {
+    lcsc: "C38117",
+    mpn: "SWPA4030S100MT",
+    manufacturer: "Sunlord",
+    packages: ["SMD,4x4mm"],
+    state: "seed",
+    specSource: "datasheet_cited",
+    profileId: "ind_4030_10uh",
+    assemblyTier: "extended",
+    inductorSpec: { inductanceUh: 10, saturationCurrentMa: 2400, dcrMohm: 130 },
+    capabilities: ["power_inductor", "uh_10", "buck_inductor"],
+    selectors: [
+      sel("p1", ["1"], "passive", EV_SUNLORD_4030, { pinNumbers: ["1"] }),
+      sel("p2", ["2"], "passive", EV_SUNLORD_4030, { pinNumbers: ["2"] }),
+    ],
+    evidence: EV_SUNLORD_4030,
   },
 ];

@@ -254,6 +254,20 @@ describe("@veriboard/device-resolver", () => {
       }
     }
 
+    const newBuckPassives = ["C84608", "C38117", "C45783", "C23058", "C14890"];
+    const byLcsc = new Map(all.map((entry) => [entry.candidate.lcsc, entry.candidate]));
+    for (const lcsc of newBuckPassives) {
+      const cand = byLcsc.get(lcsc);
+      assert.ok(cand, `Buck passive ${lcsc} missing from block-library`);
+      const snap = await loadSnapshot(lcsc);
+      const res = resolveCandidateState(cand, snap);
+      assert.equal(
+        res.state,
+        "verified",
+        `Buck passive ${lcsc} must be verified, got: ${res.reasons.join("; ")}`
+      );
+    }
+
     assert.ok(pStats.total > 0, "Expected P-group candidates to be evaluated");
     assert.equal(pStats.verified.length + pStats.quarantined.length, pStats.total);
     console.log(

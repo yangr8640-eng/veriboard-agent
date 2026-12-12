@@ -8,11 +8,13 @@ import type {
   CapacitorElectricalSpec,
   ComponentRole,
   EvidenceRef,
+  InductorElectricalSpec,
   McuSystemSpec,
   PinElectricalType,
   RegulatorElectricalSpec,
   ResistorElectricalSpec,
   UsbConnectorSpec,
+  VoltageDomainSpec,
 } from "../../contract-ir/src/index.ts";
 
 export type TopologyFamily = "usb_sensor" | "industrial" | "standalone";
@@ -58,7 +60,7 @@ export type PlacementZone =
 
 export type CandidateState = "seed" | "verified" | "quarantined";
 
-export type SpecSource = "existing_contract" | "pending_datasheet";
+export type SpecSource = "existing_contract" | "datasheet_cited" | "pending_datasheet";
 
 export interface BlockPort {
   name: string;
@@ -86,6 +88,7 @@ export interface PinSelector {
   /** Optional explicit pin number allowlist when library symbol uses numeric-only pin names. */
   pinNumbers?: string[];
   electrical: PinElectricalType;
+  voltageDomainV?: VoltageDomainSpec;
   subPart?: string;
   cardinality: "one" | "all";
   functionId?: string;
@@ -102,12 +105,15 @@ export interface BlockCandidate {
   state: CandidateState;
   specSource: SpecSource;
   selectors: PinSelector[];
+  /** Optional mapping from selector logical name to owning block port name (defaults to identity). */
+  portMap?: Record<string, string>;
   profileId: string;
   assemblyTier?: "basic" | "promotional_extended" | "extended" | "unknown";
   maxCurrentDrawMa?: number;
   regulatorSpec?: RegulatorElectricalSpec;
   capacitorSpec?: CapacitorElectricalSpec;
   resistorSpec?: ResistorElectricalSpec;
+  inductorSpec?: InductorElectricalSpec;
   mcuSpec?: McuSystemSpec;
   usbSpec?: UsbConnectorSpec;
   capabilities: string[];
