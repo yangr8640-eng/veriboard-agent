@@ -10,7 +10,8 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { writeFile, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 
 export interface LcedaSuccessEnvelope<T> {
@@ -61,11 +62,22 @@ export interface LcscDeviceMatch {
   footprintName?: string;
 }
 
+const ADAPTER_DIR = dirname(fileURLToPath(import.meta.url));
+const SIBLING_LCEDA_WIN = resolve(ADAPTER_DIR, "../../../../lceda-pro/lceda-pro.exe");
+const SIBLING_LCEDA_UNIX = resolve(ADAPTER_DIR, "../../../../lceda-pro/lceda-pro");
+
 const DEFAULT_CANDIDATE_BINS = [
   process.env.LCEDA_PRO_BIN,
-  "D:/ceda-pro/lceda-pro/lceda-pro.exe",
+  SIBLING_LCEDA_WIN,
+  SIBLING_LCEDA_UNIX,
+  process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, "Programs", "lceda-pro", "lceda-pro.exe") : undefined,
+  process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, "LCEDA-Pro", "lceda-pro.exe") : undefined,
   "C:/Program Files/LCEDA-Pro/lceda-pro.exe",
   "C:/Program Files/EasyEDA-Pro/easyeda-pro.exe",
+  "/Applications/LCEDA-Pro.app/Contents/MacOS/lceda-pro",
+  "/Applications/EasyEDA-Pro.app/Contents/MacOS/easyeda-pro",
+  "/opt/lceda-pro/lceda-pro",
+  "/opt/easyeda-pro/easyeda-pro",
 ].filter((p): p is string => Boolean(p));
 
 export function resolveLcedaBinary(explicitBin?: string): string {

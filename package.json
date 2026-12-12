@@ -1,6 +1,6 @@
 {
   "name": "veriboard-agent",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "VeriBoard (真源造板) — Contract-Driven & Dual-Model Cross-Verified Autonomous EDA Agent for JLCEDA Pro",
   "license": "MIT",
   "type": "module",

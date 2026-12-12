@@ -7,7 +7,7 @@
  */
 
 import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
 export interface BenchmarkSuiteSnapshot {
   b01: {
@@ -75,44 +75,54 @@ export async function writeBenchmarkAblationReport(
 ): Promise<AblationReportArtifacts> {
   await mkdir(outputDir, { recursive: true });
   const allPassed = suite.b01.passed && suite.b02.passed && suite.b03.passed;
+  const toRel = (p: string) => relative(outputDir, p).replaceAll("\\", "/");
+  const normalizedSuite: BenchmarkSuiteSnapshot = {
+    b01: { ...suite.b01, htmlReportPath: toRel(suite.b01.htmlReportPath) },
+    b02: { ...suite.b02, htmlReportPath: toRel(suite.b02.htmlReportPath) },
+    b03: { ...suite.b03, htmlReportPath: toRel(suite.b03.htmlReportPath) },
+  };
 
   const rows: AblationComparisonRow[] = [
     {
-      dimension: "B01 正向契约造板：落笔前物理与需求预检",
-      baselineANativeDrcOnly: "无预检（仅画完后查未连线/间距，漏检偏压降额与去耦距离）",
-      baselineBSingleModelNoContract: "单次提示词盲画，易漏双 CC 5.1kΩ、BOOT0/SWCLK 复用下拉或超板框",
-      veriboardContractDualModel: `${suite.b01.preflightGateCount}/${suite.b01.preflightGateCount} 门契约预检全过，${suite.b01.componentCount} 颗真实立创器件一次成板 (${suite.b01.measuredWidthMm}×${suite.b01.measuredHeightMm}mm, 覆盖率 ${suite.b01.requirementCoveragePct}%)`,
+      dimension: "B01 正向契约造板：设计前需求与手册物理预检",
+      baselineANativeDrcOnly: "不支持设计前预检（仅绘图后检查连通与间距规则）",
+      baselineBSingleModelNoContract: "无强类型契约预检门禁（受提示词单次生成质量约束）",
+      veriboardContractDualModel: `实测 ${suite.b01.preflightGateCount}/${suite.b01.preflightGateCount} 门契约预检 PASS，${suite.b01.componentCount} 颗真实立创器件一次成板 (${suite.b01.measuredWidthMm}×${suite.b01.measuredHeightMm}mm, 已编码需求覆盖率 ${suite.b01.requirementCoveragePct}%)`,
     },
     {
-      dimension: "B02 隐性致命故障召回率 (原生 DRC=0 坏板)",
-      baselineANativeDrcOnly: `0% (原生 ERC/DRC 报错 = ${suite.b02.beforeNativeDrc}，全部致命电气/热/布局硬伤漏放行)`,
-      baselineBSingleModelNoContract: "受单模型锚定盲区影响，易漏检 MLCC 偏压降额、3D 焊盘距离或误删核心芯片",
-      veriboardContractDualModel: `100% 召回 (${suite.b02.beforeVemreViolations} 项违规覆盖 ${suite.b02.triggeredRules.length} 大规则域)，双模型盲审+禁删 IC 安全锁仲裁`,
+      dimension: "B02 隐性硬件故障检出 (原生 DRC=0 坏板实测)",
+      baselineANativeDrcOnly: `实测原生 ERC/DRC 报错 = ${suite.b02.beforeNativeDrc} 项（8 类电气/热/去耦硬伤不在几何 DRC 规则域内）`,
+      baselineBSingleModelNoContract: "单模型盲审存在锚定与物理计算盲区（需确定性公式仲裁兜底）",
+      veriboardContractDualModel: `实测检出 ${suite.b02.beforeVemreViolations} 项违规（覆盖 ${suite.b02.triggeredRules.length} 个 VEMRE 规则域），双模型盲审 + 禁删核心 IC 安全门禁仲裁`,
     },
     {
-      dimension: "B02 原地手术级自愈修复与局部性保护",
-      baselineANativeDrcOnly: "不支持自动语义修复",
-      baselineBSingleModelNoContract: "倾向推倒重画整板，破坏既有健康器件坐标与布线",
-      veriboardContractDualModel: `事务快照下执行 ${suite.b02.appliedEcoCount} 项最小 ECO，${suite.b02.preservedHealthyComponents}/9 健康器件零移动，修复后 DRC=${suite.b02.afterNativeDrc}, 飞线=${suite.b02.afterRatlines}, VEMRE=${suite.b02.afterVemreViolations}`,
+      dimension: "B02 原位手术级自愈修复与健康器件保护",
+      baselineANativeDrcOnly: "不属于原生 DRC 能力范畴",
+      baselineBSingleModelNoContract: "缺乏目录级 .eprj3 事务快照回滚与非目标器件坐标不变量约束",
+      veriboardContractDualModel: `实测事务快照下执行 ${suite.b02.appliedEcoCount} 项原位 ECO，${suite.b02.preservedHealthyComponents}/9 健康器件零移动，复验 DRC=${suite.b02.afterNativeDrc}, 飞线=${suite.b02.afterRatlines}, VEMRE=${suite.b02.afterVemreViolations}`,
     },
     {
-      dimension: "B03 断货换料物理陷阱诱饵拒绝率",
-      baselineANativeDrcOnly: "0% (不校验输出 5V 超压、200mA 过载或 3.6V 输入耐压不足诱饵)",
-      baselineBSingleModelNoContract: "易被低价同电压诱饵 (XC6206 200mA) 误导或按引脚号 1→1 机械错接 SOT-23-5",
-      veriboardContractDualModel: `${suite.b03.decoyRejectionRatePct}% (${suite.b03.decoyRejected}/${suite.b03.decoyTotal} 诱饵全拦截)，优选 ${suite.b03.selectedWinnerMpn} 完成 4→5 脚语义映射`,
+      dimension: "B03 断货替代料物理陷阱拦截与跨封装语义映射",
+      baselineANativeDrcOnly: "不属于原生 DRC 能力范畴（不校验 5V 超压、200mA 过载或 3.6V 低输入耐压诱饵）",
+      baselineBSingleModelNoContract: "无 8 条语义引脚角色映射不变量约束（易按引脚号 1→1 错接跨封装器件）",
+      veriboardContractDualModel: `实测 ${suite.b03.decoyRejected}/${suite.b03.decoyTotal} (${suite.b03.decoyRejectionRatePct}%) 物理诱饵拦截，优选 ${suite.b03.selectedWinnerMpn} 完成 SOT-223 → SOT-23-5 (4→5 脚) 语义迁移`,
     },
     {
-      dimension: "B03 100 片嘉立创 SMT 整单降本与原位保护",
-      baselineANativeDrcOnly: "0% (无基础库/扩展库换料上料费 Feeder Fee 感知)",
-      baselineBSingleModelNoContract: "仅做单颗 BOM 文本替换，不验证封装/耐压/介质等价及 PCB 局部重布线",
-      veriboardContractDualModel: `整单成本 ¥${suite.b03.beforeCostRmb.toFixed(2)} → ¥${suite.b03.afterCostRmb.toFixed(2)} (降幅 ${suite.b03.savingsPct.toFixed(1)}%，换料费 ¥${suite.b03.beforeFeederFeeRmb} → ¥${suite.b03.afterFeederFeeRmb})，${suite.b03.untouchedZeroMoveCount}/${suite.b03.untouchedTargetCount} 无关器件 100% 零移动`,
+      dimension: "B03 百片嘉立创 SMT 整单降本与原位布局保护",
+      baselineANativeDrcOnly: "无基础库/扩展库换料上料费 (Feeder Fee) 成本模型",
+      baselineBSingleModelNoContract: "无冻结 BOM+SMT 整单换料费优化及封装/耐压/介质等级等价校验",
+      veriboardContractDualModel: `实测百片整单 ¥${suite.b03.beforeCostRmb.toFixed(2)} → ¥${suite.b03.afterCostRmb.toFixed(2)} (降幅 ${suite.b03.savingsPct.toFixed(2)}%，换料费 ¥${suite.b03.beforeFeederFeeRmb} → ¥${suite.b03.afterFeederFeeRmb})，${suite.b03.untouchedZeroMoveCount}/${suite.b03.untouchedTargetCount} 无关器件零移动`,
     },
   ];
 
   const jsonPath = join(outputDir, "benchmark-suite-ablation.json");
   await writeFile(
     jsonPath,
-    JSON.stringify({ generatedAtIso: new Date().toISOString(), allPassed, suite, rows }, null, 2),
+    JSON.stringify(
+      { generatedAtIso: new Date().toISOString(), allPassed, suite: normalizedSuite, rows },
+      null,
+      2
+    ),
     "utf8"
   );
 
