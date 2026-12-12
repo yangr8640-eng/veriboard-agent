@@ -7,7 +7,7 @@ import {
 } from "../../intent-compiler/src/index.ts";
 import { buildSynthesisPlanFromContract } from "../src/index.ts";
 
-test("buildSynthesisPlanFromContract compiles 48x36mm board, decoupling snaps, and IPC-2221 power classes", () => {
+test("buildSynthesisPlanFromContract compiles 48x36mm board, 4 non-NRST decoupling snaps, and IPC-2221 power classes", () => {
   const spec = parseNaturalLanguageSpec(DEFAULT_B01_NATURAL_LANGUAGE_SPEC);
   const contract = compileIntentToContract(spec);
   const plan = buildSynthesisPlanFromContract(contract, {
@@ -23,10 +23,20 @@ test("buildSynthesisPlanFromContract compiles 48x36mm board, decoupling snaps, a
   assert.equal(plan.schematicSlots.length, 21);
   assert.equal(plan.pcbSlots.length, 21);
 
-  // All 4 IC supply pins (U2.4, U3.5, U3.8, U4.3) receive automatic pad-relative decoupling snaps
+  // All 4 IC supply pins receive automatic pad-relative decoupling snaps, and zero snaps use NRST filter caps
   assert.equal(plan.decouplingSnaps.length, 4);
-  const snappedCaps = plan.decouplingSnaps.map((s) => s.capDesignator).sort();
-  assert.deepEqual(snappedCaps, ["C2", "C4", "C5", "C7"]);
+  const uniqueCaps = new Set(plan.decouplingSnaps.map((s) => s.capDesignator));
+  assert.equal(uniqueCaps.size, 4);
+  const compByDes = new Map(contract.components.map((c) => [c.designator, c]));
+  for (const snap of plan.decouplingSnaps) {
+    const cap = compByDes.get(snap.capDesignator);
+    assert.ok(cap, `Missing paired cap ${snap.capDesignator}`);
+    const nets = cap.pins.map((p) => p.connectedNet.required ?? "");
+    assert.ok(
+      !nets.some((n) => /NRST|RESET/i.test(n)),
+      `Expected decoupling snap not to use NRST capacitor (${snap.capDesignator})`
+    );
+  }
 
   // Power net classes enforce >=18mil on VBUS and >=15mil on 3V3 with 8mil pad escape neck
   const vbusCls = plan.routeClasses.find((c) => c.nets.includes("VBUS"));

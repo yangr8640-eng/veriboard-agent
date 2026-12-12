@@ -3,6 +3,7 @@
  * Snapshot loader and strict candidate promotion gate (`seed -> verified | quarantined`).
  */
 
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -77,6 +78,24 @@ export async function loadSnapshot(
   const filePath = resolve(dir, `${normalized}.json`);
   try {
     const raw = await readFile(filePath, "utf8");
+    return JSON.parse(raw) as DeviceSnapshot;
+  } catch (err) {
+    if (err instanceof Error && "code" in err && (err as { code?: string }).code === "ENOENT") {
+      return null;
+    }
+    throw err;
+  }
+}
+
+export function loadSnapshotSync(
+  lcsc: string,
+  dir: string = getDefaultSnapshotDir()
+): DeviceSnapshot | null {
+  const normalized = lcsc.trim().toUpperCase();
+  if (!normalized) return null;
+  const filePath = resolve(dir, `${normalized}.json`);
+  try {
+    const raw = readFileSync(filePath, "utf8");
     return JSON.parse(raw) as DeviceSnapshot;
   } catch (err) {
     if (err instanceof Error && "code" in err && (err as { code?: string }).code === "ENOENT") {
