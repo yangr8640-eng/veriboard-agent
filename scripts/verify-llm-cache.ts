@@ -18,6 +18,7 @@ import {
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, "..");
 const CACHE_ROOT = resolve(REPO_ROOT, "fixtures", "llm-cache");
+const PLANNER_CACHE_ROOT = resolve(REPO_ROOT, "fixtures", "planner-llm-cache", "v1");
 
 async function walkJsonFiles(dir: string): Promise<string[]> {
   let entries;
@@ -41,12 +42,18 @@ async function walkJsonFiles(dir: string): Promise<string[]> {
   return out.sort();
 }
 
-async function main(): Promise<void> {
-  const files = await walkJsonFiles(CACHE_ROOT);
+async function verifyDirectory(
+  rootDir: string,
+  label: string,
+  requireNonEmpty: boolean
+): Promise<{ count: number; failures: number }> {
+  const files = await walkJsonFiles(rootDir);
   if (files.length === 0) {
-    console.error(`[verify-llm-cache] ERROR: No recorded LLM cache files found in ${CACHE_ROOT}`);
-    process.exitCode = 1;
-    return;
+    if (requireNonEmpty) {
+      console.error(`[verify-llm-cache] ERROR (${label}): No recorded LLM cache files found in ${rootDir}`);
+      return { count: 0, failures: 1 };
+    }
+    return { count: 0, failures: 0 };
   }
 
   let failures = 0;
@@ -100,16 +107,26 @@ async function main(): Promise<void> {
     }
 
     console.log(
-      `[verify-llm-cache] OK: ${rec.purpose} | ${rec.providerId}/${rec.actualModel} | ${rec.requestHash.slice(0, 12)}...`
+      `[verify-llm-cache] OK (${label}): ${rec.purpose} | ${rec.providerId}/${rec.actualModel} | ${rec.requestHash.slice(0, 12)}...`
     );
   }
+  return { count: files.length, failures };
+}
 
-  if (failures > 0) {
-    console.error(`[verify-llm-cache] FAILED (${failures}/${files.length} files invalid)`);
+async function main(): Promise<void> {
+  const critic = await verifyDirectory(CACHE_ROOT, "critic", true);
+  const planner = await verifyDirectory(PLANNER_CACHE_ROOT, "planner", false);
+  const totalCount = critic.count + planner.count;
+  const totalFailures = critic.failures + planner.failures;
+
+  if (totalFailures > 0) {
+    console.error(`[verify-llm-cache] FAILED (${totalFailures}/${totalCount} files invalid)`);
     process.exitCode = 1;
     return;
   }
-  console.log(`[verify-llm-cache] ALL ${files.length} LLM CACHE FIXTURES VERIFIED (HASH + PRIVACY OK)`);
+  console.log(
+    `[verify-llm-cache] ALL ${totalCount} LLM CACHE FIXTURES VERIFIED (critic=${critic.count}, planner=${planner.count}, HASH + PRIVACY OK)`
+  );
 }
 
 main().catch((err: unknown) => {
