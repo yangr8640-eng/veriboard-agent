@@ -20,8 +20,8 @@ test("buildSynthesisPlanFromContract compiles 48x36mm board, decoupling snaps, a
   assert.equal(plan.boardHeightMm, 36);
   assert.ok(Math.abs(plan.boardWidthMil - 1889.764) < 0.01);
   assert.ok(Math.abs(plan.boardHeightMil - 1417.323) < 0.01);
-  assert.equal(plan.schematicSlots.length, 20);
-  assert.equal(plan.pcbSlots.length, 20);
+  assert.equal(plan.schematicSlots.length, 21);
+  assert.equal(plan.pcbSlots.length, 21);
 
   // All 4 IC supply pins (U2.4, U3.5, U3.8, U4.3) receive automatic pad-relative decoupling snaps
   assert.equal(plan.decouplingSnaps.length, 4);

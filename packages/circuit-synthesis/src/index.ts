@@ -69,6 +69,7 @@ const DEFAULT_SCH_SLOTS: Record<string, [number, number, number]> = {
   USB1: [240, 720, 0],
   R1: [240, 480, 0],
   R2: [240, 360, 0],
+  U5: [240, 200, 0],
   U1: [580, 720, 0],
   C3: [580, 500, 90],
   C1: [580, 360, 90],
@@ -90,6 +91,7 @@ const DEFAULT_SCH_SLOTS: Record<string, [number, number, number]> = {
 
 const DEFAULT_PCB_SLOTS: Record<string, [number, number, number]> = {
   USB1: [200, 710, 270],
+  U5: [420, 710, 0],
   R1: [440, 910, 0],
   R2: [440, 510, 0],
   C3: [600, 940, 0],

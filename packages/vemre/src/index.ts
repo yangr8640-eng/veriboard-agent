@@ -1,6 +1,6 @@
 /**
  * @veriboard/vemre
- * VeriBoard Electrical & Manufacturing Rule Engine (E01-E08, P09-P10, M11, S12).
+ * VeriBoard Electrical & Manufacturing Rule Engine (E01-E09, P09-P10, M11, S12).
  */
 
 import type { HardwareContractDocument, RuleViolation } from "../../contract-ir/src/index.ts";
@@ -13,6 +13,7 @@ import {
   evaluateE06Decoupling3d,
   evaluateE07McuMinSys,
   evaluateE08PinPadMap,
+  evaluateE09UsbEsd,
 } from "./rules/electrical.ts";
 import {
   evaluateP09CurrentCapacity,
@@ -53,6 +54,7 @@ export function createDefaultVemreEngine(): VemreEngine {
     ["E06_DECOUPLING_3D", evaluateE06Decoupling3d],
     ["E07_MCU_MINSYS", evaluateE07McuMinSys],
     ["E08_PIN_PAD_MAP", evaluateE08PinPadMap],
+    ["E09_USB_ESD", evaluateE09UsbEsd],
     ["P09_CURRENT_CAPACITY", evaluateP09CurrentCapacity],
     ["P10_SI_RETURN_PATH", evaluateP10SiReturnPath],
     ["M11_JLC_DFM", evaluateM11JlcDfm],

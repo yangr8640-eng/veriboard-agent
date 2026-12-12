@@ -72,8 +72,17 @@ export function inferComponentRole(designator: string, mpnOrValue: string): Comp
   if (/^R\d+/.test(des)) return "resistor";
   if (/^C\d+/.test(des)) return "capacitor";
   if (/^L\d+/.test(des)) return "inductor";
+  if (
+    text.includes("USBLC6") ||
+    text.includes("SRV05") ||
+    text.includes("ESD5V") ||
+    text.includes("TPD2E") ||
+    text.includes("PESD")
+  ) {
+    return "esd_diode";
+  }
   if (/^(LED|D)\d+/.test(des)) {
-    if (text.includes("ESD") || text.includes("TVS") || text.includes("USBLC6")) return "esd_diode";
+    if (text.includes("ESD") || text.includes("TVS")) return "esd_diode";
     return "led";
   }
   if (/^(Y|X)\d+/.test(des)) return "crystal";

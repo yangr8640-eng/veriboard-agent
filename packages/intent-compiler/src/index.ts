@@ -50,6 +50,7 @@ export interface HardwareIntentSpec {
     usbCSink5V: boolean;
     ldo3v3: boolean;
     usbUartTelemetry: boolean;
+    usbEsdProtection: boolean;
     mcuStm32g0MinSys: boolean;
     swdDebugHeader: boolean;
     statusLed: boolean;
@@ -66,7 +67,7 @@ export const DEFAULT_B01_NATURAL_LANGUAGE_SPEC =
   "设计一块尺寸 ≤50×40mm（目标 48×36mm）的双层 1oz USB-C 5V 受电智能温湿度传感与串口监测节点电路板：" +
   "包含 USB Type-C Sink 接口（双 CC 独立 5.1kΩ 下拉）、AMS1117-3.3 稳压电源树（含偏压降额 ≥4.7µF 有效输出电容）、" +
   "3.3V 逻辑域 CH340N USB 转串口监测桥、STM32G030F6P6TR 最小系统（含 NRST 100nF 滤波与 BOOT0/SWCLK 10kΩ 复用下拉）、" +
-  "1x4P 2.54mm SWD 调试排针、PA0 状态指示灯 LED（含限流电阻）以及 400kHz I2C SHT40 温湿度传感器。";
+  "1x4P 2.54mm SWD 调试排针、PA0 状态指示灯 LED（含限流电阻）、400kHz I2C SHT40 温湿度传感器以及 USB D+/D- 近端 USBLC6-2SC6 ESD 保护。";
 
 /**
  * Parses a natural-language hardware prompt (Chinese or English) plus optional structured overrides
@@ -112,6 +113,7 @@ export function parseNaturalLanguageSpec(
     overrides.i2cSpeedHz ?? (/100\s*KHZ/i.test(upper) ? 100_000 : 400_000);
 
   const hasKeyword = (re: RegExp, fallback = true) => (text.length > 0 ? re.test(text) : fallback);
+  const usbUartTelemetry = overrides.features?.usbUartTelemetry ?? hasKeyword(/串口|UART|CH340/i);
 
   return {
     projectName: overrides.projectName ?? "vb-b01-env-telemetry-node",
@@ -126,7 +128,8 @@ export function parseNaturalLanguageSpec(
     features: {
       usbCSink5V: overrides.features?.usbCSink5V ?? hasKeyword(/USB-?C|TYPE-?C|5V/i),
       ldo3v3: overrides.features?.ldo3v3 ?? hasKeyword(/3\.3V|3V3|LDO|AMS1117|稳压/i),
-      usbUartTelemetry: overrides.features?.usbUartTelemetry ?? hasKeyword(/串口|UART|CH340/i),
+      usbUartTelemetry,
+      usbEsdProtection: overrides.features?.usbEsdProtection ?? usbUartTelemetry,
       mcuStm32g0MinSys: overrides.features?.mcuStm32g0MinSys ?? hasKeyword(/MCU|STM32|最小系统/i),
       swdDebugHeader: overrides.features?.swdDebugHeader ?? hasKeyword(/SWD|调试|排针/i),
       statusLed: overrides.features?.statusLed ?? hasKeyword(/LED|指示灯/i),
@@ -462,6 +465,51 @@ export function compileIntentToContract(spec: HardwareIntentSpec): HardwareContr
       requiredNets: ["USB_DP", "USB_DM", "UART_BRIDGE_TX_MCU_RX", "UART_MCU_TX_BRIDGE_RX"],
       evidence: [evUart],
     });
+
+    if (spec.features.usbEsdProtection) {
+      const evEsd: EvidenceRef = {
+        sourceType: "datasheet",
+        documentId: "ST-USBLC6-2-DS4426 / IEC-61000-4-2",
+        page: 1,
+        sectionOrTable: "Pin Configuration (SOT23-6L) & Application Circuit",
+        quoteOrFormula:
+          "USBLC6-2SC6 (3.5pF, Vrwm=5.25V, IEC 61000-4-2 ±15kV air / ±8kV contact): Pin 1/6 -> USB_DP, Pin 3/4 -> USB_DM, Pin 2 -> GND, Pin 5 -> VBUS.",
+      };
+
+      components.push({
+        designator: "U5",
+        role: "esd_diode",
+        mpn: { required: "USBLC6-2SC6", evidence: [evEsd] },
+        lcscPartNumber: { required: "C7519", evidence: [evEsd] },
+        deviceUuid: "41567551402d47e3a0236ab3d895b322",
+        libraryUuid: SYSTEM_LIBRARY_UUID,
+        footprintName: { required: "SOT-23-6L", evidence: [evEsd] },
+        valueText: { required: "USBLC6-2SC6", evidence: [evEsd] },
+        assemblyTier: "extended",
+        stockCount: 250000,
+        unitPriceRmb: 0.35,
+        pins: [
+          reqPin("1", "IO1_IN", "diff_p", "USB_DP", [evEsd]),
+          reqPin("2", "GND", "gnd", "GND", [evEsd]),
+          reqPin("3", "IO2_IN", "diff_n", "USB_DM", [evEsd]),
+          reqPin("4", "IO2_OUT", "diff_n", "USB_DM", [evEsd]),
+          reqPin("5", "VBUS", "power_in", "VBUS", [evEsd]),
+          reqPin("6", "IO1_OUT", "diff_p", "USB_DP", [evEsd]),
+        ],
+      });
+
+      requirements.push({
+        reqId: "REQ-09-USB-ESD",
+        category: "interface",
+        title: "USB D+/D- 近端低电容 ESD 静电保护 (IEC 61000-4-2)",
+        specification:
+          "在 USB1 与 CH340N 之间近端布置 USBLC6-2SC6 (C7519, SOT-23-6L, 3.5pF)：Pin1/6 保护 USB_DP、Pin3/4 保护 USB_DM、Pin5 接 VBUS、Pin2 接 GND",
+        requiredRoles: ["esd_diode"],
+        requiredDesignators: ["U5"],
+        requiredNets: ["USB_DP", "USB_DM", "VBUS", "GND"],
+        evidence: [evEsd],
+      });
+    }
   }
 
   if (spec.features.mcuStm32g0MinSys) {
@@ -1095,6 +1143,37 @@ export function runContractPreflight(
       reqs.length > 0 && missingEvidence.length === 0
         ? `共 ${reqs.length} 项硬性需求条款全部具备可溯源手册章节/公式证据。`
         : "存在缺少手册或规格书证据支撑的需求条款。",
+  });
+
+  // G11: USB Data-Line ESD Protection Gate
+  const usbConns = contract.components.filter((c) => c.role === "usb_c_receptacle");
+  const activeUsbDataNets = [
+    ...new Set(
+      usbConns.flatMap((u) =>
+        u.pins
+          .filter((p) => ["A6", "B6", "A7", "B7"].includes(p.pinNumber.toUpperCase()))
+          .map((p) => p.connectedNet.required?.trim() ?? "")
+          .filter((n) => n.length > 0)
+      )
+    ),
+  ];
+  const esdRequired = activeUsbDataNets.length > 0 && spec?.features.usbEsdProtection !== false;
+  const esdCoversAll =
+    !esdRequired ||
+    contract.components.some((c) => {
+      if (c.role !== "esd_diode") return false;
+      const nets = new Set(c.pins.map((p) => p.connectedNet.required?.trim() ?? ""));
+      return activeUsbDataNets.every((n) => nets.has(n));
+    });
+  gates.push({
+    gateId: "G11_USB_ESD",
+    title: "USB D+/D- 静电保护 (ESD/TVS) 覆盖预检",
+    verdict: esdCoversAll ? "PASS" : "FAIL",
+    detail: !esdRequired
+      ? "未启用 USB 数据线 ESD 约束或无 USB 数据网络，跳过。"
+      : esdCoversAll
+        ? `已部署低电容 ESD 保护器件覆盖全部 USB 数据网络 (${activeUsbDataNets.join(", ")})。`
+        : `缺少覆盖 ${activeUsbDataNets.join(", ")} 的 esd_diode 器件。`,
   });
 
   const passed =

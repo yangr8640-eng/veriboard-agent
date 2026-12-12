@@ -769,3 +769,123 @@ export function evaluateE08PinPadMap(contract: HardwareContractDocument): RuleVi
   }
   return out;
 }
+
+
+/**
+ * E09: USB Data Line ESD Protection Presence & Placement Proximity (Advisory P2).
+ * Checks that USB-C receptacles carrying active D+/D- data nets are protected by grounded
+ * ESD diode device(s) covering all data nets, placed near the connector (<= 10mm heuristic).
+ */
+export function evaluateE09UsbEsd(contract: HardwareContractDocument): RuleViolation[] {
+  const out: RuleViolation[] = [];
+  const groundedEsdParts = contract.components.filter(
+    (c) =>
+      c.role === "esd_diode" &&
+      c.pins.some((p) => isGroundNet(p.connectedNet.observed?.trim()))
+  );
+
+  for (const usb of contract.components) {
+    if (usb.role !== "usb_c_receptacle") continue;
+
+    const dpNets = new Set<string>();
+    const dnNets = new Set<string>();
+    for (const pin of usb.pins) {
+      const num = pin.pinNumber.toUpperCase();
+      const name = pin.logicalName.toUpperCase();
+      const net = pin.connectedNet.observed?.trim();
+      if (!net) continue;
+      if (num === "A6" || num === "B6" || /^(DP1?|DP2|D\+|UD\+)$/.test(name)) {
+        dpNets.add(net);
+      } else if (num === "A7" || num === "B7" || /^(DN1?|DN2|DM1?|DM2|D-|UD-)$/.test(name)) {
+        dnNets.add(net);
+      }
+    }
+
+    const dataNets = [...new Set([...dpNets, ...dnNets])].sort();
+    if (dataNets.length === 0) continue;
+
+    // For each active USB data net, find all grounded ESD diodes connected to it (supports single-array or dual discrete TVS)
+    const uncoveredNets: string[] = [];
+    const matchedEsds = new Map<string, ComponentContract>();
+    for (const dn of dataNets) {
+      const candidatesForNet = groundedEsdParts.filter((esd) =>
+        esd.pins.some((p) => p.connectedNet.observed?.trim() === dn)
+      );
+      if (candidatesForNet.length === 0) {
+        uncoveredNets.push(dn);
+      } else {
+        // Choose nearest grounded ESD diode to USB connector (deterministic tie-break by designator)
+        const sorted = [...candidatesForNet].sort((a, b) => {
+          const da =
+            usb.pcbPlacement && a.pcbPlacement
+              ? Math.hypot(a.pcbPlacement.xMil - usb.pcbPlacement.xMil, a.pcbPlacement.yMil - usb.pcbPlacement.yMil)
+              : Number.POSITIVE_INFINITY;
+          const db =
+            usb.pcbPlacement && b.pcbPlacement
+              ? Math.hypot(b.pcbPlacement.xMil - usb.pcbPlacement.xMil, b.pcbPlacement.yMil - usb.pcbPlacement.yMil)
+              : Number.POSITIVE_INFINITY;
+          if (da !== db) return da - db;
+          return a.designator < b.designator ? -1 : a.designator > b.designator ? 1 : 0;
+        });
+        const best = sorted[0]!;
+        matchedEsds.set(best.designator, best);
+      }
+    }
+
+    if (uncoveredNets.length > 0) {
+      out.push({
+        id: `E09-NOESD-${usb.designator}`,
+        rule: "E09_USB_ESD",
+        severity: "P2",
+        title: `${usb.designator} USB 数据线 (${uncoveredNets.join(", ")}) 缺少已接地 ESD 保护器件（非强制标准违规，量产推荐）`,
+        detail: `检测到 ${usb.designator} 存在 USB D+/D- 网络 (${dataNets.join(", ")})，其中 ${uncoveredNets.join(", ")} 未覆盖已接地的 ESD 保护器件。缺少 ESD 并非 USB 协议强制违规，但在量产插拔场景下强烈推荐近端并联低电容 TVS/ESD（如 USBLC6-2SC6）。`,
+        affectedDesignators: [usb.designator],
+        affectedNets: uncoveredNets,
+        evidence: [
+          {
+            sourceType: "vemre_formula",
+            documentId: "VeriBoard-E09-Engineering-Heuristic",
+            sectionOrTable: "USB 2.0 ESD Protection Screening",
+            quoteOrFormula:
+              "Engineering recommendation: protect active USB D+/D- nets with grounded low-capacitance ESD device(s) placed <=10mm from the connector.",
+          },
+        ],
+        suggestedFix: `在 ${usb.designator} 附近并联已接地的低电容 USB ESD 器件（如 USBLC6-2SC6, C7519），覆盖 ${uncoveredNets.join(" 与 ")}。`,
+      });
+      continue;
+    }
+
+    if (usb.pcbPlacement) {
+      for (const coveringEsd of matchedEsds.values()) {
+        if (!coveringEsd.pcbPlacement) continue;
+        const distMm =
+          Math.hypot(
+            coveringEsd.pcbPlacement.xMil - usb.pcbPlacement.xMil,
+            coveringEsd.pcbPlacement.yMil - usb.pcbPlacement.yMil
+          ) * 0.0254;
+        if (distMm > 10.0) {
+          out.push({
+            id: `E09-FAR-${usb.designator}-${coveringEsd.designator}`,
+            rule: "E09_USB_ESD",
+            severity: "P2",
+            title: `USB ESD 器件 ${coveringEsd.designator} 距接口 ${usb.designator} 过远 (${distMm.toFixed(1)}mm > 10.0mm)`,
+            detail: `ESD 器件与 USB 接口 XY 中心距 ${distMm.toFixed(1)}mm 超过 10.0mm 工程筛查阈值（非强制标准违规，量产推荐近端摆放以降低寄生电感）。`,
+            affectedDesignators: [usb.designator, coveringEsd.designator],
+            affectedNets: dataNets,
+            evidence: [
+              {
+                sourceType: "vemre_formula",
+                documentId: "VeriBoard-E09-Engineering-Heuristic",
+                sectionOrTable: "PCB Placement Proximity Heuristic",
+                quoteOrFormula:
+                  "Engineering screening heuristic: ESD-to-USB connector XY center distance <= 10.0mm.",
+              },
+            ],
+            suggestedFix: `将 ${coveringEsd.designator} 移动至 ${usb.designator} D+/D- 引出路径 10mm 以内。`,
+          });
+        }
+      }
+    }
+  }
+  return out;
+}

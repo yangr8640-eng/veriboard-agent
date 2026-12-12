@@ -308,3 +308,55 @@ test("B02 faulty contract triggers all 8 silent electrical/layout killers and sy
   assert.ok(ecoPlan.length >= 8, `Expected >=8 ECO operations, got ${ecoPlan.length}`);
   assert.ok(ecoPlan.every((op) => op.reversible));
 });
+
+test("E09_USB_ESD flags missing USB ESD as P2, passes when near connector, and flags >10mm placement", () => {
+  const c = makeGoldenContract();
+  const usb = c.components.find((comp) => comp.designator === "USB1")!;
+  usb.pcbPlacement = { xMil: 200, yMil: 700, layerId: 1, rotationDeg: 270, pads: [] };
+  usb.pins.push(
+    { pinNumber: "A6", padNumber: "A6", logicalName: "DP1", electricalType: "diff_p", connectedNet: { observed: "USB_DP", evidence: [] } },
+    { pinNumber: "A7", padNumber: "A7", logicalName: "DN1", electricalType: "diff_n", connectedNet: { observed: "USB_DM", evidence: [] } }
+  );
+
+  const engine = createDefaultVemreEngine();
+  const missing = engine.evaluateAll(c).filter((v) => v.rule === "E09_USB_ESD");
+  assert.equal(missing.length, 1);
+  assert.equal(missing[0]?.severity, "P2");
+  assert.equal(missing[0]?.id, "E09-NOESD-USB1");
+
+  // Add USBLC6-2SC6 near connector (220 mil = 5.59mm <= 10mm)
+  c.components.push({
+    designator: "U5",
+    role: "esd_diode",
+    mpn: { observed: "USBLC6-2SC6", evidence: [] },
+    lcscPartNumber: { observed: "C7519", evidence: [] },
+    footprintName: { observed: "SOT-23-6L", evidence: [] },
+    valueText: { observed: "USBLC6-2SC6", evidence: [] },
+    pcbPlacement: { xMil: 420, yMil: 700, layerId: 1, rotationDeg: 0, pads: [] },
+    pins: [
+      { pinNumber: "1", padNumber: "1", logicalName: "1", electricalType: "diff_p", connectedNet: { observed: "USB_DP", evidence: [] } },
+      { pinNumber: "2", padNumber: "2", logicalName: "2", electricalType: "gnd", connectedNet: { observed: "GND", evidence: [] } },
+      { pinNumber: "3", padNumber: "3", logicalName: "3", electricalType: "diff_n", connectedNet: { observed: "USB_DM", evidence: [] } },
+      { pinNumber: "4", padNumber: "4", logicalName: "4", electricalType: "diff_n", connectedNet: { observed: "USB_DM", evidence: [] } },
+      { pinNumber: "5", padNumber: "5", logicalName: "5", electricalType: "power_in", connectedNet: { observed: "VBUS", evidence: [] } },
+      { pinNumber: "6", padNumber: "6", logicalName: "6", electricalType: "diff_p", connectedNet: { observed: "USB_DP", evidence: [] } },
+    ],
+  });
+  const okRes = engine.evaluateAll(c).filter((v) => v.rule === "E09_USB_ESD");
+  assert.equal(okRes.length, 0);
+
+  // Move ESD > 10mm away (600 mil = 15.24mm)
+  const u5 = c.components.find((comp) => comp.designator === "U5")!;
+  u5.pcbPlacement!.xMil = 800;
+  const farRes = engine.evaluateAll(c).filter((v) => v.rule === "E09_USB_ESD");
+  assert.equal(farRes.length, 1);
+  assert.equal(farRes[0]?.severity, "P2");
+  assert.equal(farRes[0]?.id, "E09-FAR-USB1-U5");
+
+  // Ungrounded ESD diode must NOT satisfy E09
+  u5.pcbPlacement!.xMil = 420;
+  u5.pins.find((p) => p.pinNumber === "2")!.connectedNet.observed = "NC_FLOAT";
+  const ungrounded = engine.evaluateAll(c).filter((v) => v.rule === "E09_USB_ESD");
+  assert.equal(ungrounded.length, 1);
+  assert.equal(ungrounded[0]?.id, "E09-NOESD-USB1");
+});

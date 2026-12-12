@@ -7,7 +7,7 @@ import {
   runContractPreflight,
 } from "../src/index.ts";
 
-test("parseNaturalLanguageSpec + compileIntentToContract passes all 10 preflight gates on B01 spec", () => {
+test("parseNaturalLanguageSpec + compileIntentToContract passes all 11 preflight gates on B01 spec", () => {
   const spec = parseNaturalLanguageSpec(DEFAULT_B01_NATURAL_LANGUAGE_SPEC);
   assert.equal(spec.maxWidthMm, 50);
   assert.equal(spec.maxHeightMm, 40);
@@ -17,12 +17,12 @@ test("parseNaturalLanguageSpec + compileIntentToContract passes all 10 preflight
 
   const contract = compileIntentToContract(spec);
   assert.equal(contract.mode, "synthesis");
-  assert.equal(contract.components.length, 20);
-  assert.equal(contract.requirements?.length, 8);
+  assert.equal(contract.components.length, 21);
+  assert.equal(contract.requirements?.length, 9);
 
   const preflight = runContractPreflight(contract, spec);
   assert.equal(preflight.passed, true, JSON.stringify(preflight.gates, null, 2));
-  assert.equal(preflight.gates.length, 10);
+  assert.equal(preflight.gates.length, 11);
   for (const g of preflight.gates) {
     assert.equal(g.verdict, "PASS", `Gate ${g.gateId} failed: ${g.detail}`);
   }
