@@ -1,0 +1,613 @@
+{
+  "correctedLcsc": null,
+  "errors": [],
+  "expectedMpn": "CH340C",
+  "geometryHash": "d33d84116f1a6a0302fe118bbf0ce1ed0889ab991ca34dd930c40d706b0debcf",
+  "group": "P",
+  "lookupForm": "array",
+  "matchCount": 1,
+  "matches": [
+    {
+      "classification": [
+        "通信接口芯片",
+        "USB转换芯片"
+      ],
+      "description": "应用功能:收发器;USB协议版本:USB 2.0;通道数:-;数据速率:2Mbps;",
+      "footprint": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "SOP-16",
+        "uuid": "43dddffb1252499eb7259dfbd128f487"
+      },
+      "footprintGeometry": {
+        "bodyBBox": {
+          "maxX": 202.85,
+          "maxY": 118.21,
+          "minX": -215.6455,
+          "minY": -151.57549999999998
+        },
+        "courtyardBBox": null,
+        "fullBBox": {
+          "maxX": 202.85,
+          "maxY": 147.4405,
+          "minX": -215.6455,
+          "minY": -151.57549999999998
+        },
+        "pads": [
+          {
+            "bbox": {
+              "maxX": -163.9765,
+              "maxY": -78.7395,
+              "minX": -186.0235,
+              "minY": -147.4405
+            },
+            "height": 68.701,
+            "layerIds": [
+              1
+            ],
+            "padId": "e36",
+            "padNumber": "1",
+            "plated": true,
+            "rotation": 0,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 22.047,
+            "x": -175,
+            "y": -113.09
+          },
+          {
+            "bbox": {
+              "maxX": -113.9765,
+              "maxY": -78.7395,
+              "minX": -136.0235,
+              "minY": -147.4405
+            },
+            "height": 68.701,
+            "layerIds": [
+              1
+            ],
+            "padId": "e37",
+            "padNumber": "2",
+            "plated": true,
+            "rotation": 0,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 22.047,
+            "x": -125,
+            "y": -113.09
+          },
+          {
+            "bbox": {
+              "maxX": -63.9765,
+              "maxY": -78.7395,
+              "minX": -86.0235,
+              "minY": -147.4405
+            },
+            "height": 68.701,
+            "layerIds": [
+              1
+            ],
+            "padId": "e38",
+            "padNumber": "3",
+            "plated": true,
+            "rotation": 0,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 22.047,
+            "x": -75,
+            "y": -113.09
+          },
+          {
+            "bbox": {
+              "maxX": -13.9765,
+              "maxY": -78.7395,
+              "minX": -36.0235,
+              "minY": -147.4405
+            },
+            "height": 68.701,
+            "layerIds": [
+              1
+            ],
+            "padId": "e39",
+            "padNumber": "4",
+            "plated": true,
+            "rotation": 0,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 22.047,
+            "x": -25,
+            "y": -113.09
+          },
+          {
+            "bbox": {
+              "maxX": 36.0235,
+              "maxY": -78.7395,
+              "minX": 13.9765,
+              "minY": -147.4405
+            },
+            "height": 68.701,
+            "layerIds": [
+              1
+            ],
+            "padId": "e40",
+            "padNumber": "5",
+            "plated": true,
+            "rotation": 0,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 22.047,
+            "x": 25,
+            "y": -113.09
+          },
+          {
+            "bbox": {
+              "maxX": 86.0235,
+              "maxY": -78.7395,
+              "minX": 63.9765,
+              "minY": -147.4405
+            },
+            "height": 68.701,
+            "layerIds": [
+              1
+            ],
+            "padId": "e41",
+            "padNumber": "6",
+            "plated": true,
+            "rotation": 0,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 22.047,
+            "x": 75,
+            "y": -113.09
+          },
+          {
+            "bbox": {
+              "maxX": 136.0235,
+              "maxY": -78.7395,
+              "minX": 113.9765,
+              "minY": -147.4405
+            },
+            "height": 68.701,
+            "layerIds": [
+              1
+            ],
+            "padId": "e42",
+            "padNumber": "7",
+            "plated": true,
+            "rotation": 0,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 22.047,
+            "x": 125,
+            "y": -113.09
+          },
+          {
+            "bbox": {
+              "maxX": 186.0235,
+              "maxY": -78.7395,
+              "minX": 163.9765,
+              "minY": -147.4405
+            },
+            "height": 68.701,
+            "layerIds": [
+              1
+            ],
+            "padId": "e43",
+            "padNumber": "8",
+            "plated": true,
+            "rotation": 0,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 22.047,
+            "x": 175,
+            "y": -113.09
+          },
+          {
+            "bbox": {
+              "maxX": -163.9765,
+              "maxY": 147.4405,
+              "minX": -186.0235,
+              "minY": 78.7395
+            },
+            "height": 68.701,
+            "layerIds": [
+              1
+            ],
+            "padId": "e44",
+            "padNumber": "16",
+            "plated": true,
+            "rotation": 0,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 22.047,
+            "x": -175,
+            "y": 113.09
+          },
+          {
+            "bbox": {
+              "maxX": -113.9765,
+              "maxY": 147.4405,
+              "minX": -136.0235,
+              "minY": 78.7395
+            },
+            "height": 68.701,
+            "layerIds": [
+              1
+            ],
+            "padId": "e45",
+            "padNumber": "15",
+            "plated": true,
+            "rotation": 0,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 22.047,
+            "x": -125,
+            "y": 113.09
+          },
+          {
+            "bbox": {
+              "maxX": -63.9765,
+              "maxY": 147.4405,
+              "minX": -86.0235,
+              "minY": 78.7395
+            },
+            "height": 68.701,
+            "layerIds": [
+              1
+            ],
+            "padId": "e46",
+            "padNumber": "14",
+            "plated": true,
+            "rotation": 0,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 22.047,
+            "x": -75,
+            "y": 113.09
+          },
+          {
+            "bbox": {
+              "maxX": -13.9765,
+              "maxY": 147.4405,
+              "minX": -36.0235,
+              "minY": 78.7395
+            },
+            "height": 68.701,
+            "layerIds": [
+              1
+            ],
+            "padId": "e47",
+            "padNumber": "13",
+            "plated": true,
+            "rotation": 0,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 22.047,
+            "x": -25,
+            "y": 113.09
+          },
+          {
+            "bbox": {
+              "maxX": 36.0235,
+              "maxY": 147.4405,
+              "minX": 13.9765,
+              "minY": 78.7395
+            },
+            "height": 68.701,
+            "layerIds": [
+              1
+            ],
+            "padId": "e48",
+            "padNumber": "12",
+            "plated": true,
+            "rotation": 0,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 22.047,
+            "x": 25,
+            "y": 113.09
+          },
+          {
+            "bbox": {
+              "maxX": 86.0235,
+              "maxY": 147.4405,
+              "minX": 63.9765,
+              "minY": 78.7395
+            },
+            "height": 68.701,
+            "layerIds": [
+              1
+            ],
+            "padId": "e49",
+            "padNumber": "11",
+            "plated": true,
+            "rotation": 0,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 22.047,
+            "x": 75,
+            "y": 113.09
+          },
+          {
+            "bbox": {
+              "maxX": 136.0235,
+              "maxY": 147.4405,
+              "minX": 113.9765,
+              "minY": 78.7395
+            },
+            "height": 68.701,
+            "layerIds": [
+              1
+            ],
+            "padId": "e50",
+            "padNumber": "10",
+            "plated": true,
+            "rotation": 0,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 22.047,
+            "x": 125,
+            "y": 113.09
+          },
+          {
+            "bbox": {
+              "maxX": 186.0235,
+              "maxY": 147.4405,
+              "minX": 163.9765,
+              "minY": 78.7395
+            },
+            "height": 68.701,
+            "layerIds": [
+              1
+            ],
+            "padId": "e51",
+            "padNumber": "9",
+            "plated": true,
+            "rotation": 0,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 22.047,
+            "x": 175,
+            "y": 113.09
+          }
+        ],
+        "uuid": "43dddffb1252499eb7259dfbd128f487"
+      },
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "manufacturer": "WCH(沁恒)",
+      "manufacturerId": "CH340C",
+      "name": "CH340C",
+      "subPartNames": [
+        "CH340C.1"
+      ],
+      "supplierId": "C84681",
+      "symbol": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "CH340C",
+        "uuid": "7ee12203ce22419bb02b8b8f01c8a92c"
+      },
+      "symbolGeometry": {
+        "bodyBBox": {
+          "maxX": 35,
+          "maxY": 45,
+          "minX": -35,
+          "minY": -45
+        },
+        "fullBBox": {
+          "maxX": 45,
+          "maxY": 45,
+          "minX": -45,
+          "minY": -45
+        },
+        "pins": [
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e2",
+            "pinName": "GND",
+            "pinNumber": "1",
+            "rotation": 180,
+            "side": "left",
+            "x": -45,
+            "y": 35
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e6",
+            "pinName": "TXD",
+            "pinNumber": "2",
+            "rotation": 180,
+            "side": "left",
+            "x": -45,
+            "y": 25
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e10",
+            "pinName": "RXD",
+            "pinNumber": "3",
+            "rotation": 180,
+            "side": "left",
+            "x": -45,
+            "y": 15
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e14",
+            "pinName": "V3",
+            "pinNumber": "4",
+            "rotation": 180,
+            "side": "left",
+            "x": -45,
+            "y": 5
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e18",
+            "pinName": "D+",
+            "pinNumber": "5",
+            "rotation": 180,
+            "side": "left",
+            "x": -45,
+            "y": -5
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e22",
+            "pinName": "D-",
+            "pinNumber": "6",
+            "rotation": 180,
+            "side": "left",
+            "x": -45,
+            "y": -15
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e26",
+            "pinName": "NC.",
+            "pinNumber": "7",
+            "rotation": 180,
+            "side": "left",
+            "x": -45,
+            "y": -25
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e30",
+            "pinName": "OUT#",
+            "pinNumber": "8",
+            "rotation": 180,
+            "side": "left",
+            "x": -45,
+            "y": -35
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e34",
+            "pinName": "CTS#",
+            "pinNumber": "9",
+            "rotation": 0,
+            "side": "right",
+            "x": 45,
+            "y": -35
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e38",
+            "pinName": "DSR#",
+            "pinNumber": "10",
+            "rotation": 0,
+            "side": "right",
+            "x": 45,
+            "y": -25
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e42",
+            "pinName": "RI#",
+            "pinNumber": "11",
+            "rotation": 0,
+            "side": "right",
+            "x": 45,
+            "y": -15
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e46",
+            "pinName": "DCD#",
+            "pinNumber": "12",
+            "rotation": 0,
+            "side": "right",
+            "x": 45,
+            "y": -5
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e50",
+            "pinName": "DTR#",
+            "pinNumber": "13",
+            "rotation": 0,
+            "side": "right",
+            "x": 45,
+            "y": 5
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e54",
+            "pinName": "RTS#",
+            "pinNumber": "14",
+            "rotation": 0,
+            "side": "right",
+            "x": 45,
+            "y": 15
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e58",
+            "pinName": "R232",
+            "pinNumber": "15",
+            "rotation": 0,
+            "side": "right",
+            "x": 45,
+            "y": 25
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e62",
+            "pinName": "VCC",
+            "pinNumber": "16",
+            "rotation": 0,
+            "side": "right",
+            "x": 45,
+            "y": 35
+          }
+        ],
+        "subPartName": "CH340C.1",
+        "uuid": "7ee12203ce22419bb02b8b8f01c8a92c"
+      },
+      "uuid": "4951b3094e3e48a7b4c8c708b64932e4"
+    }
+  ],
+  "rawShape": {
+    "firstElemKeys": [
+      "uuid",
+      "libraryUuid",
+      "classification",
+      "ordinal",
+      "name",
+      "symbolName",
+      "symbolUuid",
+      "symbol",
+      "footprintName",
+      "footprintUuid",
+      "footprint",
+      "model3DName",
+      "model3DUuid",
+      "model3D",
+      "imageUuid"
+    ],
+    "isArray": true,
+    "length": 1,
+    "topKeys": [],
+    "typeof": "object"
+  },
+  "requestedLcsc": "C84681",
+  "resolvedLcsc": "C84681",
+  "reverseSearchCandidates": [],
+  "schemaVersion": 1,
+  "status": "ok"
+}

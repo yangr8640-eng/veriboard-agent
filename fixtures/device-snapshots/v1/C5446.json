@@ -1,0 +1,197 @@
+{
+  "correctedLcsc": null,
+  "errors": [],
+  "expectedMpn": "XC6206P332MR",
+  "geometryHash": "b270d223f77595a9839d5566a902942980103c300ed2bec711a8c685ee5266a8",
+  "group": "P",
+  "lookupForm": "array",
+  "matchCount": 1,
+  "matches": [
+    {
+      "classification": [
+        "电源管理",
+        "线性稳压器(LDO)"
+      ],
+      "description": "输出极性:正极;工作电压:6V;输出电压:3.3V;输出电流:200mA;电源纹波抑制比(PSRR):-;输出类型:固定;",
+      "footprint": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "SOT-23-3L",
+        "uuid": "078e43bc93394f49815211c4fd533d19"
+      },
+      "footprintGeometry": {
+        "bodyBBox": {
+          "maxX": 72.88199999999999,
+          "maxY": 63.48,
+          "minX": -55.223,
+          "minY": -63.48
+        },
+        "courtyardBBox": null,
+        "fullBBox": {
+          "maxX": 72.88199999999999,
+          "maxY": 63.48,
+          "minX": -69.688,
+          "minY": -63.48
+        },
+        "pads": [
+          {
+            "bbox": {
+              "maxX": 69.688,
+              "maxY": -25.589,
+              "minX": 27.562,
+              "minY": -49.211
+            },
+            "height": 23.622,
+            "layerIds": [
+              1
+            ],
+            "padId": "e9",
+            "padNumber": "1",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 42.126,
+            "x": 48.625,
+            "y": -37.4
+          },
+          {
+            "bbox": {
+              "maxX": 69.688,
+              "maxY": 49.211,
+              "minX": 27.562,
+              "minY": 25.589
+            },
+            "height": 23.622,
+            "layerIds": [
+              1
+            ],
+            "padId": "e10",
+            "padNumber": "2",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 42.126,
+            "x": 48.625,
+            "y": 37.4
+          },
+          {
+            "bbox": {
+              "maxX": -27.562,
+              "maxY": 11.811,
+              "minX": -69.688,
+              "minY": -11.811
+            },
+            "height": 23.622,
+            "layerIds": [
+              1
+            ],
+            "padId": "e11",
+            "padNumber": "3",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 42.126,
+            "x": -48.625,
+            "y": 0
+          }
+        ],
+        "uuid": "078e43bc93394f49815211c4fd533d19"
+      },
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "manufacturer": "TOREX(特瑞仕)",
+      "manufacturerId": "XC6206P332MR-G",
+      "name": "XC6206P332MR-G_C5446",
+      "subPartNames": [
+        "XC6206P332MR.1"
+      ],
+      "supplierId": "C5446",
+      "symbol": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "XC6206P332MR",
+        "uuid": "c662762d61e64121bd8012795f4738d7"
+      },
+      "symbolGeometry": {
+        "bodyBBox": {
+          "maxX": 20,
+          "maxY": 30,
+          "minX": -20,
+          "minY": -30
+        },
+        "fullBBox": {
+          "maxX": 40,
+          "maxY": 30,
+          "minX": -40,
+          "minY": -30
+        },
+        "pins": [
+          {
+            "direction": "Undefined",
+            "length": 20,
+            "pinId": "e4",
+            "pinName": "GND",
+            "pinNumber": "1",
+            "rotation": 0,
+            "side": "right",
+            "x": 40,
+            "y": -20
+          },
+          {
+            "direction": "Undefined",
+            "length": 20,
+            "pinId": "e8",
+            "pinName": "Vin",
+            "pinNumber": "3",
+            "rotation": 180,
+            "side": "left",
+            "x": -40,
+            "y": 0
+          },
+          {
+            "direction": "Undefined",
+            "length": 20,
+            "pinId": "e12",
+            "pinName": "Vout",
+            "pinNumber": "2",
+            "rotation": 0,
+            "side": "right",
+            "x": 40,
+            "y": 20
+          }
+        ],
+        "subPartName": "XC6206P332MR.1",
+        "uuid": "c662762d61e64121bd8012795f4738d7"
+      },
+      "uuid": "3c7529e264044fad8ab98f491bd5501d"
+    }
+  ],
+  "rawShape": {
+    "firstElemKeys": [
+      "uuid",
+      "libraryUuid",
+      "classification",
+      "ordinal",
+      "name",
+      "symbolName",
+      "symbolUuid",
+      "symbol",
+      "footprintName",
+      "footprintUuid",
+      "footprint",
+      "model3DName",
+      "model3DUuid",
+      "model3D",
+      "imageUuid"
+    ],
+    "isArray": true,
+    "length": 1,
+    "topKeys": [],
+    "typeof": "object"
+  },
+  "requestedLcsc": "C5446",
+  "resolvedLcsc": "C5446",
+  "reverseSearchCandidates": [],
+  "schemaVersion": 1,
+  "status": "ok"
+}

@@ -1,0 +1,583 @@
+{
+  "correctedLcsc": null,
+  "errors": [],
+  "expectedMpn": "CH340N",
+  "geometryHash": "5e26b16e2b6c8c187842614ab7c3ac9a134e64b37046fc2d965d24725cc731c7",
+  "group": "S",
+  "lookupForm": "array",
+  "matchCount": 1,
+  "matches": [
+    {
+      "classification": [
+        "通信接口芯片",
+        "USB转换芯片"
+      ],
+      "description": "应用功能:USB转串口;USB协议版本:USB 2.0;通道数:1;数据速率:2Mbps;",
+      "footprint": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "SOP-8",
+        "uuid": "9a7a99f8efd1447bb8a97e5685d724e2"
+      },
+      "footprintGeometry": {
+        "bodyBBox": {
+          "maxX": 104.422,
+          "maxY": 118.214,
+          "minX": -117.0265,
+          "minY": -145.6755
+        },
+        "courtyardBBox": null,
+        "fullBBox": {
+          "maxX": 104.422,
+          "maxY": 142.3225,
+          "minX": -117.0265,
+          "minY": -145.6755
+        },
+        "pads": [
+          {
+            "bbox": {
+              "maxX": -62.5985,
+              "maxY": -68.89750000000001,
+              "minX": -87.4015,
+              "minY": -142.3225
+            },
+            "height": 73.425,
+            "layerIds": [
+              1
+            ],
+            "padId": "e25",
+            "padNumber": "1",
+            "plated": true,
+            "rotation": 0,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 24.803,
+            "x": -75,
+            "y": -105.61
+          },
+          {
+            "bbox": {
+              "maxX": -12.5985,
+              "maxY": -68.89750000000001,
+              "minX": -37.4015,
+              "minY": -142.3225
+            },
+            "height": 73.425,
+            "layerIds": [
+              1
+            ],
+            "padId": "e26",
+            "padNumber": "2",
+            "plated": true,
+            "rotation": 0,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 24.803,
+            "x": -25,
+            "y": -105.61
+          },
+          {
+            "bbox": {
+              "maxX": 37.4015,
+              "maxY": -68.89750000000001,
+              "minX": 12.5985,
+              "minY": -142.3225
+            },
+            "height": 73.425,
+            "layerIds": [
+              1
+            ],
+            "padId": "e27",
+            "padNumber": "3",
+            "plated": true,
+            "rotation": 0,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 24.803,
+            "x": 25,
+            "y": -105.61
+          },
+          {
+            "bbox": {
+              "maxX": 87.4015,
+              "maxY": -68.89750000000001,
+              "minX": 62.5985,
+              "minY": -142.3225
+            },
+            "height": 73.425,
+            "layerIds": [
+              1
+            ],
+            "padId": "e28",
+            "padNumber": "4",
+            "plated": true,
+            "rotation": 0,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 24.803,
+            "x": 75,
+            "y": -105.61
+          },
+          {
+            "bbox": {
+              "maxX": -62.5985,
+              "maxY": 142.3225,
+              "minX": -87.4015,
+              "minY": 68.89750000000001
+            },
+            "height": 73.425,
+            "layerIds": [
+              1
+            ],
+            "padId": "e29",
+            "padNumber": "8",
+            "plated": true,
+            "rotation": 0,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 24.803,
+            "x": -75,
+            "y": 105.61
+          },
+          {
+            "bbox": {
+              "maxX": -12.5985,
+              "maxY": 142.3225,
+              "minX": -37.4015,
+              "minY": 68.89750000000001
+            },
+            "height": 73.425,
+            "layerIds": [
+              1
+            ],
+            "padId": "e30",
+            "padNumber": "7",
+            "plated": true,
+            "rotation": 0,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 24.803,
+            "x": -25,
+            "y": 105.61
+          },
+          {
+            "bbox": {
+              "maxX": 37.4015,
+              "maxY": 142.3225,
+              "minX": 12.5985,
+              "minY": 68.89750000000001
+            },
+            "height": 73.425,
+            "layerIds": [
+              1
+            ],
+            "padId": "e31",
+            "padNumber": "6",
+            "plated": true,
+            "rotation": 0,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 24.803,
+            "x": 25,
+            "y": 105.61
+          },
+          {
+            "bbox": {
+              "maxX": 87.4015,
+              "maxY": 142.3225,
+              "minX": 62.5985,
+              "minY": 68.89750000000001
+            },
+            "height": 73.425,
+            "layerIds": [
+              1
+            ],
+            "padId": "e32",
+            "padNumber": "5",
+            "plated": true,
+            "rotation": 0,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 24.803,
+            "x": 75,
+            "y": 105.61
+          }
+        ],
+        "uuid": "9a7a99f8efd1447bb8a97e5685d724e2"
+      },
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "manufacturer": "WCH(沁恒)",
+      "manufacturerId": "CH340N",
+      "name": "CH340N",
+      "subPartNames": [
+        "CH340N_C2977777.1"
+      ],
+      "supplierId": "C2977777",
+      "symbol": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "CH340N_C2977777",
+        "uuid": "2113e3c6f65a42489cd7b8c76623e609"
+      },
+      "symbolGeometry": {
+        "bodyBBox": {
+          "maxX": 30,
+          "maxY": 20,
+          "minX": -30,
+          "minY": -30
+        },
+        "fullBBox": {
+          "maxX": 40,
+          "maxY": 20,
+          "minX": -40,
+          "minY": -30
+        },
+        "pins": [
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e0",
+            "pinName": "V3",
+            "pinNumber": "8",
+            "rotation": 0,
+            "side": "right",
+            "x": 40,
+            "y": 20
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e4",
+            "pinName": "RXD",
+            "pinNumber": "7",
+            "rotation": 0,
+            "side": "right",
+            "x": 40,
+            "y": 10
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e8",
+            "pinName": "TXD",
+            "pinNumber": "6",
+            "rotation": 0,
+            "side": "right",
+            "x": 40,
+            "y": 0
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e12",
+            "pinName": "VCC",
+            "pinNumber": "5",
+            "rotation": 0,
+            "side": "right",
+            "x": 40,
+            "y": -10
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e16",
+            "pinName": "RTS#",
+            "pinNumber": "4",
+            "rotation": 180,
+            "side": "left",
+            "x": -40,
+            "y": -10
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e20",
+            "pinName": "GND",
+            "pinNumber": "3",
+            "rotation": 180,
+            "side": "left",
+            "x": -40,
+            "y": 0
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e24",
+            "pinName": "UD-",
+            "pinNumber": "2",
+            "rotation": 180,
+            "side": "left",
+            "x": -40,
+            "y": 10
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e28",
+            "pinName": "UD+",
+            "pinNumber": "1",
+            "rotation": 180,
+            "side": "left",
+            "x": -40,
+            "y": 20
+          }
+        ],
+        "subPartName": "CH340N_C2977777.1",
+        "uuid": "2113e3c6f65a42489cd7b8c76623e609"
+      },
+      "uuid": "325695eb60964188af26323ab2a1a9ff"
+    }
+  ],
+  "rawShape": {
+    "firstElemKeys": [
+      "uuid",
+      "libraryUuid",
+      "classification",
+      "ordinal",
+      "name",
+      "symbolName",
+      "symbolUuid",
+      "symbol",
+      "footprintName",
+      "footprintUuid",
+      "footprint",
+      "model3DName",
+      "model3DUuid",
+      "model3D",
+      "imageUuid"
+    ],
+    "isArray": true,
+    "length": 1,
+    "topKeys": [],
+    "typeof": "object"
+  },
+  "requestedLcsc": "C2977777",
+  "resolvedLcsc": "C2977777",
+  "reverseSearchCandidates": [],
+  "schCalibration": {
+    "matchedTransformId": "cw_plus_y_up",
+    "maxError": 0,
+    "rotations": {
+      "0": {
+        "anchorX": 400,
+        "anchorY": 400,
+        "pins": [
+          {
+            "pinName": "V3",
+            "pinNumber": "8",
+            "x": 440,
+            "y": 420
+          },
+          {
+            "pinName": "RXD",
+            "pinNumber": "7",
+            "x": 440,
+            "y": 410
+          },
+          {
+            "pinName": "TXD",
+            "pinNumber": "6",
+            "x": 440,
+            "y": 400
+          },
+          {
+            "pinName": "VCC",
+            "pinNumber": "5",
+            "x": 440,
+            "y": 390
+          },
+          {
+            "pinName": "RTS#",
+            "pinNumber": "4",
+            "x": 360,
+            "y": 390
+          },
+          {
+            "pinName": "GND",
+            "pinNumber": "3",
+            "x": 360,
+            "y": 400
+          },
+          {
+            "pinName": "UD-",
+            "pinNumber": "2",
+            "x": 360,
+            "y": 410
+          },
+          {
+            "pinName": "UD+",
+            "pinNumber": "1",
+            "x": 360,
+            "y": 420
+          }
+        ],
+        "rotation": 0
+      },
+      "90": {
+        "anchorX": 400,
+        "anchorY": 400,
+        "pins": [
+          {
+            "pinName": "V3",
+            "pinNumber": "8",
+            "x": 420,
+            "y": 360
+          },
+          {
+            "pinName": "RXD",
+            "pinNumber": "7",
+            "x": 410,
+            "y": 360
+          },
+          {
+            "pinName": "TXD",
+            "pinNumber": "6",
+            "x": 400,
+            "y": 360
+          },
+          {
+            "pinName": "VCC",
+            "pinNumber": "5",
+            "x": 390,
+            "y": 360
+          },
+          {
+            "pinName": "RTS#",
+            "pinNumber": "4",
+            "x": 390,
+            "y": 440
+          },
+          {
+            "pinName": "GND",
+            "pinNumber": "3",
+            "x": 400,
+            "y": 440
+          },
+          {
+            "pinName": "UD-",
+            "pinNumber": "2",
+            "x": 410,
+            "y": 440
+          },
+          {
+            "pinName": "UD+",
+            "pinNumber": "1",
+            "x": 420,
+            "y": 440
+          }
+        ],
+        "rotation": 270
+      },
+      "180": {
+        "anchorX": 400,
+        "anchorY": 400,
+        "pins": [
+          {
+            "pinName": "V3",
+            "pinNumber": "8",
+            "x": 360,
+            "y": 380
+          },
+          {
+            "pinName": "RXD",
+            "pinNumber": "7",
+            "x": 360,
+            "y": 390
+          },
+          {
+            "pinName": "TXD",
+            "pinNumber": "6",
+            "x": 360,
+            "y": 400
+          },
+          {
+            "pinName": "VCC",
+            "pinNumber": "5",
+            "x": 360,
+            "y": 410
+          },
+          {
+            "pinName": "RTS#",
+            "pinNumber": "4",
+            "x": 440,
+            "y": 410
+          },
+          {
+            "pinName": "GND",
+            "pinNumber": "3",
+            "x": 440,
+            "y": 400
+          },
+          {
+            "pinName": "UD-",
+            "pinNumber": "2",
+            "x": 440,
+            "y": 390
+          },
+          {
+            "pinName": "UD+",
+            "pinNumber": "1",
+            "x": 440,
+            "y": 380
+          }
+        ],
+        "rotation": 180
+      },
+      "270": {
+        "anchorX": 400,
+        "anchorY": 400,
+        "pins": [
+          {
+            "pinName": "V3",
+            "pinNumber": "8",
+            "x": 380,
+            "y": 440
+          },
+          {
+            "pinName": "RXD",
+            "pinNumber": "7",
+            "x": 390,
+            "y": 440
+          },
+          {
+            "pinName": "TXD",
+            "pinNumber": "6",
+            "x": 400,
+            "y": 440
+          },
+          {
+            "pinName": "VCC",
+            "pinNumber": "5",
+            "x": 410,
+            "y": 440
+          },
+          {
+            "pinName": "RTS#",
+            "pinNumber": "4",
+            "x": 410,
+            "y": 360
+          },
+          {
+            "pinName": "GND",
+            "pinNumber": "3",
+            "x": 400,
+            "y": 360
+          },
+          {
+            "pinName": "UD-",
+            "pinNumber": "2",
+            "x": 390,
+            "y": 360
+          },
+          {
+            "pinName": "UD+",
+            "pinNumber": "1",
+            "x": 380,
+            "y": 360
+          }
+        ],
+        "rotation": 90
+      }
+    }
+  },
+  "schemaVersion": 1,
+  "status": "ok"
+}

@@ -1,0 +1,327 @@
+{
+  "aliasOfRequestedLcsc": "C426566",
+  "correctedLcsc": "C2757850",
+  "errors": [
+    "batchSearch:unexpected batch-search response shape: \"result.lists\" is not an array"
+  ],
+  "expectedMpn": "AHT20",
+  "geometryHash": "ec93e88513fba06080c867dbdf8da52ebdc131efaeafca43d14d8ca3f9180bd8",
+  "group": "P",
+  "lookupForm": "array",
+  "matchCount": 1,
+  "matches": [
+    {
+      "classification": [
+        "传感器",
+        "温湿度传感器"
+      ],
+      "description": "温度范围:-40℃~+120℃;湿度范围:0%RH~100%RH;接口类型:I2C;湿度精度:±2%RH;",
+      "footprint": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "SMD",
+        "uuid": "ce1b46763d3a47c894c55e77e09047e2"
+      },
+      "footprintGeometry": {
+        "bodyBBox": {
+          "maxX": 82.874,
+          "maxY": 62.959,
+          "minX": -62.95,
+          "minY": -62.947
+        },
+        "courtyardBBox": null,
+        "fullBBox": {
+          "maxX": 82.874,
+          "maxY": 62.959,
+          "minX": -62.95,
+          "minY": -62.947
+        },
+        "pads": [
+          {
+            "bbox": {
+              "maxX": 55.117000000000004,
+              "maxY": -29.5265,
+              "minX": 23.621,
+              "minY": -49.2115
+            },
+            "height": 19.685,
+            "layerIds": [
+              1
+            ],
+            "padId": "e13",
+            "padNumber": "1",
+            "plated": true,
+            "rotation": 180,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 31.496,
+            "x": 39.369,
+            "y": -39.369
+          },
+          {
+            "bbox": {
+              "maxX": 55.117000000000004,
+              "maxY": 9.8435,
+              "minX": 23.621,
+              "minY": -9.841500000000002
+            },
+            "height": 19.685,
+            "layerIds": [
+              1
+            ],
+            "padId": "e14",
+            "padNumber": "2",
+            "plated": true,
+            "rotation": 180,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 31.496,
+            "x": 39.369,
+            "y": 0.001
+          },
+          {
+            "bbox": {
+              "maxX": 55.117000000000004,
+              "maxY": 49.2135,
+              "minX": 23.621,
+              "minY": 29.5285
+            },
+            "height": 19.685,
+            "layerIds": [
+              1
+            ],
+            "padId": "e15",
+            "padNumber": "3",
+            "plated": true,
+            "rotation": 180,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 31.496,
+            "x": 39.369,
+            "y": 39.371
+          },
+          {
+            "bbox": {
+              "maxX": -23.623,
+              "maxY": 49.2135,
+              "minX": -55.119,
+              "minY": 29.5285
+            },
+            "height": 19.685,
+            "layerIds": [
+              1
+            ],
+            "padId": "e16",
+            "padNumber": "4",
+            "plated": true,
+            "rotation": 180,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 31.496,
+            "x": -39.371,
+            "y": 39.371
+          },
+          {
+            "bbox": {
+              "maxX": -23.623,
+              "maxY": 9.8435,
+              "minX": -55.119,
+              "minY": -9.841500000000002
+            },
+            "height": 19.685,
+            "layerIds": [
+              1
+            ],
+            "padId": "e17",
+            "padNumber": "5",
+            "plated": true,
+            "rotation": 180,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 31.496,
+            "x": -39.371,
+            "y": 0.001
+          },
+          {
+            "bbox": {
+              "maxX": -23.623,
+              "maxY": -29.5265,
+              "minX": -55.119,
+              "minY": -49.2115
+            },
+            "height": 19.685,
+            "layerIds": [
+              1
+            ],
+            "padId": "e18",
+            "padNumber": "6",
+            "plated": true,
+            "rotation": 180,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 31.496,
+            "x": -39.371,
+            "y": -39.369
+          }
+        ],
+        "uuid": "ce1b46763d3a47c894c55e77e09047e2"
+      },
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "manufacturer": "广州奥松",
+      "manufacturerId": "AHT20",
+      "name": "AHT20",
+      "subPartNames": [
+        "AHT20_C2757850.1"
+      ],
+      "supplierId": "C2757850",
+      "symbol": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "AHT20_C2757850",
+        "uuid": "7a8d0ad1520c403ca1b4478e45db2d6b"
+      },
+      "symbolGeometry": {
+        "bodyBBox": {
+          "maxX": 25,
+          "maxY": 20,
+          "minX": -25,
+          "minY": -20
+        },
+        "fullBBox": {
+          "maxX": 35,
+          "maxY": 20,
+          "minX": -35,
+          "minY": -20
+        },
+        "pins": [
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e5",
+            "pinName": "NC",
+            "pinNumber": "1",
+            "rotation": 180,
+            "side": "left",
+            "x": -35,
+            "y": 10
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e9",
+            "pinName": "VDD",
+            "pinNumber": "2",
+            "rotation": 180,
+            "side": "left",
+            "x": -35,
+            "y": 0
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e13",
+            "pinName": "SCL",
+            "pinNumber": "3",
+            "rotation": 180,
+            "side": "left",
+            "x": -35,
+            "y": -10
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e17",
+            "pinName": "SDA",
+            "pinNumber": "4",
+            "rotation": 0,
+            "side": "right",
+            "x": 35,
+            "y": -10
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e21",
+            "pinName": "GND",
+            "pinNumber": "5",
+            "rotation": 0,
+            "side": "right",
+            "x": 35,
+            "y": 0
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e25",
+            "pinName": "NC",
+            "pinNumber": "6",
+            "rotation": 0,
+            "side": "right",
+            "x": 35,
+            "y": 10
+          }
+        ],
+        "subPartName": "AHT20_C2757850.1",
+        "uuid": "7a8d0ad1520c403ca1b4478e45db2d6b"
+      },
+      "uuid": "bc77748336bc488c95413a70ca2d11b1"
+    }
+  ],
+  "rawShape": {
+    "firstElemKeys": [
+      "uuid",
+      "libraryUuid",
+      "classification",
+      "ordinal",
+      "name",
+      "symbolName",
+      "symbolUuid",
+      "symbol",
+      "footprintName",
+      "footprintUuid",
+      "footprint",
+      "model3DName",
+      "model3DUuid",
+      "model3D",
+      "imageUuid"
+    ],
+    "isArray": true,
+    "length": 1,
+    "topKeys": [],
+    "typeof": "object"
+  },
+  "requestedLcsc": "C2757850",
+  "resolvedLcsc": "C2757850",
+  "reverseSearchCandidates": [
+    {
+      "footprint": "SENSOR-SMD_L3.0-W3.0-P1.00-BR",
+      "lcsc": "C2757850",
+      "mpn": "AHT20",
+      "uuid": "bc77748336bc488c95413a70ca2d11b1"
+    },
+    {
+      "footprint": "SENSOR-SMD-6_AHT20",
+      "lcsc": "C9900015107",
+      "mpn": "集成电路,(贴片)温湿度传感器AHT10,RoHS",
+      "uuid": "a15a37626055433db80a9c3a3fd53682"
+    },
+    {
+      "footprint": "SENSOR-SMD-6_AHT20",
+      "lcsc": "C3012622",
+      "mpn": "AHT20-F",
+      "uuid": "db9e3ea6687f4463a20bb9fb7596f6dc"
+    },
+    {
+      "footprint": "SENSOR-SMD_L3.0-W3.0-P1.00-BR",
+      "lcsc": "C9900082254",
+      "mpn": "AHT20",
+      "uuid": "099b8b89a63e4194a6abc47b10d735ae"
+    },
+    {
+      "footprint": "DFN-6_L3.0-W3.0-P1.00-BL",
+      "lcsc": "C503357",
+      "mpn": "AHT20",
+      "uuid": "55fe07ef8838476883481f9ce68f185d"
+    }
+  ],
+  "schemaVersion": 1,
+  "status": "corrected"
+}

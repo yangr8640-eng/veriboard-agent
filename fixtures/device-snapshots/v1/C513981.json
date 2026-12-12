@@ -1,0 +1,276 @@
+{
+  "correctedLcsc": "C1972959",
+  "errors": [
+    "batchSearch:unexpected batch-search response shape: \"result.lists\" is not an array"
+  ],
+  "expectedMpn": "TPD2E2U06DRLR",
+  "geometryHash": "2960ff077d70d8ffb1780162846fb3050aa8282b84de7890a56a6201a4db33cf",
+  "group": "P",
+  "lookupForm": "array",
+  "matchCount": 1,
+  "matches": [
+    {
+      "classification": [
+        "TVS/保险丝/板级保护",
+        "静电和浪涌保护(TVS/ESD)"
+      ],
+      "description": "反向截止电压(Vrwm):5.5V;钳位电压:12.4V;峰值脉冲电流(Ipp):5.5A@8/20us;峰值脉冲功率(Ppp):85W@8/20us;击穿电压(VBR):6.5V;",
+      "footprint": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "SOT-553-5",
+        "uuid": "6ea4ea53fc66456da6a080c61277e81c"
+      },
+      "footprintGeometry": {
+        "bodyBBox": {
+          "maxX": 31.987000000000002,
+          "maxY": 40.947,
+          "minX": -46.462,
+          "minY": -37.773
+        },
+        "courtyardBBox": null,
+        "fullBBox": {
+          "maxX": 36.418499999999995,
+          "maxY": 40.947,
+          "minX": -46.462,
+          "minY": -37.773
+        },
+        "pads": [
+          {
+            "bbox": {
+              "maxX": 36.418499999999995,
+              "maxY": -13.976499999999998,
+              "minX": 18.7015,
+              "minY": -25.3935
+            },
+            "height": 11.417,
+            "layerIds": [
+              1
+            ],
+            "padId": "e4",
+            "padNumber": "4",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 17.717,
+            "x": 27.56,
+            "y": -19.685
+          },
+          {
+            "bbox": {
+              "maxX": -18.7015,
+              "maxY": 5.7035,
+              "minX": -36.418499999999995,
+              "minY": -5.7135
+            },
+            "height": 11.417,
+            "layerIds": [
+              1
+            ],
+            "padId": "e5",
+            "padNumber": "2",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 17.717,
+            "x": -27.56,
+            "y": -0.005
+          },
+          {
+            "bbox": {
+              "maxX": 36.418499999999995,
+              "maxY": 25.3935,
+              "minX": 18.7015,
+              "minY": 13.976499999999998
+            },
+            "height": 11.417,
+            "layerIds": [
+              1
+            ],
+            "padId": "e6",
+            "padNumber": "5",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 17.717,
+            "x": 27.56,
+            "y": 19.685
+          },
+          {
+            "bbox": {
+              "maxX": -18.7015,
+              "maxY": -13.976499999999998,
+              "minX": -36.418499999999995,
+              "minY": -25.3935
+            },
+            "height": 11.417,
+            "layerIds": [
+              1
+            ],
+            "padId": "e7",
+            "padNumber": "3",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 17.717,
+            "x": -27.56,
+            "y": -19.685
+          },
+          {
+            "bbox": {
+              "maxX": -18.7015,
+              "maxY": 25.3935,
+              "minX": -36.418499999999995,
+              "minY": 13.976499999999998
+            },
+            "height": 11.417,
+            "layerIds": [
+              1
+            ],
+            "padId": "e8",
+            "padNumber": "1",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 17.717,
+            "x": -27.56,
+            "y": 19.685
+          }
+        ],
+        "uuid": "6ea4ea53fc66456da6a080c61277e81c"
+      },
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "manufacturer": "TI(德州仪器)",
+      "manufacturerId": "TPD2E2U06DRLR",
+      "name": "TPD2E2U06DRLR",
+      "subPartNames": [
+        "TPD2E2U06DRLR.1"
+      ],
+      "supplierId": "C1972959",
+      "symbol": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "TPD2E2U06DRLR",
+        "uuid": "41ee02be01bc46bfa94f5be83259f42c"
+      },
+      "symbolGeometry": {
+        "bodyBBox": {
+          "maxX": 25,
+          "maxY": 20,
+          "minX": -25,
+          "minY": -20
+        },
+        "fullBBox": {
+          "maxX": 35,
+          "maxY": 20,
+          "minX": -35,
+          "minY": -20
+        },
+        "pins": [
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e5",
+            "pinName": "NC",
+            "pinNumber": "1",
+            "rotation": 180,
+            "side": "left",
+            "x": -35,
+            "y": 10
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e9",
+            "pinName": "NC",
+            "pinNumber": "2",
+            "rotation": 180,
+            "side": "left",
+            "x": -35,
+            "y": 0
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e13",
+            "pinName": "IO1",
+            "pinNumber": "3",
+            "rotation": 180,
+            "side": "left",
+            "x": -35,
+            "y": -10
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e17",
+            "pinName": "GND",
+            "pinNumber": "4",
+            "rotation": 0,
+            "side": "right",
+            "x": 35,
+            "y": -5
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e21",
+            "pinName": "IO2",
+            "pinNumber": "5",
+            "rotation": 0,
+            "side": "right",
+            "x": 35,
+            "y": 5
+          }
+        ],
+        "subPartName": "TPD2E2U06DRLR.1",
+        "uuid": "41ee02be01bc46bfa94f5be83259f42c"
+      },
+      "uuid": "de662572db654f0daba44d4b6e878c18"
+    }
+  ],
+  "rawShape": {
+    "firstElemKeys": [
+      "uuid",
+      "libraryUuid",
+      "classification",
+      "ordinal",
+      "name",
+      "symbolName",
+      "symbolUuid",
+      "symbol",
+      "footprintName",
+      "footprintUuid",
+      "footprint",
+      "model3DName",
+      "model3DUuid",
+      "model3D",
+      "imageUuid"
+    ],
+    "isArray": true,
+    "length": 1,
+    "topKeys": [],
+    "typeof": "object"
+  },
+  "requestedLcsc": "C513981",
+  "resolvedLcsc": "C1972959",
+  "reverseSearchCandidates": [
+    {
+      "footprint": "SOT-553-5_L1.6-W1.2-P0.50-LS1.6-TL-1",
+      "lcsc": "C1972959",
+      "mpn": "TPD2E2U06DRLR",
+      "uuid": "de662572db654f0daba44d4b6e878c18"
+    },
+    {
+      "footprint": "SOT-553-5_L1.6-W1.2-P0.50-LS1.6-BL",
+      "lcsc": "C51886141",
+      "mpn": "TPD2E2U06DRLR-TP",
+      "uuid": "2ad43b994e2c45b6b96888cb84687120"
+    }
+  ],
+  "schemaVersion": 1,
+  "status": "corrected"
+}

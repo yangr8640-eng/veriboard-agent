@@ -1,0 +1,359 @@
+{
+  "correctedLcsc": null,
+  "errors": [],
+  "expectedMpn": "AMS1117-3.3",
+  "geometryHash": "767fbc230ee066019a2596de1d9faad73c5a17f9198fb53b4c44446be1651430",
+  "group": "S",
+  "lookupForm": "array",
+  "matchCount": 1,
+  "matches": [
+    {
+      "classification": [
+        "电源管理",
+        "线性稳压器(LDO)"
+      ],
+      "description": "输出极性:正极;工作电压:18V;输出电压:3.3V;输出电压:3.3V;输出电流:1A;电源纹波抑制比(PSRR):60dB@(120Hz);输出类型:固定;",
+      "footprint": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "SOT-223",
+        "uuid": "20c29e37a9b84b4197418483096f9c05"
+      },
+      "footprintGeometry": {
+        "bodyBBox": {
+          "maxX": 198.8845,
+          "maxY": 133.953,
+          "minX": -141.833,
+          "minY": -133.953
+        },
+        "courtyardBBox": null,
+        "fullBBox": {
+          "maxX": 198.8845,
+          "maxY": 133.953,
+          "minX": -162.99099999999999,
+          "minY": -133.953
+        },
+        "pads": [
+          {
+            "bbox": {
+              "maxX": 166.1395,
+              "maxY": -68.8965,
+              "minX": 67.71450000000002,
+              "minY": -112.20349999999999
+            },
+            "height": 43.307,
+            "layerIds": [
+              1
+            ],
+            "padId": "e8",
+            "padNumber": "1",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 98.425,
+            "x": 116.927,
+            "y": -90.55
+          },
+          {
+            "bbox": {
+              "maxX": 166.1395,
+              "maxY": 21.6535,
+              "minX": 67.71450000000002,
+              "minY": -21.6535
+            },
+            "height": 43.307,
+            "layerIds": [
+              1
+            ],
+            "padId": "e9",
+            "padNumber": "2",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 98.425,
+            "x": 116.927,
+            "y": 0
+          },
+          {
+            "bbox": {
+              "maxX": 166.1395,
+              "maxY": 112.20349999999999,
+              "minX": 67.71450000000002,
+              "minY": 68.8965
+            },
+            "height": 43.307,
+            "layerIds": [
+              1
+            ],
+            "padId": "e10",
+            "padNumber": "3",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 98.425,
+            "x": 116.927,
+            "y": 90.55
+          },
+          {
+            "bbox": {
+              "maxX": -70.865,
+              "maxY": 70.866,
+              "minX": -162.99099999999999,
+              "minY": -70.866
+            },
+            "height": 141.732,
+            "layerIds": [
+              1
+            ],
+            "padId": "e11",
+            "padNumber": "4",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 92.126,
+            "x": -116.928,
+            "y": 0
+          }
+        ],
+        "uuid": "20c29e37a9b84b4197418483096f9c05"
+      },
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "manufacturer": "YONGYUTAI(永裕泰)",
+      "manufacturerId": "AMS1117-3.3",
+      "name": "AMS1117-3.3",
+      "subPartNames": [
+        "AMS1117-3.3_C2891839.1"
+      ],
+      "supplierId": "C2891839",
+      "symbol": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "AMS1117-3.3_C2891839",
+        "uuid": "f9bf0646a08f40bebd227f0a9ae9831c"
+      },
+      "symbolGeometry": {
+        "bodyBBox": {
+          "maxX": 40,
+          "maxY": 20,
+          "minX": -50,
+          "minY": -20
+        },
+        "fullBBox": {
+          "maxX": 50,
+          "maxY": 20,
+          "minX": -60,
+          "minY": -20
+        },
+        "pins": [
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e5",
+            "pinName": "ADJ(GND)",
+            "pinNumber": "1",
+            "rotation": 180,
+            "side": "left",
+            "x": -60,
+            "y": 10
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e9",
+            "pinName": "VOUT",
+            "pinNumber": "2",
+            "rotation": 180,
+            "side": "left",
+            "x": -60,
+            "y": 0
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e13",
+            "pinName": "VIN",
+            "pinNumber": "3",
+            "rotation": 180,
+            "side": "left",
+            "x": -60,
+            "y": -10
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e17",
+            "pinName": "VOUT",
+            "pinNumber": "4",
+            "rotation": 0,
+            "side": "right",
+            "x": 50,
+            "y": 0
+          }
+        ],
+        "subPartName": "AMS1117-3.3_C2891839.1",
+        "uuid": "f9bf0646a08f40bebd227f0a9ae9831c"
+      },
+      "uuid": "710e85d0901e4548925bb3e21a646fdd"
+    }
+  ],
+  "rawShape": {
+    "firstElemKeys": [
+      "uuid",
+      "libraryUuid",
+      "classification",
+      "ordinal",
+      "name",
+      "symbolName",
+      "symbolUuid",
+      "symbol",
+      "footprintName",
+      "footprintUuid",
+      "footprint",
+      "model3DName",
+      "model3DUuid",
+      "model3D",
+      "imageUuid"
+    ],
+    "isArray": true,
+    "length": 1,
+    "topKeys": [],
+    "typeof": "object"
+  },
+  "requestedLcsc": "C2891839",
+  "resolvedLcsc": "C2891839",
+  "reverseSearchCandidates": [],
+  "schCalibration": {
+    "matchedTransformId": "cw_plus_y_up",
+    "maxError": 0,
+    "rotations": {
+      "0": {
+        "anchorX": 400,
+        "anchorY": 400,
+        "pins": [
+          {
+            "pinName": "ADJ(GND)",
+            "pinNumber": "1",
+            "x": 340,
+            "y": 410
+          },
+          {
+            "pinName": "VOUT",
+            "pinNumber": "2",
+            "x": 340,
+            "y": 400
+          },
+          {
+            "pinName": "VIN",
+            "pinNumber": "3",
+            "x": 340,
+            "y": 390
+          },
+          {
+            "pinName": "VOUT",
+            "pinNumber": "4",
+            "x": 450,
+            "y": 400
+          }
+        ],
+        "rotation": 0
+      },
+      "90": {
+        "anchorX": 400,
+        "anchorY": 400,
+        "pins": [
+          {
+            "pinName": "ADJ(GND)",
+            "pinNumber": "1",
+            "x": 410,
+            "y": 460
+          },
+          {
+            "pinName": "VOUT",
+            "pinNumber": "2",
+            "x": 400,
+            "y": 460
+          },
+          {
+            "pinName": "VIN",
+            "pinNumber": "3",
+            "x": 390,
+            "y": 460
+          },
+          {
+            "pinName": "VOUT",
+            "pinNumber": "4",
+            "x": 400,
+            "y": 350
+          }
+        ],
+        "rotation": 270
+      },
+      "180": {
+        "anchorX": 400,
+        "anchorY": 400,
+        "pins": [
+          {
+            "pinName": "ADJ(GND)",
+            "pinNumber": "1",
+            "x": 460,
+            "y": 390
+          },
+          {
+            "pinName": "VOUT",
+            "pinNumber": "2",
+            "x": 460,
+            "y": 400
+          },
+          {
+            "pinName": "VIN",
+            "pinNumber": "3",
+            "x": 460,
+            "y": 410
+          },
+          {
+            "pinName": "VOUT",
+            "pinNumber": "4",
+            "x": 350,
+            "y": 400
+          }
+        ],
+        "rotation": 180
+      },
+      "270": {
+        "anchorX": 400,
+        "anchorY": 400,
+        "pins": [
+          {
+            "pinName": "ADJ(GND)",
+            "pinNumber": "1",
+            "x": 390,
+            "y": 340
+          },
+          {
+            "pinName": "VOUT",
+            "pinNumber": "2",
+            "x": 400,
+            "y": 340
+          },
+          {
+            "pinName": "VIN",
+            "pinNumber": "3",
+            "x": 410,
+            "y": 340
+          },
+          {
+            "pinName": "VOUT",
+            "pinNumber": "4",
+            "x": 400,
+            "y": 450
+          }
+        ],
+        "rotation": 90
+      }
+    }
+  },
+  "schemaVersion": 1,
+  "status": "ok"
+}

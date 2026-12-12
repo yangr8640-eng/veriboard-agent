@@ -1,0 +1,743 @@
+{
+  "correctedLcsc": null,
+  "errors": [],
+  "expectedMpn": null,
+  "geometryHash": "6395ec595f894def6179ed9a66cb8ef2a33a7ef8308117b838dd030d68b5fccc",
+  "group": "P",
+  "lookupForm": "array",
+  "matchCount": 1,
+  "matches": [
+    {
+      "classification": [
+        "连接器",
+        "USB连接器"
+      ],
+      "description": "连接器类型:Type-C;协议标准:-;公母:母;安装方式:卧贴;触点数量:16P;端口数量:1;额定电流 - 电源:3A;工作温度:-25℃~+85℃;",
+      "footprint": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "SMD",
+        "uuid": "ff959c18d0104523b877175ad4db4332"
+      },
+      "footprintGeometry": {
+        "bodyBBox": {
+          "maxX": 185.003,
+          "maxY": 105.575,
+          "minX": -182.162,
+          "minY": -200.865
+        },
+        "courtyardBBox": null,
+        "fullBBox": {
+          "maxX": 193.897,
+          "maxY": 115.1585,
+          "minX": -193.897,
+          "minY": -200.865
+        },
+        "pads": [
+          {
+            "bbox": {
+              "maxX": -115.158,
+              "maxY": 115.1585,
+              "minX": -136.812,
+              "minY": 71.85149999999999
+            },
+            "height": 43.307,
+            "layerIds": [
+              1
+            ],
+            "padId": "e28",
+            "padNumber": "A1B12",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 21.654,
+            "x": -125.985,
+            "y": 93.505
+          },
+          {
+            "bbox": {
+              "maxX": -83.658,
+              "maxY": 115.1585,
+              "minX": -105.312,
+              "minY": 71.85149999999999
+            },
+            "height": 43.307,
+            "layerIds": [
+              1
+            ],
+            "padId": "e29",
+            "padNumber": "A4B9",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 21.654,
+            "x": -94.485,
+            "y": 93.505
+          },
+          {
+            "bbox": {
+              "maxX": -62.98949999999999,
+              "maxY": 115.1585,
+              "minX": -74.8005,
+              "minY": 71.85149999999999
+            },
+            "height": 43.307,
+            "layerIds": [
+              1
+            ],
+            "padId": "e30",
+            "padNumber": "B8",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 11.811,
+            "x": -68.895,
+            "y": 93.505
+          },
+          {
+            "bbox": {
+              "maxX": -43.299499999999995,
+              "maxY": 115.1585,
+              "minX": -55.1105,
+              "minY": 71.85149999999999
+            },
+            "height": 43.307,
+            "layerIds": [
+              1
+            ],
+            "padId": "e31",
+            "padNumber": "A5",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 11.811,
+            "x": -49.205,
+            "y": 93.505
+          },
+          {
+            "bbox": {
+              "maxX": -23.6195,
+              "maxY": 115.1585,
+              "minX": -35.430499999999995,
+              "minY": 71.85149999999999
+            },
+            "height": 43.307,
+            "layerIds": [
+              1
+            ],
+            "padId": "e32",
+            "padNumber": "B7",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 11.811,
+            "x": -29.525,
+            "y": 93.505
+          },
+          {
+            "bbox": {
+              "maxX": -3.9395000000000007,
+              "maxY": 115.1585,
+              "minX": -15.7505,
+              "minY": 71.85149999999999
+            },
+            "height": 43.307,
+            "layerIds": [
+              1
+            ],
+            "padId": "e33",
+            "padNumber": "A6",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 11.811,
+            "x": -9.845,
+            "y": 93.505
+          },
+          {
+            "bbox": {
+              "maxX": 15.7505,
+              "maxY": 115.1585,
+              "minX": 3.9395000000000007,
+              "minY": 71.85149999999999
+            },
+            "height": 43.307,
+            "layerIds": [
+              1
+            ],
+            "padId": "e34",
+            "padNumber": "A7",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 11.811,
+            "x": 9.845,
+            "y": 93.505
+          },
+          {
+            "bbox": {
+              "maxX": 35.430499999999995,
+              "maxY": 115.1585,
+              "minX": 23.6195,
+              "minY": 71.85149999999999
+            },
+            "height": 43.307,
+            "layerIds": [
+              1
+            ],
+            "padId": "e35",
+            "padNumber": "B6",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 11.811,
+            "x": 29.525,
+            "y": 93.505
+          },
+          {
+            "bbox": {
+              "maxX": 55.12050000000001,
+              "maxY": 115.1585,
+              "minX": 43.3095,
+              "minY": 71.85149999999999
+            },
+            "height": 43.307,
+            "layerIds": [
+              1
+            ],
+            "padId": "e36",
+            "padNumber": "A8",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 11.811,
+            "x": 49.215,
+            "y": 93.505
+          },
+          {
+            "bbox": {
+              "maxX": 74.8105,
+              "maxY": 115.1585,
+              "minX": 62.9995,
+              "minY": 71.85149999999999
+            },
+            "height": 43.307,
+            "layerIds": [
+              1
+            ],
+            "padId": "e37",
+            "padNumber": "B5",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 11.811,
+            "x": 68.905,
+            "y": 93.505
+          },
+          {
+            "bbox": {
+              "maxX": 105.322,
+              "maxY": 115.1585,
+              "minX": 83.668,
+              "minY": 71.85149999999999
+            },
+            "height": 43.307,
+            "layerIds": [
+              1
+            ],
+            "padId": "e38",
+            "padNumber": "B4A9",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 21.654,
+            "x": 94.495,
+            "y": 93.505
+          },
+          {
+            "bbox": {
+              "maxX": 136.812,
+              "maxY": 115.1585,
+              "minX": 115.158,
+              "minY": 71.85149999999999
+            },
+            "height": 43.307,
+            "layerIds": [
+              1
+            ],
+            "padId": "e39",
+            "padNumber": "B1A12",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 21.654,
+            "x": 125.985,
+            "y": 93.505
+          },
+          {
+            "bbox": {
+              "maxX": -148.6215,
+              "maxY": 109.2565,
+              "minX": -191.9285,
+              "minY": 34.453500000000005
+            },
+            "height": 74.803,
+            "holeType": "SLOT",
+            "layerIds": [
+              1,
+              2,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46
+            ],
+            "padId": "e42",
+            "padNumber": "13",
+            "plated": true,
+            "rotation": 0,
+            "shape": "OVAL",
+            "slotSize": {
+              "length": 51.181,
+              "width": 23.622
+            },
+            "type": "NORMAL",
+            "width": 43.307,
+            "x": -170.275,
+            "y": 71.855
+          },
+          {
+            "bbox": {
+              "maxX": 191.9285,
+              "maxY": 109.2565,
+              "minX": 148.6215,
+              "minY": 34.453500000000005
+            },
+            "height": 74.803,
+            "holeType": "SLOT",
+            "layerIds": [
+              1,
+              2,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46
+            ],
+            "padId": "e43",
+            "padNumber": "14",
+            "plated": true,
+            "rotation": 0,
+            "shape": "OVAL",
+            "slotSize": {
+              "length": 51.181,
+              "width": 23.622
+            },
+            "type": "NORMAL",
+            "width": 43.307,
+            "x": 170.275,
+            "y": 71.855
+          },
+          {
+            "bbox": {
+              "maxX": -146.65300000000002,
+              "maxY": -62.009,
+              "minX": -193.897,
+              "minY": -125.00099999999999
+            },
+            "height": 62.992,
+            "holeType": "SLOT",
+            "layerIds": [
+              1,
+              2,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46
+            ],
+            "padId": "e44",
+            "padNumber": "13",
+            "plated": true,
+            "rotation": 0,
+            "shape": "OVAL",
+            "slotSize": {
+              "length": 39.37,
+              "width": 23.622
+            },
+            "type": "NORMAL",
+            "width": 47.244,
+            "x": -170.275,
+            "y": -93.505
+          },
+          {
+            "bbox": {
+              "maxX": 193.897,
+              "maxY": -62.009,
+              "minX": 146.65300000000002,
+              "minY": -125.00099999999999
+            },
+            "height": 62.992,
+            "holeType": "SLOT",
+            "layerIds": [
+              1,
+              2,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46
+            ],
+            "padId": "e45",
+            "padNumber": "14",
+            "plated": true,
+            "rotation": 0,
+            "shape": "OVAL",
+            "slotSize": {
+              "length": 39.37,
+              "width": 23.622
+            },
+            "type": "NORMAL",
+            "width": 47.244,
+            "x": 170.275,
+            "y": -93.505
+          }
+        ],
+        "uuid": "ff959c18d0104523b877175ad4db4332"
+      },
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "manufacturer": "SHOU HAN(首韩)",
+      "manufacturerId": "TYPE-C 16PIN 2MD(073)",
+      "name": "TYPE-C 16PIN 2MD(073)",
+      "subPartNames": [
+        "TYPE-C 16PIN 2MD(073).1"
+      ],
+      "supplierId": "C2765186",
+      "symbol": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "TYPE-C 16PIN 2MD(073)",
+        "uuid": "b5312e08b0534fba9fc2b038778db7e5"
+      },
+      "symbolGeometry": {
+        "bodyBBox": {
+          "maxX": 25,
+          "maxY": 65,
+          "minX": -25,
+          "minY": -65
+        },
+        "fullBBox": {
+          "maxX": 35,
+          "maxY": 65,
+          "minX": -35,
+          "minY": -65
+        },
+        "pins": [
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e4",
+            "pinName": "GND",
+            "pinNumber": "A1B12",
+            "rotation": 180,
+            "side": "left",
+            "x": -35,
+            "y": 55
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e8",
+            "pinName": "VBUS",
+            "pinNumber": "A4B9",
+            "rotation": 180,
+            "side": "left",
+            "x": -35,
+            "y": 45
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e12",
+            "pinName": "SBU2",
+            "pinNumber": "B8",
+            "rotation": 180,
+            "side": "left",
+            "x": -35,
+            "y": 35
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e16",
+            "pinName": "CC1",
+            "pinNumber": "A5",
+            "rotation": 180,
+            "side": "left",
+            "x": -35,
+            "y": 25
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e20",
+            "pinName": "Dn2",
+            "pinNumber": "B7",
+            "rotation": 180,
+            "side": "left",
+            "x": -35,
+            "y": 15
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e24",
+            "pinName": "Dp1",
+            "pinNumber": "A6",
+            "rotation": 180,
+            "side": "left",
+            "x": -35,
+            "y": 5
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e28",
+            "pinName": "Dn1",
+            "pinNumber": "A7",
+            "rotation": 180,
+            "side": "left",
+            "x": -35,
+            "y": -5
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e32",
+            "pinName": "Dp2",
+            "pinNumber": "B6",
+            "rotation": 180,
+            "side": "left",
+            "x": -35,
+            "y": -15
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e36",
+            "pinName": "SBU1",
+            "pinNumber": "A8",
+            "rotation": 180,
+            "side": "left",
+            "x": -35,
+            "y": -25
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e40",
+            "pinName": "CC2",
+            "pinNumber": "B5",
+            "rotation": 180,
+            "side": "left",
+            "x": -35,
+            "y": -35
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e44",
+            "pinName": "VBUS",
+            "pinNumber": "B4A9",
+            "rotation": 180,
+            "side": "left",
+            "x": -35,
+            "y": -45
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e48",
+            "pinName": "GND",
+            "pinNumber": "B1A12",
+            "rotation": 180,
+            "side": "left",
+            "x": -35,
+            "y": -55
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e52",
+            "pinName": "EH",
+            "pinNumber": "14",
+            "rotation": 0,
+            "side": "right",
+            "x": 35,
+            "y": -55
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e56",
+            "pinName": "EH",
+            "pinNumber": "13",
+            "rotation": 0,
+            "side": "right",
+            "x": 35,
+            "y": 55
+          }
+        ],
+        "subPartName": "TYPE-C 16PIN 2MD(073).1",
+        "uuid": "b5312e08b0534fba9fc2b038778db7e5"
+      },
+      "uuid": "45fb1c7fbc5b42ebbb9f47d092c4f3dc"
+    }
+  ],
+  "rawShape": {
+    "firstElemKeys": [
+      "uuid",
+      "libraryUuid",
+      "classification",
+      "ordinal",
+      "name",
+      "symbolName",
+      "symbolUuid",
+      "symbol",
+      "footprintName",
+      "footprintUuid",
+      "footprint",
+      "model3DName",
+      "model3DUuid",
+      "model3D",
+      "imageUuid"
+    ],
+    "isArray": true,
+    "length": 1,
+    "topKeys": [],
+    "typeof": "object"
+  },
+  "requestedLcsc": "C2765186",
+  "resolvedLcsc": "C2765186",
+  "reverseSearchCandidates": [],
+  "schemaVersion": 1,
+  "status": "ok"
+}

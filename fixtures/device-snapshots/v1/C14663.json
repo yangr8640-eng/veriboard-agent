@@ -1,0 +1,165 @@
+{
+  "correctedLcsc": null,
+  "errors": [],
+  "expectedMpn": "CC0603KRX7R9BB104",
+  "geometryHash": "f7906d18a46723e3458cc32cd54de82e5a7d0c633552efae6da1a1b9de8ae6c6",
+  "group": "S",
+  "lookupForm": "array",
+  "matchCount": 1,
+  "matches": [
+    {
+      "classification": [
+        "电容",
+        "贴片电容(MLCC)"
+      ],
+      "description": "容值:100nF;精度:±10%;额定电压:50V;温度系数:X7R;",
+      "footprint": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "0603",
+        "uuid": "76d6c29a47804db487f8a92b2621751b"
+      },
+      "footprintGeometry": {
+        "bodyBBox": {
+          "maxX": 59.725,
+          "maxY": 32.957,
+          "minX": -59.721,
+          "minY": -32.954
+        },
+        "courtyardBBox": null,
+        "fullBBox": {
+          "maxX": 59.725,
+          "maxY": 32.957,
+          "minX": -59.721,
+          "minY": -32.954
+        },
+        "pads": [
+          {
+            "bbox": {
+              "maxX": 43.308,
+              "maxY": 17.7165,
+              "minX": 11.812,
+              "minY": -17.7165
+            },
+            "height": 35.433,
+            "layerIds": [
+              1
+            ],
+            "padId": "e14",
+            "padNumber": "2",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 31.496,
+            "x": 27.56,
+            "y": 0
+          },
+          {
+            "bbox": {
+              "maxX": -11.812,
+              "maxY": 17.7165,
+              "minX": -43.308,
+              "minY": -17.7165
+            },
+            "height": 35.433,
+            "layerIds": [
+              1
+            ],
+            "padId": "e15",
+            "padNumber": "1",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 31.496,
+            "x": -27.56,
+            "y": 0
+          }
+        ],
+        "uuid": "76d6c29a47804db487f8a92b2621751b"
+      },
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "manufacturer": "YAGEO(国巨)",
+      "manufacturerId": "CC0603KRX7R9BB104",
+      "name": "CC0603KRX7R9BB104",
+      "subPartNames": [
+        "CC0603KRX7R9BB104.1"
+      ],
+      "supplierId": "C14663",
+      "symbol": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "CC0603KRX7R9BB104",
+        "uuid": "061a2c804ac94030b09af596bddca03c"
+      },
+      "symbolGeometry": {
+        "bodyBBox": {
+          "maxX": 10.5,
+          "maxY": 8.5,
+          "minX": -10.5,
+          "minY": -8.5
+        },
+        "fullBBox": {
+          "maxX": 20,
+          "maxY": 8.5,
+          "minX": -20,
+          "minY": -8.5
+        },
+        "pins": [
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e1",
+            "pinName": "1",
+            "pinNumber": "1",
+            "rotation": 180,
+            "side": "left",
+            "x": -20,
+            "y": 0
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e7",
+            "pinName": "2",
+            "pinNumber": "2",
+            "rotation": 0,
+            "side": "right",
+            "x": 20,
+            "y": 0
+          }
+        ],
+        "subPartName": "CC0603KRX7R9BB104.1",
+        "uuid": "061a2c804ac94030b09af596bddca03c"
+      },
+      "uuid": "96b39256cc3f4d80bd3b503deb4f3328"
+    }
+  ],
+  "rawShape": {
+    "firstElemKeys": [
+      "uuid",
+      "libraryUuid",
+      "classification",
+      "ordinal",
+      "name",
+      "symbolName",
+      "symbolUuid",
+      "symbol",
+      "footprintName",
+      "footprintUuid",
+      "footprint",
+      "model3DName",
+      "model3DUuid",
+      "model3D",
+      "imageUuid"
+    ],
+    "isArray": true,
+    "length": 1,
+    "topKeys": [],
+    "typeof": "object"
+  },
+  "requestedLcsc": "C14663",
+  "resolvedLcsc": "C14663",
+  "reverseSearchCandidates": [],
+  "schemaVersion": 1,
+  "status": "ok"
+}

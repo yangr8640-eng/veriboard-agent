@@ -1,0 +1,302 @@
+{
+  "correctedLcsc": null,
+  "errors": [],
+  "expectedMpn": null,
+  "geometryHash": "0b40dba6bc0243929d669a9d318273d8ac96e85dc5d4a2098e774931e51b517a",
+  "group": "P",
+  "lookupForm": "array",
+  "matchCount": 1,
+  "matches": [
+    {
+      "classification": [
+        "连接器",
+        "排针"
+      ],
+      "description": "插针结构:1x3P;间距:2.54mm;行距:-;圆针/方针:方针;安装方式:直插;排数:单排;总PIN位数:3P;额定电流:3A;额定电压:-;配合针长度:6mm;塑高:2.5mm;端接针长度:3mm;触头材质:黄铜;触头镀层:金;工作温度:-40℃~+105℃;颜色:黑色;",
+      "footprint": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "插件,P=2.54mm",
+        "uuid": "28ec716cb96a485887b9d342b47ecf21"
+      },
+      "footprintGeometry": {
+        "bodyBBox": {
+          "maxX": 154,
+          "maxY": 54,
+          "minX": -154,
+          "minY": -54
+        },
+        "courtyardBBox": null,
+        "fullBBox": {
+          "maxX": 154,
+          "maxY": 54,
+          "minX": -154,
+          "minY": -54
+        },
+        "pads": [
+          {
+            "bbox": {
+              "maxX": 131.496,
+              "maxY": 31.496,
+              "minX": 68.504,
+              "minY": -31.496
+            },
+            "height": 62.992,
+            "holeDiameter": 43.308,
+            "holeType": "ROUND",
+            "layerIds": [
+              1,
+              2,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46
+            ],
+            "padId": "e10",
+            "padNumber": "3",
+            "plated": true,
+            "rotation": 0,
+            "shape": "ELLIPSE",
+            "type": "NORMAL",
+            "width": 62.992,
+            "x": 100,
+            "y": 0
+          },
+          {
+            "bbox": {
+              "maxX": 31.496,
+              "maxY": 31.496,
+              "minX": -31.496,
+              "minY": -31.496
+            },
+            "height": 62.992,
+            "holeDiameter": 43.308,
+            "holeType": "ROUND",
+            "layerIds": [
+              1,
+              2,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46
+            ],
+            "padId": "e11",
+            "padNumber": "2",
+            "plated": true,
+            "rotation": 0,
+            "shape": "ELLIPSE",
+            "type": "NORMAL",
+            "width": 62.992,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "bbox": {
+              "maxX": -69,
+              "maxY": 31.496,
+              "minX": -131,
+              "minY": -31.496
+            },
+            "height": 62.992,
+            "holeDiameter": 43.308,
+            "holeType": "ROUND",
+            "layerIds": [
+              1,
+              2,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46
+            ],
+            "padId": "e12",
+            "padNumber": "1",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 62,
+            "x": -100,
+            "y": 0
+          }
+        ],
+        "uuid": "28ec716cb96a485887b9d342b47ecf21"
+      },
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "manufacturer": "BOOMELE(博穆精密)",
+      "manufacturerId": "2.54-1*3P针",
+      "name": "2.54-1*3P针",
+      "subPartNames": [
+        "Header-Male-2.54_1x3.1"
+      ],
+      "supplierId": "C49257",
+      "symbol": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "Header-Male-2.54_1x3",
+        "uuid": "1064433be98e421685b1688ac6865e61"
+      },
+      "symbolGeometry": {
+        "bodyBBox": {
+          "maxX": 15,
+          "maxY": 20,
+          "minX": -5,
+          "minY": -20
+        },
+        "fullBBox": {
+          "maxX": 15,
+          "maxY": 20,
+          "minX": -15,
+          "minY": -20
+        },
+        "pins": [
+          {
+            "direction": "IN",
+            "length": 10,
+            "pinId": "e4",
+            "pinName": "3",
+            "pinNumber": "3",
+            "rotation": 180,
+            "side": "left",
+            "x": -15,
+            "y": -10
+          },
+          {
+            "direction": "IN",
+            "length": 10,
+            "pinId": "e8",
+            "pinName": "1",
+            "pinNumber": "1",
+            "rotation": 180,
+            "side": "left",
+            "x": -15,
+            "y": 10
+          },
+          {
+            "direction": "IN",
+            "length": 10,
+            "pinId": "e12",
+            "pinName": "2",
+            "pinNumber": "2",
+            "rotation": 180,
+            "side": "left",
+            "x": -15,
+            "y": 0
+          }
+        ],
+        "subPartName": "Header-Male-2.54_1x3.1",
+        "uuid": "1064433be98e421685b1688ac6865e61"
+      },
+      "uuid": "fcc8b7ab7d4046188f57c59f3b17b90d"
+    }
+  ],
+  "rawShape": {
+    "firstElemKeys": [
+      "uuid",
+      "libraryUuid",
+      "classification",
+      "ordinal",
+      "name",
+      "symbolName",
+      "symbolUuid",
+      "symbol",
+      "footprintName",
+      "footprintUuid",
+      "footprint",
+      "model3DName",
+      "model3DUuid",
+      "model3D",
+      "imageUuid"
+    ],
+    "isArray": true,
+    "length": 1,
+    "topKeys": [],
+    "typeof": "object"
+  },
+  "requestedLcsc": "C49257",
+  "resolvedLcsc": "C49257",
+  "reverseSearchCandidates": [],
+  "schemaVersion": 1,
+  "status": "ok"
+}

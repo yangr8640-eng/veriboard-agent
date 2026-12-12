@@ -1,0 +1,165 @@
+{
+  "correctedLcsc": null,
+  "errors": [],
+  "expectedMpn": null,
+  "geometryHash": "155980bc1d46188da7e2a7e996a5998cbdec7e6a9c71e7f37d068fd65deaf610",
+  "group": "P",
+  "lookupForm": "array",
+  "matchCount": 1,
+  "matches": [
+    {
+      "classification": [
+        "光电器件",
+        "发光二极管/LED"
+      ],
+      "description": "灯头类型:1.6mmx0.8mm方形灯头;发光颜色:红色;正向压降(Vf):1.8V~2.4V;功率:40mW;正向电流:20mA;波长:615nm~630nm;二极管配置:独立二极管;透镜颜色:无色透明透镜;色温:-;发光强度:300mcd;发光角度:120°;载带方式:-;工作温度:-40℃~+85℃;",
+      "footprint": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "0603",
+        "uuid": "2b6174e0f2f64c5da0cc3871989f25ee"
+      },
+      "footprintGeometry": {
+        "bodyBBox": {
+          "maxX": 62.901,
+          "maxY": 32.599000000000004,
+          "minX": -71.929,
+          "minY": -32.601
+        },
+        "courtyardBBox": null,
+        "fullBBox": {
+          "maxX": 62.901,
+          "maxY": 32.599000000000004,
+          "minX": -71.929,
+          "minY": -32.601
+        },
+        "pads": [
+          {
+            "bbox": {
+              "maxX": -13.78,
+              "maxY": 15.745999999999999,
+              "minX": -45.275999999999996,
+              "minY": -15.75
+            },
+            "height": 31.496,
+            "layerIds": [
+              1
+            ],
+            "padId": "e15",
+            "padNumber": "2",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 31.496,
+            "x": -29.528,
+            "y": -0.002
+          },
+          {
+            "bbox": {
+              "maxX": 45.28,
+              "maxY": 15.745999999999999,
+              "minX": 13.784,
+              "minY": -15.75
+            },
+            "height": 31.496,
+            "layerIds": [
+              1
+            ],
+            "padId": "e16",
+            "padNumber": "1",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 31.496,
+            "x": 29.532,
+            "y": -0.002
+          }
+        ],
+        "uuid": "2b6174e0f2f64c5da0cc3871989f25ee"
+      },
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "manufacturer": "KENTO",
+      "manufacturerId": "KT-0603R",
+      "name": "KT-0603R",
+      "subPartNames": [
+        "KT-0603R.1"
+      ],
+      "supplierId": "C2286",
+      "symbol": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "KT-0603R",
+        "uuid": "bcddfae8744546fc94f42ec3b23dc337"
+      },
+      "symbolGeometry": {
+        "bodyBBox": {
+          "maxX": 5.5,
+          "maxY": 8.5,
+          "minX": -15.5,
+          "minY": -17.5
+        },
+        "fullBBox": {
+          "maxX": 20,
+          "maxY": 8.5,
+          "minX": -20,
+          "minY": -17.5
+        },
+        "pins": [
+          {
+            "direction": "Undefined",
+            "length": 15,
+            "pinId": "e5",
+            "pinName": "K",
+            "pinNumber": "2",
+            "rotation": 180,
+            "side": "left",
+            "x": -20,
+            "y": 0
+          },
+          {
+            "direction": "Undefined",
+            "length": 15,
+            "pinId": "e11",
+            "pinName": "A",
+            "pinNumber": "1",
+            "rotation": 0,
+            "side": "right",
+            "x": 20,
+            "y": 0
+          }
+        ],
+        "subPartName": "KT-0603R.1",
+        "uuid": "bcddfae8744546fc94f42ec3b23dc337"
+      },
+      "uuid": "044668f4d8a64015bfbf32f95a0f5c4c"
+    }
+  ],
+  "rawShape": {
+    "firstElemKeys": [
+      "uuid",
+      "libraryUuid",
+      "classification",
+      "ordinal",
+      "name",
+      "symbolName",
+      "symbolUuid",
+      "symbol",
+      "footprintName",
+      "footprintUuid",
+      "footprint",
+      "model3DName",
+      "model3DUuid",
+      "model3D",
+      "imageUuid"
+    ],
+    "isArray": true,
+    "length": 1,
+    "topKeys": [],
+    "typeof": "object"
+  },
+  "requestedLcsc": "C2286",
+  "resolvedLcsc": "C2286",
+  "reverseSearchCandidates": [],
+  "schemaVersion": 1,
+  "status": "ok"
+}

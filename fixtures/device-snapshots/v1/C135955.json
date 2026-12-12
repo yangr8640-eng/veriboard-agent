@@ -1,0 +1,419 @@
+{
+  "correctedLcsc": "C454188",
+  "errors": [
+    "batchSearch:unexpected batch-search response shape: \"result.lists\" is not an array"
+  ],
+  "expectedMpn": "MP1584EN",
+  "geometryHash": "2e310e05a6bf4d0c46c433b4208993ef183f5b571f8aab693ff0050c474b613a",
+  "group": "P",
+  "lookupForm": "array",
+  "matchCount": 1,
+  "matches": [
+    {
+      "classification": [],
+      "description": "3A",
+      "footprint": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "SOIC-8-EP",
+        "uuid": "e381bed3f9a648c59fec835630de75df"
+      },
+      "footprintGeometry": {
+        "bodyBBox": {
+          "maxX": 103.425,
+          "maxY": 118.21,
+          "minX": -120.5,
+          "minY": -152.744
+        },
+        "courtyardBBox": null,
+        "fullBBox": {
+          "maxX": 103.425,
+          "maxY": 162.30700000000002,
+          "minX": -120.5,
+          "minY": -162.30700000000002
+        },
+        "pads": [
+          {
+            "bbox": {
+              "maxX": 64.9605,
+              "maxY": 47.27550000000001,
+              "minX": -64.9605,
+              "minY": -43.27550000000001
+            },
+            "height": 129.921,
+            "layerIds": [
+              1
+            ],
+            "padId": "e19",
+            "padNumber": "9",
+            "plated": true,
+            "rotation": 90,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 90.551,
+            "x": 0,
+            "y": 2
+          },
+          {
+            "bbox": {
+              "maxX": 88.77950000000001,
+              "maxY": 162.30700000000002,
+              "minX": 61.220499999999994,
+              "minY": 75.693
+            },
+            "height": 86.614,
+            "layerIds": [
+              1
+            ],
+            "padId": "e20",
+            "padNumber": "5",
+            "plated": true,
+            "rotation": 180,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 27.559,
+            "x": 75,
+            "y": 119
+          },
+          {
+            "bbox": {
+              "maxX": 38.779500000000006,
+              "maxY": 162.30700000000002,
+              "minX": 11.220499999999994,
+              "minY": 75.693
+            },
+            "height": 86.614,
+            "layerIds": [
+              1
+            ],
+            "padId": "e21",
+            "padNumber": "6",
+            "plated": true,
+            "rotation": 180,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 27.559,
+            "x": 25,
+            "y": 119
+          },
+          {
+            "bbox": {
+              "maxX": -11.220499999999994,
+              "maxY": 162.30700000000002,
+              "minX": -38.779500000000006,
+              "minY": 75.693
+            },
+            "height": 86.614,
+            "layerIds": [
+              1
+            ],
+            "padId": "e22",
+            "padNumber": "7",
+            "plated": true,
+            "rotation": 180,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 27.559,
+            "x": -25,
+            "y": 119
+          },
+          {
+            "bbox": {
+              "maxX": -61.220499999999994,
+              "maxY": 162.30700000000002,
+              "minX": -88.77950000000001,
+              "minY": 75.693
+            },
+            "height": 86.614,
+            "layerIds": [
+              1
+            ],
+            "padId": "e23",
+            "padNumber": "8",
+            "plated": true,
+            "rotation": 180,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 27.559,
+            "x": -75,
+            "y": 119
+          },
+          {
+            "bbox": {
+              "maxX": 88.77950000000001,
+              "maxY": -75.693,
+              "minX": 61.220499999999994,
+              "minY": -162.30700000000002
+            },
+            "height": 86.614,
+            "layerIds": [
+              1
+            ],
+            "padId": "e24",
+            "padNumber": "4",
+            "plated": true,
+            "rotation": 180,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 27.559,
+            "x": 75,
+            "y": -119
+          },
+          {
+            "bbox": {
+              "maxX": 38.779500000000006,
+              "maxY": -75.693,
+              "minX": 11.220499999999994,
+              "minY": -162.30700000000002
+            },
+            "height": 86.614,
+            "layerIds": [
+              1
+            ],
+            "padId": "e25",
+            "padNumber": "3",
+            "plated": true,
+            "rotation": 180,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 27.559,
+            "x": 25,
+            "y": -119
+          },
+          {
+            "bbox": {
+              "maxX": -11.220499999999994,
+              "maxY": -75.693,
+              "minX": -38.779500000000006,
+              "minY": -162.30700000000002
+            },
+            "height": 86.614,
+            "layerIds": [
+              1
+            ],
+            "padId": "e26",
+            "padNumber": "2",
+            "plated": true,
+            "rotation": 180,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 27.559,
+            "x": -25,
+            "y": -119
+          },
+          {
+            "bbox": {
+              "maxX": -61.220499999999994,
+              "maxY": -75.693,
+              "minX": -88.77950000000001,
+              "minY": -162.30700000000002
+            },
+            "height": 86.614,
+            "layerIds": [
+              1
+            ],
+            "padId": "e27",
+            "padNumber": "1",
+            "plated": true,
+            "rotation": 180,
+            "shape": "OVAL",
+            "type": "NORMAL",
+            "width": 27.559,
+            "x": -75,
+            "y": -119
+          }
+        ],
+        "uuid": "e381bed3f9a648c59fec835630de75df"
+      },
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "manufacturer": "",
+      "manufacturerId": "MP1584EN",
+      "name": "MP1584EN",
+      "subPartNames": [
+        "MP1584EN.1"
+      ],
+      "supplierId": "C454188",
+      "symbol": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "MP1584EN",
+        "uuid": "d404bf7da8c948e29906892d21e93d53"
+      },
+      "symbolGeometry": {
+        "bodyBBox": {
+          "maxX": 35,
+          "maxY": 25,
+          "minX": -35,
+          "minY": -25
+        },
+        "fullBBox": {
+          "maxX": 45,
+          "maxY": 35,
+          "minX": -45,
+          "minY": -25
+        },
+        "pins": [
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e5",
+            "pinName": "SW",
+            "pinNumber": "1",
+            "rotation": 180,
+            "side": "left",
+            "x": -45,
+            "y": 15
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e9",
+            "pinName": "EN",
+            "pinNumber": "2",
+            "rotation": 180,
+            "side": "left",
+            "x": -45,
+            "y": 5
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e13",
+            "pinName": "COMP",
+            "pinNumber": "3",
+            "rotation": 180,
+            "side": "left",
+            "x": -45,
+            "y": -5
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e17",
+            "pinName": "FB",
+            "pinNumber": "4",
+            "rotation": 180,
+            "side": "left",
+            "x": -45,
+            "y": -15
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e21",
+            "pinName": "GND",
+            "pinNumber": "5",
+            "rotation": 0,
+            "side": "right",
+            "x": 45,
+            "y": -15
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e25",
+            "pinName": "FREQ",
+            "pinNumber": "6",
+            "rotation": 0,
+            "side": "right",
+            "x": 45,
+            "y": -5
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e29",
+            "pinName": "VIN",
+            "pinNumber": "7",
+            "rotation": 0,
+            "side": "right",
+            "x": 45,
+            "y": 5
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e33",
+            "pinName": "BST",
+            "pinNumber": "8",
+            "rotation": 0,
+            "side": "right",
+            "x": 45,
+            "y": 15
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e37",
+            "pinName": "GND",
+            "pinNumber": "9",
+            "rotation": 90,
+            "side": "top",
+            "x": 0,
+            "y": 35
+          }
+        ],
+        "subPartName": "MP1584EN.1",
+        "uuid": "d404bf7da8c948e29906892d21e93d53"
+      },
+      "uuid": "0f70de8269ea435b84f044f376c260f4"
+    }
+  ],
+  "rawShape": {
+    "firstElemKeys": [
+      "uuid",
+      "libraryUuid",
+      "classification",
+      "ordinal",
+      "name",
+      "symbolName",
+      "symbolUuid",
+      "symbol",
+      "footprintName",
+      "footprintUuid",
+      "footprint",
+      "model3DName",
+      "model3DUuid",
+      "model3D",
+      "imageUuid"
+    ],
+    "isArray": true,
+    "length": 1,
+    "topKeys": [],
+    "typeof": "object"
+  },
+  "requestedLcsc": "C135955",
+  "resolvedLcsc": "C454188",
+  "reverseSearchCandidates": [
+    {
+      "footprint": "SOIC-8_L4.9-W3.9-P1.27-LS6.0-BL-EP3.3",
+      "lcsc": "C454188",
+      "mpn": "MP1584EN",
+      "uuid": "0f70de8269ea435b84f044f376c260f4"
+    },
+    {
+      "footprint": "SOIC-8_L4.9-W3.9-P1.27-LS6.0-BL-EP3.4",
+      "lcsc": "C9900026963",
+      "mpn": "MP1584EN-LF-Z",
+      "uuid": "f159ab6b97924384824dcbd899ac6e9e"
+    },
+    {
+      "footprint": "PWRM-TH_MP1584EN_MOUDLE",
+      "lcsc": "C9900223542",
+      "mpn": "MP1584EN_moudle",
+      "uuid": "6ef5cc0c559d433e84a0717551353356"
+    },
+    {
+      "footprint": "SOIC-8_L4.9-W3.9-P1.27-LS6.0-BL-EP3.3-1",
+      "lcsc": "C21999497",
+      "mpn": "MP1584EN-LF",
+      "uuid": "fdf01fb89a0041b7ac601641e27ada0f"
+    },
+    {
+      "footprint": "ESOP-8_L4.9-W3.9-P1.27-LS6.0-BL-EP-2",
+      "lcsc": "C49367328",
+      "mpn": "MP1584EN-LF-Z-JSM",
+      "uuid": "e11b244e7af548b78a04ab383518e010"
+    }
+  ],
+  "schemaVersion": 1,
+  "status": "corrected"
+}

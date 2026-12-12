@@ -1,0 +1,357 @@
+{
+  "correctedLcsc": null,
+  "errors": [],
+  "expectedMpn": "BMP280",
+  "geometryHash": "e2ec2c12970f0fce3e662d827eb6752878c829c5ad64372d6e7314c15f925da9",
+  "group": "P",
+  "lookupForm": "array",
+  "matchCount": 1,
+  "matches": [
+    {
+      "classification": [
+        "传感器",
+        "压力传感器"
+      ],
+      "description": "压力范围:30Kpa~1.1bar;接口类型:SPI；I2C;",
+      "footprint": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "LGA-8(2x2.5)",
+        "uuid": "1eef75ef88ec4db887a4d1c951a8a025"
+      },
+      "footprintGeometry": {
+        "bodyBBox": {
+          "maxX": 59.056999999999995,
+          "maxY": 60.117,
+          "minX": -48.308,
+          "minY": -60.117
+        },
+        "courtyardBBox": null,
+        "fullBBox": {
+          "maxX": 59.056999999999995,
+          "maxY": 60.117,
+          "minX": -48.308,
+          "minY": -60.117
+        },
+        "pads": [
+          {
+            "bbox": {
+              "maxX": -16.729,
+              "maxY": -30.516000000000002,
+              "minX": -40.351,
+              "minY": -46.264
+            },
+            "height": 15.748,
+            "layerIds": [
+              1
+            ],
+            "padId": "e13",
+            "padNumber": "5",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 23.622,
+            "x": -28.54,
+            "y": -38.39
+          },
+          {
+            "bbox": {
+              "maxX": -16.729,
+              "maxY": -4.9159999999999995,
+              "minX": -40.351,
+              "minY": -20.663999999999998
+            },
+            "height": 15.748,
+            "layerIds": [
+              1
+            ],
+            "padId": "e14",
+            "padNumber": "6",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 23.622,
+            "x": -28.54,
+            "y": -12.79
+          },
+          {
+            "bbox": {
+              "maxX": -16.729,
+              "maxY": 20.663999999999998,
+              "minX": -40.351,
+              "minY": 4.9159999999999995
+            },
+            "height": 15.748,
+            "layerIds": [
+              1
+            ],
+            "padId": "e15",
+            "padNumber": "7",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 23.622,
+            "x": -28.54,
+            "y": 12.79
+          },
+          {
+            "bbox": {
+              "maxX": -16.729,
+              "maxY": 46.264,
+              "minX": -40.351,
+              "minY": 30.516000000000002
+            },
+            "height": 15.748,
+            "layerIds": [
+              1
+            ],
+            "padId": "e16",
+            "padNumber": "8",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 23.622,
+            "x": -28.54,
+            "y": 38.39
+          },
+          {
+            "bbox": {
+              "maxX": 40.351,
+              "maxY": -30.516000000000002,
+              "minX": 16.729,
+              "minY": -46.264
+            },
+            "height": 15.748,
+            "layerIds": [
+              1
+            ],
+            "padId": "e17",
+            "padNumber": "4",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 23.622,
+            "x": 28.54,
+            "y": -38.39
+          },
+          {
+            "bbox": {
+              "maxX": 40.351,
+              "maxY": -4.9159999999999995,
+              "minX": 16.729,
+              "minY": -20.663999999999998
+            },
+            "height": 15.748,
+            "layerIds": [
+              1
+            ],
+            "padId": "e18",
+            "padNumber": "3",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 23.622,
+            "x": 28.54,
+            "y": -12.79
+          },
+          {
+            "bbox": {
+              "maxX": 40.351,
+              "maxY": 20.663999999999998,
+              "minX": 16.729,
+              "minY": 4.9159999999999995
+            },
+            "height": 15.748,
+            "layerIds": [
+              1
+            ],
+            "padId": "e19",
+            "padNumber": "2",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 23.622,
+            "x": 28.54,
+            "y": 12.79
+          },
+          {
+            "bbox": {
+              "maxX": 40.351,
+              "maxY": 46.264,
+              "minX": 16.729,
+              "minY": 30.516000000000002
+            },
+            "height": 15.748,
+            "layerIds": [
+              1
+            ],
+            "padId": "e20",
+            "padNumber": "1",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 23.622,
+            "x": 28.54,
+            "y": 38.39
+          }
+        ],
+        "uuid": "1eef75ef88ec4db887a4d1c951a8a025"
+      },
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "manufacturer": "Bosch(博世)",
+      "manufacturerId": "BMP280",
+      "name": "BMP280",
+      "subPartNames": [
+        "BMP280.1"
+      ],
+      "supplierId": "C83291",
+      "symbol": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "BMP280",
+        "uuid": "8c09b21f0c8b471cab363797ef754ef4"
+      },
+      "symbolGeometry": {
+        "bodyBBox": {
+          "maxX": 40,
+          "maxY": 40,
+          "minX": -40,
+          "minY": -40
+        },
+        "fullBBox": {
+          "maxX": 60,
+          "maxY": 40,
+          "minX": -60,
+          "minY": -40
+        },
+        "pins": [
+          {
+            "direction": "Undefined",
+            "length": 20,
+            "pinId": "e4",
+            "pinName": "GND",
+            "pinNumber": "1",
+            "rotation": 0,
+            "side": "right",
+            "x": 60,
+            "y": 30
+          },
+          {
+            "direction": "Undefined",
+            "length": 20,
+            "pinId": "e8",
+            "pinName": "CSB",
+            "pinNumber": "2",
+            "rotation": 0,
+            "side": "right",
+            "x": 60,
+            "y": 10
+          },
+          {
+            "direction": "Undefined",
+            "length": 20,
+            "pinId": "e12",
+            "pinName": "SDI",
+            "pinNumber": "3",
+            "rotation": 0,
+            "side": "right",
+            "x": 60,
+            "y": -10
+          },
+          {
+            "direction": "Undefined",
+            "length": 20,
+            "pinId": "e16",
+            "pinName": "SCK",
+            "pinNumber": "4",
+            "rotation": 0,
+            "side": "right",
+            "x": 60,
+            "y": -30
+          },
+          {
+            "direction": "Undefined",
+            "length": 20,
+            "pinId": "e20",
+            "pinName": "SDO",
+            "pinNumber": "5",
+            "rotation": 180,
+            "side": "left",
+            "x": -60,
+            "y": -30
+          },
+          {
+            "direction": "Undefined",
+            "length": 20,
+            "pinId": "e24",
+            "pinName": "VDDIO",
+            "pinNumber": "6",
+            "rotation": 180,
+            "side": "left",
+            "x": -60,
+            "y": -10
+          },
+          {
+            "direction": "Undefined",
+            "length": 20,
+            "pinId": "e28",
+            "pinName": "GND",
+            "pinNumber": "7",
+            "rotation": 180,
+            "side": "left",
+            "x": -60,
+            "y": 10
+          },
+          {
+            "direction": "Undefined",
+            "length": 20,
+            "pinId": "e32",
+            "pinName": "VDD",
+            "pinNumber": "8",
+            "rotation": 180,
+            "side": "left",
+            "x": -60,
+            "y": 30
+          }
+        ],
+        "subPartName": "BMP280.1",
+        "uuid": "8c09b21f0c8b471cab363797ef754ef4"
+      },
+      "uuid": "77071376862b40cfb24f3c25eb719b19"
+    }
+  ],
+  "rawShape": {
+    "firstElemKeys": [
+      "uuid",
+      "libraryUuid",
+      "classification",
+      "ordinal",
+      "name",
+      "symbolName",
+      "symbolUuid",
+      "symbol",
+      "footprintName",
+      "footprintUuid",
+      "footprint",
+      "model3DName",
+      "model3DUuid",
+      "model3D",
+      "imageUuid"
+    ],
+    "isArray": true,
+    "length": 1,
+    "topKeys": [],
+    "typeof": "object"
+  },
+  "requestedLcsc": "C83291",
+  "resolvedLcsc": "C83291",
+  "reverseSearchCandidates": [],
+  "schemaVersion": 1,
+  "status": "ok"
+}

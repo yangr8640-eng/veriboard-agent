@@ -1,0 +1,162 @@
+{
+  "correctedLcsc": null,
+  "errors": [],
+  "expectedMpn": "CL21A106KAYNNNE",
+  "geometryHash": "d108c093042bb4d9fec5d206812e1e2c13922fedbd32b0558d05fab4d1beb8c5",
+  "group": "S",
+  "lookupForm": "array",
+  "matchCount": 1,
+  "matches": [
+    {
+      "classification": [],
+      "description": "",
+      "footprint": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "0805",
+        "uuid": "ccb32feceadc4298b406326a506ce8e7"
+      },
+      "footprintGeometry": {
+        "bodyBBox": {
+          "maxX": 80.307,
+          "maxY": 38.575,
+          "minX": -80.307,
+          "minY": -38.575
+        },
+        "courtyardBBox": null,
+        "fullBBox": {
+          "maxX": 80.307,
+          "maxY": 38.575,
+          "minX": -80.307,
+          "minY": -38.575
+        },
+        "pads": [
+          {
+            "bbox": {
+              "maxX": 67.126,
+              "maxY": 26.575,
+              "minX": 11.613999999999997,
+              "minY": -26.575
+            },
+            "height": 53.15,
+            "layerIds": [
+              1
+            ],
+            "padId": "e15",
+            "padNumber": "2",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 55.512,
+            "x": 39.37,
+            "y": 0
+          },
+          {
+            "bbox": {
+              "maxX": -11.613999999999997,
+              "maxY": 26.575,
+              "minX": -67.126,
+              "minY": -26.575
+            },
+            "height": 53.15,
+            "layerIds": [
+              1
+            ],
+            "padId": "e16",
+            "padNumber": "1",
+            "plated": true,
+            "rotation": 0,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 55.512,
+            "x": -39.37,
+            "y": 0
+          }
+        ],
+        "uuid": "ccb32feceadc4298b406326a506ce8e7"
+      },
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "manufacturer": "",
+      "manufacturerId": "CL21A106KAYNNNE",
+      "name": "CL21A106KAYNNNE",
+      "subPartNames": [
+        "CL21A106KAYNNNE_C2980800.1"
+      ],
+      "supplierId": "C2980800",
+      "symbol": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "CL21A106KAYNNNE_C2980800",
+        "uuid": "b7e8811d3113481c845f3be2813a33c8"
+      },
+      "symbolGeometry": {
+        "bodyBBox": {
+          "maxX": 8.5,
+          "maxY": 10.5,
+          "minX": -8.5,
+          "minY": -10.5
+        },
+        "fullBBox": {
+          "maxX": 8.5,
+          "maxY": 20,
+          "minX": -8.5,
+          "minY": -20
+        },
+        "pins": [
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e4",
+            "pinName": "2",
+            "pinNumber": "2",
+            "rotation": 90,
+            "side": "top",
+            "x": 0,
+            "y": 20
+          },
+          {
+            "direction": "Undefined",
+            "length": 10,
+            "pinId": "e10",
+            "pinName": "1",
+            "pinNumber": "1",
+            "rotation": 270,
+            "side": "bottom",
+            "x": 0,
+            "y": -20
+          }
+        ],
+        "subPartName": "CL21A106KAYNNNE_C2980800.1",
+        "uuid": "b7e8811d3113481c845f3be2813a33c8"
+      },
+      "uuid": "f0c7df795bfa440791f22a6df319d993"
+    }
+  ],
+  "rawShape": {
+    "firstElemKeys": [
+      "uuid",
+      "libraryUuid",
+      "classification",
+      "ordinal",
+      "name",
+      "symbolName",
+      "symbolUuid",
+      "symbol",
+      "footprintName",
+      "footprintUuid",
+      "footprint",
+      "model3DName",
+      "model3DUuid",
+      "model3D",
+      "imageUuid"
+    ],
+    "isArray": true,
+    "length": 1,
+    "topKeys": [],
+    "typeof": "object"
+  },
+  "requestedLcsc": "C2980800",
+  "resolvedLcsc": "C2980800",
+  "reverseSearchCandidates": [],
+  "schemaVersion": 1,
+  "status": "ok"
+}

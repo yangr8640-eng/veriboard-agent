@@ -1,0 +1,165 @@
+{
+  "correctedLcsc": null,
+  "errors": [],
+  "expectedMpn": "19-217/GHC-YR1S2/3T",
+  "geometryHash": "ace34b52cd5554fbe2c63c4bb72a16b5576420a2fce719aaad3a424516b383a6",
+  "group": "S",
+  "lookupForm": "array",
+  "matchCount": 1,
+  "matches": [
+    {
+      "classification": [
+        "光电器件",
+        "发光二极管/LED"
+      ],
+      "description": "灯头类型:-;发光颜色:翠绿色;正向压降(Vf):3.3V;功率:110mW;测试电流:20mA;波长:520nm~535nm;二极管配置:独立二极管;透镜颜色:无色透明透镜;色温:-;发光强度:199mcd;发光角度:120°;载带方式:-;工作温度:-40℃~+85℃;",
+      "footprint": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "0603",
+        "uuid": "52397efb0c114c5ca131f1a452e65163"
+      },
+      "footprintGeometry": {
+        "bodyBBox": {
+          "maxX": 57.696000000000005,
+          "maxY": 32.74,
+          "minX": -61.599000000000004,
+          "minY": -32.317
+        },
+        "courtyardBBox": null,
+        "fullBBox": {
+          "maxX": 57.696000000000005,
+          "maxY": 32.74,
+          "minX": -61.599000000000004,
+          "minY": -32.317
+        },
+        "pads": [
+          {
+            "bbox": {
+              "maxX": 45.236000000000004,
+              "maxY": 15.753000000000002,
+              "minX": 13.739999999999998,
+              "minY": -15.743
+            },
+            "height": 31.496,
+            "layerIds": [
+              1
+            ],
+            "padId": "e21",
+            "padNumber": "2",
+            "plated": true,
+            "rotation": 90,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 31.496,
+            "x": 29.488,
+            "y": 0.005
+          },
+          {
+            "bbox": {
+              "maxX": -13.739999999999998,
+              "maxY": 15.743,
+              "minX": -45.236000000000004,
+              "minY": -15.753000000000002
+            },
+            "height": 31.496,
+            "layerIds": [
+              1
+            ],
+            "padId": "e22",
+            "padNumber": "1",
+            "plated": true,
+            "rotation": 90,
+            "shape": "RECT",
+            "type": "NORMAL",
+            "width": 31.496,
+            "x": -29.488,
+            "y": -0.005
+          }
+        ],
+        "uuid": "52397efb0c114c5ca131f1a452e65163"
+      },
+      "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+      "manufacturer": "EVERLIGHT(亿光)",
+      "manufacturerId": "19-217/GHC-YR1S2/3T",
+      "name": "19-217/GHC-YR1S2/3T",
+      "subPartNames": [
+        "19-217/GHC-YR1S2/3T.1"
+      ],
+      "supplierId": "C72043",
+      "symbol": {
+        "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+        "name": "19-217/GHC-YR1S2/3T",
+        "uuid": "224b45cc9227417ca5cd14476019fc68"
+      },
+      "symbolGeometry": {
+        "bodyBBox": {
+          "maxX": 5.5,
+          "maxY": 6.5,
+          "minX": -9.5,
+          "minY": -19.5
+        },
+        "fullBBox": {
+          "maxX": 20,
+          "maxY": 6.5,
+          "minX": -20,
+          "minY": -19.5
+        },
+        "pins": [
+          {
+            "direction": "IN",
+            "length": 15,
+            "pinId": "e0",
+            "pinName": "A",
+            "pinNumber": "2",
+            "rotation": 0,
+            "side": "right",
+            "x": 20,
+            "y": 0
+          },
+          {
+            "direction": "IN",
+            "length": 15,
+            "pinId": "e4",
+            "pinName": "C",
+            "pinNumber": "1",
+            "rotation": 180,
+            "side": "left",
+            "x": -20,
+            "y": 0
+          }
+        ],
+        "subPartName": "19-217/GHC-YR1S2/3T.1",
+        "uuid": "224b45cc9227417ca5cd14476019fc68"
+      },
+      "uuid": "52fdefd7f63c4d58a4856ea3989e5a74"
+    }
+  ],
+  "rawShape": {
+    "firstElemKeys": [
+      "uuid",
+      "libraryUuid",
+      "classification",
+      "ordinal",
+      "name",
+      "symbolName",
+      "symbolUuid",
+      "symbol",
+      "footprintName",
+      "footprintUuid",
+      "footprint",
+      "model3DName",
+      "model3DUuid",
+      "model3D",
+      "imageUuid"
+    ],
+    "isArray": true,
+    "length": 1,
+    "topKeys": [],
+    "typeof": "object"
+  },
+  "requestedLcsc": "C72043",
+  "resolvedLcsc": "C72043",
+  "reverseSearchCandidates": [],
+  "schemaVersion": 1,
+  "status": "ok"
+}
