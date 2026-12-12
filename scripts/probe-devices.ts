@@ -14,6 +14,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LcedaCliAdapter } from "../packages/jlc-adapter/src/index.ts";
+import { INIT_PROBE_SESSION_JS } from "../packages/device-resolver/src/index.ts";
 import {
   assertNoPrivatePaths,
   canonicalJsonStringify,
@@ -76,33 +77,7 @@ export const BUCK_DISCOVERY_QUERIES = [
   "KF301-2P 端子",
 ];
 
-const INIT_PROJECT_JS = `
-const slug = __CLI__.args.slug;
-const projUuid = await eda.dmt_Project.createProject(
-  slug,
-  slug,
-  undefined,
-  undefined,
-  'VeriBoard Device Probe Scratch Project',
-  undefined,
-  'eprj3'
-);
-await eda.dmt_Project.openProject(projUuid);
-await eda.dmt_Project.waitForReady();
-let pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
-if (!pages || pages.length === 0) {
-  await eda.dmt_Board.createBoard();
-  await eda.dmt_Project.waitForReady();
-  pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
-}
-const pageUuid = pages && pages[0] ? pages[0].uuid : null;
-if (pageUuid) {
-  const tab = await eda.dmt_EditorControl.openDocument(pageUuid);
-  await eda.dmt_EditorControl.waitForDocumentReady(tab, 30000);
-}
-const sysLib = await eda.lib_LibrariesList.getSystemLibraryUuid();
-return { projUuid, pageUuid, sysLib };
-`;
+const INIT_PROJECT_JS = INIT_PROBE_SESSION_JS;
 
 const PROBE_BATCH_JS = `
 const entries = __CLI__.args.entries;
