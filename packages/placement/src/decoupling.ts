@@ -250,9 +250,9 @@ export function solveDecouplingSnap(
               pwrWorldX - padMil.x,
               pwrWorldY - padMil.y
             );
-            if (powerPadDistMil > effectiveMaxPowerPadDistMil + 1e-6) {
-              continue;
-            }
+          }
+          if (powerPadDistMil > effectiveMaxPowerPadDistMil + 1e-6) {
+            continue;
           }
 
           const rectMil: Rect = {

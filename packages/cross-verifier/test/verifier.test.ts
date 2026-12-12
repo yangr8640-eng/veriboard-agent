@@ -166,3 +166,65 @@ test("buildCanonicalCriticSummary ignores timestamps, paths, primitive IDs, and 
   assert.ok(!c1.includes("111"));
   assert.ok(!c1.includes("aaa"));
 });
+
+test("arbitrateDualModelProposals blocks releaseGatePassed on P1 violation or missing dfm metrics", () => {
+  const baseContract: HardwareContractDocument = {
+    schemaVersion: "0.1.0",
+    projectName: "StrictGateTest",
+    mode: "synthesis",
+    boardConstraints: { layers: 2, copperWeightOz: 1 },
+    powerRails: [],
+    interfaces: [],
+    components: [],
+    violations: [],
+    proposedEcoPlan: [],
+  };
+  const emptyProposal = {
+    provider: "vemre-deterministic",
+    modelId: "vemre",
+    flaggedRules: [] as [],
+    notes: [],
+    proposedEco: [],
+  };
+
+  // Missing pcbPhysical.dfm must NOT default to 0 and pass release gate
+  const missingDfmVerdict = arbitrateDualModelProposals(
+    baseContract,
+    [],
+    emptyProposal,
+    emptyProposal
+  );
+  assert.equal(missingDfmVerdict.releaseGatePassed, false);
+
+  // P1 violation must also block release gate even when native DRC counts are 0
+  const p1Verdict = arbitrateDualModelProposals(
+    {
+      ...baseContract,
+      pcbPhysical: {
+        traces: [],
+        vias: [],
+        differentialPairs: [],
+        dfm: {
+          nativeSchDrcErrorCount: 0,
+          nativePcbDrcErrorCount: 0,
+          unroutedRatlineCount: 0,
+        },
+      },
+    },
+    [
+      {
+        id: "V-P1-1",
+        rule: "E03_I2C_PULLUP",
+        severity: "P1",
+        title: "Pull-up rise time exceeded",
+        detail: "10k at 400kHz",
+        affectedDesignators: [],
+        affectedNets: [],
+        evidence: [],
+      },
+    ],
+    emptyProposal,
+    emptyProposal
+  );
+  assert.equal(p1Verdict.releaseGatePassed, false);
+});

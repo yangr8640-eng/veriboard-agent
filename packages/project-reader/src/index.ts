@@ -18,13 +18,21 @@ import type {
   PowerRailContract,
 } from "../../contract-ir/src/index.ts";
 import { parseEprj3Stream, materializeLiveRecords } from "../../eprj3-codec/src/index.ts";
-import type { LcedaCliAdapter } from "../../jlc-adapter/src/index.ts";
+import {
+  READ_FINITE_STATE_JS_FN,
+  READ_NATIVE_PCB_CHECK_JS_FN,
+  verifyStrictNativePcb,
+  type LcedaCliAdapter,
+  type NativePcbCheck,
+} from "../../jlc-adapter/src/index.ts";
 import {
   inferComponentRole,
   inferPinElectricalType,
   inferResistorSpec,
   parseCapacitanceUf,
 } from "./value-parsers.ts";
+
+export { verifyStrictNativePcb, type NativePcbCheck };
 
 export interface RawLiveExtraction {
   projectName: string;
@@ -85,6 +93,7 @@ export interface RawLiveExtraction {
   outlineBoundsMil?: { minX: number; minY: number; maxX: number; maxY: number };
   ratlineCount: number;
   pcbDrcViolationCount: number;
+  nativePcb?: NativePcbCheck | null;
 }
 
 /**
@@ -397,14 +406,18 @@ export function buildContractFromRawExtraction(
       differentialPairs: [],
       dfm: {
         minTrackWidthMil,
-        unroutedRatlineCount: raw.ratlineCount,
+        unroutedRatlineCount: raw.nativePcb ? raw.nativePcb.ratlines : raw.ratlineCount,
         nativeSchDrcErrorCount: raw.schDrcViolations.length,
-        nativePcbDrcErrorCount: raw.pcbDrcViolationCount,
+        nativePcbDrcErrorCount: raw.nativePcb ? raw.nativePcb.totalCount : raw.pcbDrcViolationCount,
       },
     },
     violations: [],
     proposedEcoPlan: [],
   };
+}
+
+export interface ExtractLiveProjectOptions {
+  requireBothDocs?: boolean;
 }
 
 /**
@@ -413,11 +426,19 @@ export function buildContractFromRawExtraction(
 export async function extractLiveProjectContract(
   adapter: LcedaCliAdapter,
   sessionId: string,
-  projectPath?: string
+  projectPath?: string,
+  options: ExtractLiveProjectOptions = {}
 ): Promise<{ contract: HardwareContractDocument; raw: RawLiveExtraction }> {
   const res = await adapter.invokeCode<RawLiveExtraction>(
     sessionId,
     `
+    function waitMs(ms) {
+      return new Promise((resolve) => eda.sys_Timer.setTimeoutTimer('vb-pr-' + Math.random(), ms, resolve));
+    }
+    ${READ_FINITE_STATE_JS_FN}
+    ${READ_NATIVE_PCB_CHECK_JS_FN}
+
+    const requireBothDocs = Boolean(__CLI__.args?.requireBothDocs);
     if (eda.dmt_Project?.waitForReady) {
       await eda.dmt_Project.waitForReady().catch(() => null);
     }
@@ -426,12 +447,15 @@ export async function extractLiveProjectContract(
     for (let attempt = 0; attempt < 15; attempt++) {
       pages = (await eda.dmt_Schematic.getAllSchematicPagesInfo().catch(() => [])) || [];
       pcbs = (await eda.dmt_Pcb.getAllPcbsInfo().catch(() => [])) || [];
-      if (pages.length > 0 || pcbs.length > 0) break;
-      await new Promise((resolve) => eda.sys_Timer.setTimeoutTimer('vb-pr-' + Math.random(), 800, resolve));
+      if (pages.length > 0 && pcbs.length > 0) break;
+      await waitMs(800);
     }
     const proj = await eda.dmt_Project.getCurrentProjectInfo().catch(() => null);
     const schPageUuid = pages?.[0]?.uuid || proj?.data?.[0]?.schematic?.page?.[0]?.uuid || null;
     const pcbUuid = pcbs?.[0]?.uuid || proj?.data?.[0]?.pcb?.uuid || null;
+    if (requireBothDocs && (!schPageUuid || !pcbUuid)) {
+      throw new Error('MISSING_REQUIRED_DOCUMENTS: schPageUuid=' + String(schPageUuid) + ' pcbUuid=' + String(pcbUuid));
+    }
     if (!schPageUuid && !pcbUuid) {
       throw new Error('No schematic page or PCB document found in current project');
     }
@@ -445,9 +469,32 @@ export async function extractLiveProjectContract(
       if (schTab) {
         await eda.dmt_EditorControl.waitForDocumentReady(schTab, 30000);
       }
-      await eda.sch_Document.waitForAllDocsConsistent({ timeoutMs: 30000 }).catch(() => null);
+      if (
+        requireBothDocs &&
+        typeof eda.sch_Document?.waitForAllDocsConsistent !== 'function'
+      ) {
+        throw new Error('SCH_CONSISTENCY_BARRIER_API_MISSING');
+      }
+      if (eda.sch_Document?.waitForAllDocsConsistent) {
+        let consistentOk = false;
+        let lastCons = null;
+        for (let cAttempt = 0; cAttempt < 3; cAttempt++) {
+          lastCons = await eda.sch_Document.waitForAllDocsConsistent({ timeoutMs: 30000 });
+          if (lastCons && lastCons.ok === true) {
+            consistentOk = true;
+            break;
+          }
+          await waitMs(1000);
+        }
+        if (!consistentOk && requireBothDocs) {
+          throw new Error('SCH_CONSISTENCY_BARRIER_FAILED: ' + JSON.stringify(lastCons));
+        }
+      }
 
       const allComps = await eda.sch_PrimitiveComponent.getAll();
+      if (!Array.isArray(allComps)) {
+        throw new Error('SCH_COMPONENTS_UNAVAILABLE');
+      }
       for (const c of allComps) {
         const pid = c.getState_PrimitiveId();
         const des = c.getState_Designator ? (c.getState_Designator() || '') : '';
@@ -457,16 +504,22 @@ export async function extractLiveProjectContract(
         const dedicatedMpn = c.getState_ManufacturerId ? (c.getState_ManufacturerId() || '') : '';
         const dedicatedLcsc = c.getState_SupplierId ? (c.getState_SupplierId() || '') : '';
         let pins = [];
-        try {
+        if (des && ctype !== 'sheet' && ctype !== 'netflag') {
           const rawPins = await eda.sch_PrimitiveComponent.getAllPinsByPrimitiveId(pid);
-          pins = (rawPins || []).map((p) => ({
-            pinNumber: String(p.getState_PinNumber ? p.getState_PinNumber() : (p.pinNumber ?? '')),
-            pinName: String(p.getState_PinName ? p.getState_PinName() : (p.pinName ?? '')),
-            net: String(p.getState_Net ? (p.getState_Net() || '') : (p.net ?? '')),
-            x: Number(p.getState_X ? p.getState_X() : (p.x ?? 0)),
-            y: Number(p.getState_Y ? p.getState_Y() : (p.y ?? 0)),
-          }));
-        } catch (_) {}
+          if (!Array.isArray(rawPins)) {
+            throw new Error('SCH_PINS_UNAVAILABLE: ' + des);
+          }
+          pins = rawPins.map((p) => {
+            const pinNumber = String(p.getState_PinNumber ? p.getState_PinNumber() : (p.pinNumber ?? ''));
+            return {
+              pinNumber,
+              pinName: String(p.getState_PinName ? p.getState_PinName() : (p.pinName ?? '')),
+              net: String(p.getState_Net ? (p.getState_Net() || '') : (p.net ?? '')),
+              x: readFiniteState(p, 'getState_X', des + '.' + pinNumber + '.x'),
+              y: readFiniteState(p, 'getState_Y', des + '.' + pinNumber + '.y'),
+            };
+          });
+        }
 
         schComponents.push({
           primitiveId: pid,
@@ -481,37 +534,41 @@ export async function extractLiveProjectContract(
         });
       }
 
-      try {
-        const netFile = await eda.sch_ManufactureData.getNetlistFile('VERIBOARD_NET', 'Protel2');
-        protelNetlistText = await netFile.text();
-      } catch (_) {}
+      const netFile = await eda.sch_ManufactureData.getNetlistFile('VERIBOARD_NET', 'Protel2');
+      if (!netFile || typeof netFile.text !== 'function') {
+        throw new Error('SCH_NETLIST_UNAVAILABLE');
+      }
+      protelNetlistText = await netFile.text();
 
-      try {
-        const rawSchDrc = await eda.sch_Drc.check(true, false, true);
-        for (const item of rawSchDrc || []) {
-          const severity = String(item.errorType || item.type || '');
-          if (severity.toLowerCase().includes('warn')) continue;
-          schDrcViolations.push({
-            rule: String(item.rule || item.errorObjType || 'SCH_DRC'),
-            type: severity,
-            detail: JSON.stringify(item).slice(0, 240),
-          });
-        }
-      } catch (_) {}
+      const rawSchDrc = await eda.sch_Drc.check(true, false, true);
+      if (!Array.isArray(rawSchDrc)) {
+        throw new Error('SCH_DRC_UNAVAILABLE');
+      }
+      for (const item of rawSchDrc) {
+        const severity = String(item.errorType || item.type || '');
+        if (severity.toLowerCase().includes('warn')) continue;
+        schDrcViolations.push({
+          rule: String(item.rule || item.errorObjType || 'SCH_DRC'),
+          type: severity,
+          detail: JSON.stringify(item).slice(0, 240),
+        });
+      }
     }
 
     const pcbComponents = [];
     const pcbTraces = [];
     const pcbVias = [];
     let outlineBoundsMil = undefined;
-    let ratlineCount = 0;
-    let pcbDrcViolationCount = 0;
+    let ratlineCount = -1;
+    let pcbDrcViolationCount = -1;
+    let nativePcb = null;
 
     if (pcbUuid) {
       const pcbTab = await eda.dmt_EditorControl.openDocument(pcbUuid);
       if (pcbTab) {
         await eda.dmt_EditorControl.waitForDocumentReady(pcbTab, 30000);
       }
+      await waitMs(2000);
 
       try {
         const polylines = await eda.pcb_PrimitivePolyline.getAll();
@@ -570,70 +627,95 @@ export async function extractLiveProjectContract(
       } catch (_) {}
 
       const rawPcbComps = await eda.pcb_PrimitiveComponent.getAll();
-      for (const pc of rawPcbComps || []) {
+      if (!Array.isArray(rawPcbComps)) {
+        throw new Error('PCB_COMPONENTS_UNAVAILABLE');
+      }
+      for (const pc of rawPcbComps) {
         const pid = pc.getState_PrimitiveId();
         const des = String(pc.getState_Designator ? (pc.getState_Designator() || '') : '');
-        const rawPads = await eda.pcb_PrimitiveComponent.getAllPinsByPrimitiveId(pid).catch(() => []);
-        const pads = (rawPads || []).map((pad) => ({
-          padNumber: String(pad.getState_PadNumber ? pad.getState_PadNumber() : (pad.padNumber ?? '')),
-          net: String(pad.getState_Net ? (pad.getState_Net() || '') : (pad.net ?? '')),
-          x: Number(pad.getState_X ? pad.getState_X() : (pad.x ?? 0)),
-          y: Number(pad.getState_Y ? pad.getState_Y() : (pad.y ?? 0)),
-        }));
+        const compX = readFiniteState(pc, 'getState_X', des + '.x');
+        const compY = readFiniteState(pc, 'getState_Y', des + '.y');
+        const compRot = readFiniteState(pc, 'getState_Rotation', des + '.rot');
+        const compLayer = readFiniteState(pc, 'getState_Layer', des + '.layer');
+        const rawPads = await eda.pcb_PrimitiveComponent.getAllPinsByPrimitiveId(pid);
+        if (!Array.isArray(rawPads)) {
+          throw new Error('PCB_PADS_UNAVAILABLE: ' + des);
+        }
+        const pads = rawPads.map((pad) => {
+          const padNum = String(pad.getState_PadNumber ? pad.getState_PadNumber() : '');
+          const px = readFiniteState(pad, 'getState_X', des + '.' + padNum + '.x');
+          const py = readFiniteState(pad, 'getState_Y', des + '.' + padNum + '.y');
+          return {
+            padNumber: padNum,
+            net: String(pad.getState_Net ? (pad.getState_Net() || '') : ''),
+            x: px,
+            y: py,
+          };
+        });
         pcbComponents.push({
           primitiveId: pid,
           designator: des,
-          layer: Number(pc.getState_Layer ? pc.getState_Layer() : 1),
-          x: Number(pc.getState_X ? pc.getState_X() : 0),
-          y: Number(pc.getState_Y ? pc.getState_Y() : 0),
-          rotation: Number(pc.getState_Rotation ? pc.getState_Rotation() : 0),
+          layer: compLayer,
+          x: compX,
+          y: compY,
+          rotation: compRot,
           pads,
         });
       }
 
-      const rawLines = await eda.pcb_PrimitiveLine.getAll().catch(() => []);
-      for (const ln of rawLines || []) {
-        pcbTraces.push({
-          id: ln.getState_PrimitiveId(),
-          net: String(ln.getState_Net ? (ln.getState_Net() || '') : ''),
-          layer: Number(ln.getState_Layer ? ln.getState_Layer() : 1),
-          width: Number(ln.getState_LineWidth ? ln.getState_LineWidth() : 10),
-          startX: Number(ln.getState_StartX ? ln.getState_StartX() : 0),
-          startY: Number(ln.getState_StartY ? ln.getState_StartY() : 0),
-          endX: Number(ln.getState_EndX ? ln.getState_EndX() : 0),
-          endY: Number(ln.getState_EndY ? ln.getState_EndY() : 0),
-        });
+      const rawLines = await eda.pcb_PrimitiveLine.getAll();
+      if (!Array.isArray(rawLines)) {
+        throw new Error('PCB_LINES_UNAVAILABLE');
       }
-
-      const rawVias = await eda.pcb_PrimitiveVia.getAll().catch(() => []);
-      for (const v of rawVias || []) {
-        pcbVias.push({
-          id: v.getState_PrimitiveId(),
-          net: String(v.getState_Net ? (v.getState_Net() || '') : ''),
-          x: Number(v.getState_X ? v.getState_X() : 0),
-          y: Number(v.getState_Y ? v.getState_Y() : 0),
-          holeDiameter: Number(v.getState_HoleDiameter ? v.getState_HoleDiameter() : 12),
-          diameter: Number(v.getState_Diameter ? v.getState_Diameter() : 24),
-        });
-      }
-
-      try {
-        const rats = await eda.pcb_Document.getRatlines();
-        if (Array.isArray(rats)) ratlineCount = rats.length;
-        else if (rats && Array.isArray(rats.items)) ratlineCount = rats.items.length;
-        else if (rats && typeof rats.total === 'number') ratlineCount = rats.total;
-      } catch (_) {}
-
-      try {
-        if (typeof eda.pcb_Drc.checkDetailed === 'function') {
-          const det = await eda.pcb_Drc.checkDetailed();
-          const items = Array.isArray(det) ? det : (det?.items || det?.errors || []);
-          pcbDrcViolationCount = items.length;
-        } else {
-          const rawPcbDrc = await eda.pcb_Drc.check(true, false, true);
-          pcbDrcViolationCount = Array.isArray(rawPcbDrc) ? rawPcbDrc.length : 0;
+      for (const ln of rawLines) {
+        const lid = String(ln.getState_PrimitiveId ? ln.getState_PrimitiveId() : 'line');
+        const width = readFiniteState(ln, 'getState_LineWidth', lid + '.width');
+        const startX = readFiniteState(ln, 'getState_StartX', lid + '.startX');
+        const startY = readFiniteState(ln, 'getState_StartY', lid + '.startY');
+        const endX = readFiniteState(ln, 'getState_EndX', lid + '.endX');
+        const endY = readFiniteState(ln, 'getState_EndY', lid + '.endY');
+        const layer = readFiniteState(ln, 'getState_Layer', lid + '.layer');
+        if (width <= 0) {
+          throw new Error('PCB_LINE_GEOMETRY_INVALID: non-positive track width');
         }
-      } catch (_) {}
+        pcbTraces.push({
+          id: lid,
+          net: String(ln.getState_Net ? (ln.getState_Net() || '') : ''),
+          layer,
+          width,
+          startX,
+          startY,
+          endX,
+          endY,
+        });
+      }
+
+      const rawVias = await eda.pcb_PrimitiveVia.getAll();
+      if (!Array.isArray(rawVias)) {
+        throw new Error('PCB_VIAS_UNAVAILABLE');
+      }
+      for (const v of rawVias) {
+        const vid = String(v.getState_PrimitiveId ? v.getState_PrimitiveId() : 'via');
+        const x = readFiniteState(v, 'getState_X', vid + '.x');
+        const y = readFiniteState(v, 'getState_Y', vid + '.y');
+        const holeDiameter = readFiniteState(v, 'getState_HoleDiameter', vid + '.holeDiameter');
+        const diameter = readFiniteState(v, 'getState_Diameter', vid + '.diameter');
+        if (holeDiameter <= 0 || diameter <= holeDiameter) {
+          throw new Error('PCB_VIA_GEOMETRY_INVALID: invalid via dimensions');
+        }
+        pcbVias.push({
+          id: vid,
+          net: String(v.getState_Net ? (v.getState_Net() || '') : ''),
+          x,
+          y,
+          holeDiameter,
+          diameter,
+        });
+      }
+
+      nativePcb = await readNativePcbCheck();
+      ratlineCount = nativePcb.ratlines;
+      pcbDrcViolationCount = nativePcb.totalCount;
     }
 
     const refreshedProj = (await eda.dmt_Project.getCurrentProjectInfo().catch(() => null)) || proj;
@@ -651,9 +733,13 @@ export async function extractLiveProjectContract(
       outlineBoundsMil,
       ratlineCount,
       pcbDrcViolationCount,
+      nativePcb,
     };
     `,
-    { timeoutMs: 90_000 }
+    {
+      args: { requireBothDocs: Boolean(options.requireBothDocs) },
+      timeoutMs: 180_000,
+    }
   );
 
   if (!res.ok) {
@@ -809,5 +895,239 @@ export function bindRequiredContractToObserved(
     interfaces: requiredDoc.interfaces.length > 0 ? requiredDoc.interfaces : observedDoc.interfaces,
     components: mergedComponents,
     requirements: requiredDoc.requirements,
+  };
+}
+
+export interface DecouplingE06AuditSpec {
+  capDesignator: string;
+  icDesignator: string;
+  icPowerPadNumber: string;
+  capPowerPadNumber: string;
+  maxE06Mm: number;
+}
+
+export interface RawSynthesisAuditOptions {
+  requiredPowerWidthsMil?: Readonly<Record<string, number>>;
+  decouplingSnaps?: readonly DecouplingE06AuditSpec[];
+}
+
+export interface RawSynthesisAuditResult {
+  componentSetPassed: boolean;
+  netBindingsPassed: boolean;
+  powerWidthPassed: boolean;
+  e06Passed: boolean;
+  measuredMaxE06Mm: number;
+  diagnostics: string[];
+}
+
+function defaultRequiredExternalWidthMil(
+  targetCurrentMa: number,
+  copperWeightOz: number,
+  tempRiseC = 10
+): number {
+  const k = 0.048;
+  const targetAmps = targetCurrentMa / 1000;
+  const thicknessMil = 1.378 * copperWeightOz;
+  const areaNeeded = Math.pow(
+    targetAmps / (k * Math.pow(tempRiseC, 0.44)),
+    1 / 0.725
+  );
+  return Math.ceil(areaNeeded / thicknessMil);
+}
+
+/**
+ * Independent pre-merge verification of raw schematic and PCB readback against a required synthesis contract.
+ *
+ * - Never falls back from SCH pin/Protel2 nets to PCB pad nets (preventing PCB data from masking missing SCH wiring).
+ * - Rejects duplicate or unexpected extra designators on either SCH or PCB, and rejects multi-pad net disagreements.
+ * - Independently verifies live post-readback pad-to-pad E06 decoupling distances and IPC-2221 copper trace widths.
+ */
+export function auditRawSynthesisReadback(
+  requiredContract: HardwareContractDocument,
+  raw: RawLiveExtraction,
+  options: RawSynthesisAuditOptions = {}
+): RawSynthesisAuditResult {
+  const diagnostics: string[] = [];
+  const protel = parseProtel2PinNets(raw.protelNetlistText);
+
+  const realSchComps = raw.schComponents.filter(
+    (c) =>
+      Boolean(c.designator) &&
+      c.componentType !== "sheet" &&
+      c.componentType !== "netflag"
+  );
+  const realPcbComps = raw.pcbComponents.filter((c) => Boolean(c.designator));
+
+  const rawSchByDes = new Map<string, (typeof realSchComps)[number]>();
+  const rawPcbByDes = new Map<string, (typeof realPcbComps)[number]>();
+  let componentSetPassed = true;
+
+  for (const sc of realSchComps) {
+    if (rawSchByDes.has(sc.designator)) {
+      componentSetPassed = false;
+      diagnostics.push(`Duplicate schematic designator: ${sc.designator}`);
+    } else {
+      rawSchByDes.set(sc.designator, sc);
+    }
+  }
+  for (const pc of realPcbComps) {
+    if (rawPcbByDes.has(pc.designator)) {
+      componentSetPassed = false;
+      diagnostics.push(`Duplicate PCB designator: ${pc.designator}`);
+    } else {
+      rawPcbByDes.set(pc.designator, pc);
+    }
+  }
+
+  const requiredDesSet = new Set(requiredContract.components.map((c) => c.designator));
+  for (const des of rawSchByDes.keys()) {
+    if (!requiredDesSet.has(des)) {
+      componentSetPassed = false;
+      diagnostics.push(`Unexpected extra schematic component: ${des}`);
+    }
+  }
+  for (const des of rawPcbByDes.keys()) {
+    if (!requiredDesSet.has(des)) {
+      componentSetPassed = false;
+      diagnostics.push(`Unexpected extra PCB component: ${des}`);
+    }
+  }
+
+  let netBindingsPassed = true;
+  for (const reqComp of requiredContract.components) {
+    const schComp = rawSchByDes.get(reqComp.designator);
+    const pcbComp = rawPcbByDes.get(reqComp.designator);
+    if (!schComp || !pcbComp) {
+      componentSetPassed = false;
+      netBindingsPassed = false;
+      diagnostics.push(
+        `Missing component in raw SCH or PCB readback: ${reqComp.designator}`
+      );
+      continue;
+    }
+
+    const reqLcsc = reqComp.lcscPartNumber.required?.trim().toUpperCase() ?? "";
+    const obsLcsc = schComp.lcsc.trim().toUpperCase();
+    if (reqLcsc && obsLcsc !== reqLcsc) {
+      componentSetPassed = false;
+      diagnostics.push(
+        `${reqComp.designator} LCSC mismatch: required=${reqLcsc}, observed=${obsLcsc}`
+      );
+    }
+
+    for (const reqPin of reqComp.pins) {
+      const expectedNet = reqPin.connectedNet.required?.trim() ?? "";
+      if (!expectedNet || reqPin.electricalType === "nc") continue;
+
+      // 1. Strictly independent raw SCH verification (pin.net + Protel2 netlist; NEVER PCB pads)
+      const matchingSchPins = schComp.pins.filter(
+        (p) => p.pinNumber === reqPin.pinNumber
+      );
+      const exported = (
+        protel.get(`${reqComp.designator}.${reqPin.pinNumber}`) ?? ""
+      ).trim();
+
+      if (matchingSchPins.length === 0) {
+        netBindingsPassed = false;
+        diagnostics.push(
+          `SCH pin missing: ${reqComp.designator}.${reqPin.pinNumber}`
+        );
+      } else {
+        const directNets = matchingSchPins
+          .map((p) => p.net.trim())
+          .filter(Boolean);
+        const hasAnySchEvidence = directNets.length > 0 || Boolean(exported);
+        const directMismatch = directNets.some((n) => n !== expectedNet);
+        const exportedMismatch = Boolean(exported) && exported !== expectedNet;
+        if (!hasAnySchEvidence || directMismatch || exportedMismatch) {
+          netBindingsPassed = false;
+          diagnostics.push(
+            `SCH net mismatch on ${reqComp.designator}.${reqPin.pinNumber}: direct=[${directNets.join(",")}], protel='${exported}', expected='${expectedNet}'`
+          );
+        }
+      }
+
+      // 2. Strictly independent raw PCB pad verification across all matching pad instances
+      const padId = reqPin.padNumber || reqPin.pinNumber;
+      const matchingPads = pcbComp.pads.filter((p) => p.padNumber === padId);
+      if (matchingPads.length === 0) {
+        netBindingsPassed = false;
+        diagnostics.push(`PCB pad missing: ${reqComp.designator}.${padId}`);
+      } else if (matchingPads.some((p) => p.net.trim() !== expectedNet)) {
+        netBindingsPassed = false;
+        diagnostics.push(
+          `PCB pad net mismatch on ${reqComp.designator}.${padId}: pads=[${matchingPads.map((p) => p.net.trim()).join(",")}], expected='${expectedNet}'`
+        );
+      }
+    }
+  }
+
+  // 3. Independent E06 pad-to-pad decoupling distance verification on persisted PCB pads
+  let e06Passed = true;
+  let measuredMaxE06Mm = 0;
+  for (const snap of options.decouplingSnaps ?? []) {
+    const icPcb = rawPcbByDes.get(snap.icDesignator);
+    const capPcb = rawPcbByDes.get(snap.capDesignator);
+    const icPad = icPcb?.pads.find((p) => p.padNumber === snap.icPowerPadNumber);
+    const capPad = capPcb?.pads.find(
+      (p) => p.padNumber === snap.capPowerPadNumber
+    );
+    if (!icPad || !capPad) {
+      e06Passed = false;
+      diagnostics.push(
+        `Missing E06 pad readback for ${snap.icDesignator}.${snap.icPowerPadNumber} <-> ${snap.capDesignator}.${snap.capPowerPadNumber}`
+      );
+      continue;
+    }
+    const actualMm = Math.hypot(capPad.x - icPad.x, capPad.y - icPad.y) * 0.0254;
+    if (!Number.isFinite(actualMm) || actualMm > snap.maxE06Mm + 0.001) {
+      e06Passed = false;
+      diagnostics.push(
+        `E06 readback distance ${actualMm.toFixed(3)}mm > limit ${snap.maxE06Mm}mm for ${snap.capDesignator} <-> ${snap.icDesignator}.${snap.icPowerPadNumber}`
+      );
+    }
+    if (Number.isFinite(actualMm) && actualMm > measuredMaxE06Mm) {
+      measuredMaxE06Mm = actualMm;
+    }
+  }
+
+  // 4. Independent IPC-2221 copper trace width verification on raw PCB lines
+  let powerWidthPassed = true;
+  for (const rail of requiredContract.powerRails) {
+    const requiredMil =
+      options.requiredPowerWidthsMil?.[rail.netName] ??
+      defaultRequiredExternalWidthMil(
+        rail.maxPeakCurrentMa,
+        requiredContract.boardConstraints.copperWeightOz,
+        10
+      );
+    const segments = raw.pcbTraces.filter(
+      (t) => t.net === rail.netName && (t.layer === 1 || t.layer === 2)
+    );
+    if (!Number.isFinite(requiredMil) || requiredMil <= 0 || segments.length === 0) {
+      powerWidthPassed = false;
+      diagnostics.push(
+        `Power rail '${rail.netName}' has ${segments.length} copper segments on layers 1/2 (required >= ${requiredMil}mil)`
+      );
+      continue;
+    }
+    const narrowSeg = segments.find(
+      (t) => !Number.isFinite(t.width) || t.width + 0.001 < requiredMil
+    );
+    if (narrowSeg) {
+      powerWidthPassed = false;
+      diagnostics.push(
+        `Power rail '${rail.netName}' segment ${narrowSeg.id} width ${narrowSeg.width}mil < IPC-2221 required ${requiredMil}mil`
+      );
+    }
+  }
+
+  return {
+    componentSetPassed,
+    netBindingsPassed,
+    powerWidthPassed,
+    e06Passed,
+    measuredMaxE06Mm: Number(measuredMaxE06Mm.toFixed(3)),
+    diagnostics,
   };
 }

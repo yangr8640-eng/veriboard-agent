@@ -48,8 +48,9 @@ export type PlacementVariant = "v0" | "v1" | "v2";
 
 export const HEAT_KEEPOUT_MM = 10.0;
 export const DECOUPLING_RING_MM = 2.6;
+export const DECOUPLING_MATE_CLEARANCE_MM = 0.16;
 export const BOARD_EDGE_MARGIN_MM = 0.3;
-export const MIN_COPPER_EDGE_MM = 0.27; // > 10 mil (0.254mm) M11-EDGE threshold
+export const MIN_COPPER_EDGE_MM = 0.32; // > 0.29972mm (11.8mil) JLCEDA 1oz boardOutlineClearance & 10mil M11-EDGE
 
 export interface PcbPlacementSlot {
   designator: string;
@@ -292,9 +293,9 @@ export function placePcb(
   const { boardWmm, boardHmm, variant = "v0" } = options;
   const warnings: string[] = [];
 
-  // Unified pairwise clearance thresholds used identically in solver and final gate
+  // Unified pairwise clearance thresholds used identically in offline solver, live snap, and final gate
   const nonMateClearanceMm = variant === "v2" ? 0.5 : 0.2;
-  const decoupleMateClearanceMm = 0.15;
+  const decoupleMateClearanceMm = DECOUPLING_MATE_CLEARANCE_MM;
   const passiveGapMm = variant === "v2" ? 0.65 : 0.6;
   const groupStackGapMm = variant === "v2" ? 1.0 : 0.9;
   const colChannelMinMm = variant === "v2" ? 0.9 : 0.8;
@@ -444,10 +445,17 @@ export function placePcb(
     return r;
   }
 
-  // 1. Place left-edge entry connectors + their owned passives
+  // 1. Place left-edge entry connectors (keep space behind connector pad row completely clear of passives
+  //    so auto-router never routes CC1/CC2/VIN traces backward across USB-C shield slots or NPTH pegs!)
   let leftEntryRightX = BOARD_EDGE_MARGIN_MM;
   let firstUsbDes: string | null = null;
   let primaryUsbCenterY = boardHmm / 2;
+  interface DeferredEntryPassiveItem {
+    pass: ComponentContract;
+    targetWorldY: number | null;
+    connCenterY: number;
+  }
+  const deferredEntryPassives: DeferredEntryPassiveItem[] = [];
 
   if (leftEdgePrimaries.length > 0) {
     const count = leftEdgePrimaries.length;
@@ -460,83 +468,88 @@ export function placePcb(
         rot = env.wMm > env.hMm ? 90 : 0;
       }
       const sz = rotatedSize(env.wMm, env.hMm, rot);
-      let edgeOffset = conn.role === "usb_c_receptacle" ? 0.3 : 0.5;
+      let edgeOffset = conn.role === "usb_c_receptacle" ? 0.37 : 0.5;
       let cx = sz.w / 2 + edgeOffset;
       const cy =
         count === 1
           ? boardHmm / 2
           : boardHmm * (1 - (idx + 1) / (count + 1));
 
-      // Ensure all copper pads satisfy M11-EDGE (>= 0.27mm > 10mil)
-      let testAnchor = anchorFromCenter({ x: cx, y: cy }, env.bboxCenterOffsetMm, rot, "pcb");
+      // Snap connector anchor cleanly to 5-mil grid so fine-pitch USB-C pads align with router grid
+      let rawAnchor = anchorFromCenter({ x: cx, y: cy }, env.bboxCenterOffsetMm, rot, "pcb");
+      let snappedAnchor = {
+        x: (Math.ceil(mmToMil(rawAnchor.x) / 5) * 5) * 0.0254,
+        y: (Math.round(mmToMil(rawAnchor.y) / 5) * 5) * 0.0254,
+      };
       while (
-        !checkCopperPadsInsideBoard(testAnchor, rot, env, boardWmm, boardHmm, MIN_COPPER_EDGE_MM) &&
+        !checkCopperPadsInsideBoard(snappedAnchor, rot, env, boardWmm, boardHmm, MIN_COPPER_EDGE_MM) &&
         edgeOffset < 1.5
       ) {
-        edgeOffset += 0.05;
+        edgeOffset += 0.127;
         cx = sz.w / 2 + edgeOffset;
-        testAnchor = anchorFromCenter({ x: cx, y: cy }, env.bboxCenterOffsetMm, rot, "pcb");
+        rawAnchor = anchorFromCenter({ x: cx, y: cy }, env.bboxCenterOffsetMm, rot, "pcb");
+        snappedAnchor = {
+          x: (Math.ceil(mmToMil(rawAnchor.x) / 5) * 5) * 0.0254,
+          y: (Math.round(mmToMil(rawAnchor.y) / 5) * 5) * 0.0254,
+        };
       }
+      const rotOffset = rotatePcbVector(env.bboxCenterOffsetMm, rot);
+      const alignedCenter = {
+        x: snappedAnchor.x + rotOffset.x,
+        y: snappedAnchor.y + rotOffset.y,
+      };
 
-      const connRect = commitComponentMm(conn.designator, { x: cx, y: cy }, rot);
+      const connRect = commitComponentMm(conn.designator, alignedCenter, rot);
       if (conn.role === "usb_c_receptacle" && firstUsbDes === null) {
         firstUsbDes = conn.designator;
-        primaryUsbCenterY = cy;
+        primaryUsbCenterY = alignedCenter.y;
       }
       leftEntryRightX = Math.max(leftEntryRightX, connRect.cx + connRect.w / 2);
 
       const owned = nonDecouplingPassivesByOwner.get(conn.designator) ?? [];
-      const orderedOwned = variant === "v1" ? [...owned].reverse() : owned;
-      let topCursorY = connRect.cy + connRect.h / 2 + passiveGapMm;
-      let botCursorY = connRect.cy - connRect.h / 2 - passiveGapMm;
-      const overflowRight: ComponentContract[] = [];
-
-      orderedOwned.forEach((pass, pIdx) => {
-        const pEnv = envByDes.get(pass.designator)!;
-        const pRot: OrthogonalRotation = pEnv.wMm >= pEnv.hMm ? 0 : 90;
-        const pSz = rotatedSize(pEnv.wMm, pEnv.hMm, pRot);
-        const px = Math.max(BOARD_EDGE_MARGIN_MM + 0.2 + pSz.w / 2, connRect.cx);
-        const tryAbove = pIdx % 2 === 0;
-
-        if (tryAbove && topCursorY + pSz.h <= boardHmm - 0.5) {
-          const py = topCursorY + pSz.h / 2;
-          const r = commitComponentMm(pass.designator, { x: px, y: py }, pRot);
-          topCursorY = py + pSz.h / 2 + passiveGapMm;
-          leftEntryRightX = Math.max(leftEntryRightX, r.cx + r.w / 2);
-        } else if (!tryAbove && botCursorY - pSz.h >= 0.5) {
-          const py = botCursorY - pSz.h / 2;
-          const r = commitComponentMm(pass.designator, { x: px, y: py }, pRot);
-          botCursorY = py - pSz.h / 2 - passiveGapMm;
-          leftEntryRightX = Math.max(leftEntryRightX, r.cx + r.w / 2);
-        } else if (topCursorY + pSz.h <= boardHmm - 0.5) {
-          const py = topCursorY + pSz.h / 2;
-          const r = commitComponentMm(pass.designator, { x: px, y: py }, pRot);
-          topCursorY = py + pSz.h / 2 + passiveGapMm;
-          leftEntryRightX = Math.max(leftEntryRightX, r.cx + r.w / 2);
-        } else if (botCursorY - pSz.h >= 0.5) {
-          const py = botCursorY - pSz.h / 2;
-          const r = commitComponentMm(pass.designator, { x: px, y: py }, pRot);
-          botCursorY = py - pSz.h / 2 - passiveGapMm;
-          leftEntryRightX = Math.max(leftEntryRightX, r.cx + r.w / 2);
-        } else {
-          overflowRight.push(pass);
+      // Align entry passives (e.g. USB-C CC1/CC2 5.1k pull-downs) with the vertical order of the
+      // connector pads they connect to (higher world Y -> top slot, lower world Y -> bottom slot)
+      // across ALL variants, preserving each connector's own center Y.
+      const connPadWorldYByNet = new Map<string, number>();
+      for (const cp of conn.pins) {
+        const pNet = cp.connectedNet.required?.trim() ?? "";
+        if (!pNet || isGroundNetName(pNet)) continue;
+        const padId = cp.padNumber || cp.pinNumber;
+        const padGeom =
+          env.padsMm.find((p) => p.padNumber === padId) ??
+          env.padsMm.find((p) => p.padNumber === cp.pinNumber);
+        if (padGeom) {
+          const rotVec = rotatePcbVector({ x: padGeom.xMm, y: padGeom.yMm }, rot);
+          const worldY = snappedAnchor.y + rotVec.y;
+          const prev = connPadWorldYByNet.get(pNet);
+          if (prev === undefined || worldY > prev) {
+            connPadWorldYByNet.set(pNet, worldY);
+          }
         }
-      });
-
-      if (overflowRight.length > 0) {
-        let subY = boardHmm / 2 + ((overflowRight.length - 1) * 2.2) / 2;
-        let maxSubRight = leftEntryRightX;
-        for (const pass of overflowRight) {
-          const pEnv = envByDes.get(pass.designator)!;
-          const pRot: OrthogonalRotation = pEnv.wMm >= pEnv.hMm ? 0 : 90;
-          const pSz = rotatedSize(pEnv.wMm, pEnv.hMm, pRot);
-          const px = leftEntryRightX + passiveGapMm + pSz.w / 2;
-          const r = commitComponentMm(pass.designator, { x: px, y: subY }, pRot);
-          maxSubRight = Math.max(maxSubRight, r.cx + r.w / 2);
-          subY -= pSz.h + passiveGapMm;
-        }
-        leftEntryRightX = maxSubRight;
       }
+      const annotatedOwned: DeferredEntryPassiveItem[] = owned.map((pass) => {
+        const targetWorldY = pass.pins.reduce<number | null>((best, p) => {
+          const n = p.connectedNet.required?.trim() ?? "";
+          const y = connPadWorldYByNet.get(n);
+          return y === undefined ? best : best === null ? y : Math.max(best, y);
+        }, null);
+        return {
+          pass,
+          targetWorldY,
+          connCenterY: alignedCenter.y,
+        };
+      });
+      annotatedOwned.sort((a, b) => {
+        if (
+          a.targetWorldY !== null &&
+          b.targetWorldY !== null &&
+          Math.abs(a.targetWorldY - b.targetWorldY) > 1e-4
+        ) {
+          return b.targetWorldY - a.targetWorldY;
+        }
+        return 0;
+      });
+      deferredEntryPassives.push(...annotatedOwned);
     });
   }
 
@@ -644,15 +657,26 @@ export function placePcb(
   const fullColUsableH = boardHmm - 1.2;
   const underHeaderUsableH = boardHmm - headerBandReserveMm - 0.6;
 
+  const usbEscapeApronMm = leftEdgePrimaries.some((c) => c.role === "usb_c_receptacle")
+    ? 1.8
+    : colChannelMinMm;
+
   let groupsByZone = buildInteriorGroups(variant === "v2" ? "all_90" : "none");
 
   // Estimate whether `all_90` in `v2` overflows horizontal width; if so, switch to `compact_rot` (`90°`/`180°`)
   if (variant === "v2") {
     const protG = groupsByZone.get("protection")!;
-    const protSpan =
-      protG.length > 0 ? Math.max(...protG.map((g) => g.groupW)) + colChannelMinMm : 0;
+    const entryPassMaxW = deferredEntryPassives.reduce((m, item) => {
+      const e = envByDes.get(item.pass.designator)!;
+      return Math.max(m, Math.max(e.wMm, e.hMm));
+    }, 0);
+    const frontBandW = Math.max(
+      protG.length > 0 ? Math.max(...protG.map((g) => g.groupW)) : 0,
+      entryPassMaxW
+    );
+    const protSpan = frontBandW > 0 ? frontBandW + colChannelMinMm : 0;
     const baseStartX =
-      (leftEdgePrimaries.length > 0 ? leftEntryRightX + colChannelMinMm : 0.6) + protSpan;
+      (leftEdgePrimaries.length > 0 ? leftEntryRightX + usbEscapeApronMm : 0.6) + protSpan;
     const availW = boardWmm - 0.6 - baseStartX;
 
     // Check minimum achievable width even after merging debug & power+bridge
@@ -697,46 +721,126 @@ export function placePcb(
     }
   }
 
-  // 3. Place `protection` (`esd_diode`) immediately after `entry` along the USB corridor (`<= 9.8mm` anchor distance!)
+  // 3. Place `protection` (`esd_diode`) AND `deferredEntryPassives` (e.g. USB-C CC1/CC2 5.1k resistors)
+  //    in a clean forward band strictly to the right (`+X`, >= 1.8mm USB fanout gap) of `leftEdgePrimaries`
   let interiorStartX =
-    leftEdgePrimaries.length > 0 ? leftEntryRightX + colChannelMinMm : 0.6;
+    leftEdgePrimaries.length > 0 ? leftEntryRightX + usbEscapeApronMm : 0.6;
 
   const protectionGroups = groupsByZone.get("protection")!;
-  if (protectionGroups.length > 0) {
+  if (protectionGroups.length > 0 || deferredEntryPassives.length > 0) {
     const orderedProt =
       variant === "v1" ? [...protectionGroups].reverse() : protectionGroups;
-    const protW = Math.max(...orderedProt.map((g) => g.groupW));
-    const protTotalH =
-      orderedProt.reduce((s, g) => s + g.groupH, 0) +
-      groupStackGapMm * Math.max(0, orderedProt.length - 1);
-    const protCx = interiorStartX + protW / 2;
+    const protMaxW =
+      orderedProt.length > 0 ? Math.max(...orderedProt.map((g) => g.groupW)) : 0;
+    const entryPassW = deferredEntryPassives.reduce((m, item) => {
+      const e = envByDes.get(item.pass.designator)!;
+      return Math.max(m, Math.max(e.wMm, e.hMm));
+    }, 0);
+    const bandW = Math.max(protMaxW, entryPassW);
+    const protCx = interiorStartX + bandW / 2;
+    let overflowRight = protCx + bandW / 2;
 
-    let startTopY = Math.min(
-      boardHmm - 0.6,
-      Math.max(0.6 + protTotalH, primaryUsbCenterY + protTotalH / 2)
-    );
-    for (const grp of orderedProt) {
-      if (!grp.spec.isVirtualPassiveAnchor) {
-        const primCy = startTopY - grp.primaryDyFromTop;
-        commitComponentMm(
-          grp.spec.primary.designator,
-          { x: protCx, y: primCy },
-          grp.spec.primaryRot,
-          grp.spec.hasDecoupling ? grp.spec.primary.designator : null,
-          grp.spec.hasDecoupling ? DECOUPLING_RING_MM : 0
-        );
+    let protTopExtentY = primaryUsbCenterY;
+    let protBotExtentY = primaryUsbCenterY;
+
+    if (orderedProt.length > 0) {
+      const protTotalH =
+        orderedProt.reduce((s, g) => s + g.groupH, 0) +
+        groupStackGapMm * Math.max(0, orderedProt.length - 1);
+      let startTopY = Math.min(
+        boardHmm - 0.6,
+        Math.max(0.6 + protTotalH, primaryUsbCenterY + protTotalH / 2)
+      );
+      protTopExtentY = startTopY;
+      for (const grp of orderedProt) {
+        if (!grp.spec.isVirtualPassiveAnchor) {
+          const primCy = startTopY - grp.primaryDyFromTop;
+          commitComponentMm(
+            grp.spec.primary.designator,
+            { x: protCx, y: primCy },
+            grp.spec.primaryRot,
+            grp.spec.hasDecoupling ? grp.spec.primary.designator : null,
+            grp.spec.hasDecoupling ? DECOUPLING_RING_MM : 0
+          );
+        }
+        for (const po of grp.passiveOffsets) {
+          commitComponentMm(
+            po.comp.designator,
+            { x: protCx + po.dx, y: startTopY - po.dyFromGroupTop },
+            po.rot
+          );
+        }
+        protBotExtentY = startTopY - grp.groupH;
+        startTopY -= grp.groupH + groupStackGapMm;
       }
-      for (const po of grp.passiveOffsets) {
-        commitComponentMm(
-          po.comp.designator,
-          { x: protCx + po.dx, y: startTopY - po.dyFromGroupTop },
-          po.rot
-        );
-      }
-      startTopY -= grp.groupH + groupStackGapMm;
     }
 
-    interiorStartX = protCx + protW / 2 + colChannelMinMm;
+    // Place deferred entry passives (CC1/CC2 pull-downs) cleanly above and below the protection group
+    // according to each passive's connected connector pad world Y relative to its owner connector center Y.
+    if (deferredEntryPassives.length > 0) {
+      const refCenterY =
+        orderedProt.length > 0
+          ? (protTopExtentY + protBotExtentY) / 2
+          : deferredEntryPassives[0]!.connCenterY;
+      let topPassY =
+        (orderedProt.length > 0 ? protTopExtentY : refCenterY) +
+        Math.max(1.2, passiveGapMm);
+      let botPassY =
+        (orderedProt.length > 0 ? protBotExtentY : refCenterY) -
+        Math.max(1.2, passiveGapMm);
+
+      const topItems = deferredEntryPassives.filter((item, pIdx) =>
+        item.targetWorldY !== null
+          ? item.targetWorldY >= item.connCenterY
+          : pIdx % 2 === 0
+      );
+      topItems.sort((a, b) => (a.targetWorldY ?? 0) - (b.targetWorldY ?? 0));
+
+      const botItems = deferredEntryPassives.filter((item, pIdx) =>
+        !(item.targetWorldY !== null
+          ? item.targetWorldY >= item.connCenterY
+          : pIdx % 2 === 0)
+      );
+      botItems.sort((a, b) => (b.targetWorldY ?? 0) - (a.targetWorldY ?? 0));
+
+      const placeEntryItem = (item: DeferredEntryPassiveItem, preferTop: boolean): void => {
+        const pEnv = envByDes.get(item.pass.designator)!;
+        const pRot: OrthogonalRotation = pEnv.wMm >= pEnv.hMm ? 0 : 90;
+        const pSz = rotatedSize(pEnv.wMm, pEnv.hMm, pRot);
+
+        if (preferTop && topPassY + pSz.h <= boardHmm - 0.6) {
+          const py = topPassY + pSz.h / 2;
+          commitComponentMm(item.pass.designator, { x: protCx, y: py }, pRot);
+          topPassY = py + pSz.h / 2 + passiveGapMm;
+        } else if (!preferTop && botPassY - pSz.h >= 0.6) {
+          const py = botPassY - pSz.h / 2;
+          commitComponentMm(item.pass.designator, { x: protCx, y: py }, pRot);
+          botPassY = py - pSz.h / 2 - passiveGapMm;
+        } else if (topPassY + pSz.h <= boardHmm - 0.6) {
+          const py = topPassY + pSz.h / 2;
+          commitComponentMm(item.pass.designator, { x: protCx, y: py }, pRot);
+          topPassY = py + pSz.h / 2 + passiveGapMm;
+        } else if (botPassY - pSz.h >= 0.6) {
+          const py = botPassY - pSz.h / 2;
+          commitComponentMm(item.pass.designator, { x: protCx, y: py }, pRot);
+          botPassY = py - pSz.h / 2 - passiveGapMm;
+        } else {
+          // Ultra-short board fallback: advance horizontal cursor per overflow item so multiple items never overlap
+          const py = Math.min(
+            boardHmm - 0.6 - pSz.h / 2,
+            Math.max(0.6 + pSz.h / 2, item.connCenterY)
+          );
+          const px = overflowRight + passiveGapMm + pSz.w / 2;
+          commitComponentMm(item.pass.designator, { x: px, y: py }, pRot);
+          overflowRight = px + pSz.w / 2;
+        }
+      };
+
+      for (const item of topItems) placeEntryItem(item, true);
+      for (const item of botItems) placeEntryItem(item, false);
+    }
+
+    interiorStartX = overflowRight + colChannelMinMm;
   }
 
   // 4. Form adaptive vertical columns for `[power, bridge, compute, debug, peripheral]`
@@ -1174,8 +1278,8 @@ export function placePcb(
         x: mmToMil(capEnv.bboxCenterOffsetMm.x),
         y: mmToMil(capEnv.bboxCenterOffsetMm.y),
       },
-      icClearanceMil: mmToMil(decoupleMateClearanceMm + 0.01),
-      obstacleClearanceMil: mmToMil(decoupleMateClearanceMm + 0.01),
+      icClearanceMil: mmToMil(decoupleMateClearanceMm),
+      obstacleClearanceMil: mmToMil(decoupleMateClearanceMm),
       preferAlternateRank: variant === "v1" ? 1 : 0,
     });
 

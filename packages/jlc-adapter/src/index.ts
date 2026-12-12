@@ -318,3 +318,5 @@ export class LcedaCliAdapter {
     return res.value;
   }
 }
+
+export * from "./native-check.ts";

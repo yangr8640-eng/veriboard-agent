@@ -206,10 +206,10 @@ export function arbitrateDualModelProposals(
     approvedEcoPlan.push(op);
   }
 
-  const hasBlockingP0 = deterministicViolations.some((v) => v.severity === "P0");
-  const nativeSchErrors = contract.pcbPhysical?.dfm.nativeSchDrcErrorCount ?? 0;
-  const nativePcbErrors = contract.pcbPhysical?.dfm.nativePcbDrcErrorCount ?? 0;
-  const ratlines = contract.pcbPhysical?.dfm.unroutedRatlineCount ?? 0;
+  const dfm = contract.pcbPhysical?.dfm;
+  const hasBlockingP0OrP1 = deterministicViolations.some(
+    (v) => v.severity === "P0" || v.severity === "P1"
+  );
   const resolvedMode: LlmMode = proposalA.llmMode ?? proposalB.llmMode ?? "off";
 
   return {
@@ -232,7 +232,11 @@ export function arbitrateDualModelProposals(
     disagreements,
     approvedEcoPlan,
     rejectedEcoOps,
-    releaseGatePassed: !hasBlockingP0 && nativeSchErrors === 0 && nativePcbErrors === 0 && ratlines === 0,
+    releaseGatePassed:
+      !hasBlockingP0OrP1 &&
+      dfm?.nativeSchDrcErrorCount === 0 &&
+      dfm?.nativePcbDrcErrorCount === 0 &&
+      dfm?.unroutedRatlineCount === 0,
   };
 }
 
