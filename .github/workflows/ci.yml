@@ -1,0 +1,29 @@
+name: VeriBoard CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  unit-and-cache-check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Run zero-dependency unit tests
+        run: node --test "packages/**/test/*.test.ts"
+
+      - name: Verify recorded LLM cache integrity and privacy
+        run: node scripts/verify-llm-cache.ts
