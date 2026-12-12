@@ -54,18 +54,102 @@ export type PinElectricalType =
   | "passive"
   | "nc";
 
+export interface VoltageDomainSpec {
+  min: number;
+  nominal: number;
+  /** Maximum tolerable voltage on this pin before damage / latch-up (e.g. 3.6V vs 5.5V 5V-tolerant). */
+  maxTolerance: number;
+}
+
 export interface PinContract {
   pinNumber: string;
   padNumber: string;
   logicalName: string;
+  datasheetFunction?: string;
   electricalType: PinElectricalType;
-  voltageDomainV?: { min: number; nominal: number; maxTolerance: number };
+  voltageDomainV?: VoltageDomainSpec;
+  requiresThermalPadGnd?: boolean;
   connectedNet: ContractTriState<string>;
 }
 
+export interface PcbPadGeometry {
+  padNumber: string;
+  netName: string;
+  xMil: number;
+  yMil: number;
+  layerId?: number;
+}
+
+export interface PcbComponentPlacement {
+  primitiveId?: string;
+  xMil: number;
+  yMil: number;
+  layerId: number;
+  rotationDeg: number;
+  pads: PcbPadGeometry[];
+}
+
+export interface ResistorElectricalSpec {
+  resistanceOhms: number;
+  tolerancePct?: number;
+  ratedPowerMw?: number;
+}
+
+export interface CapacitorElectricalSpec {
+  nominalUf: number;
+  ratedVoltageV: number;
+  dielectric: "C0G" | "X7R" | "X5R" | "Y5V" | "Tantalum" | "Aluminum" | "Unknown";
+  esrOhm?: number;
+}
+
+export interface RegulatorElectricalSpec {
+  topology: "LDO" | "BUCK" | "BOOST";
+  vinMinV: number;
+  vinMaxV: number;
+  voutV: number;
+  dropoutV?: number;
+  maxOutputCurrentMa: number;
+  minEffectiveOutputCapUf: number;
+  minOutputEsrOhm?: number;
+  maxOutputEsrOhm?: number;
+  thetaJaCPerW?: number;
+  maxJunctionTempC?: number;
+}
+
+export interface McuSystemSpec {
+  expectedBoot0Pull?: "GND" | "VCC";
+  requiresNrstFilterCap?: boolean;
+  requiresSwdHeader?: boolean;
+  requiresDecouplingPerPowerPin?: boolean;
+  maxDecouplingDistanceMm?: number;
+}
+
+export interface UsbConnectorSpec {
+  role: "sink_only" | "source" | "drp";
+  hasExternalPdControllerWithIntegratedRd?: boolean;
+}
+
+export type ComponentRole =
+  | "mcu"
+  | "ldo"
+  | "dcdc"
+  | "usb_c_receptacle"
+  | "usb_uart_bridge"
+  | "sensor"
+  | "resistor"
+  | "capacitor"
+  | "inductor"
+  | "led"
+  | "crystal"
+  | "header"
+  | "esd_diode"
+  | "level_shifter"
+  | "other";
+
 export interface ComponentContract {
   designator: string;
-  role: string;
+  schematicPrimitiveId?: string;
+  role: ComponentRole;
   mpn: ContractTriState<string>;
   lcscPartNumber: ContractTriState<string>;
   deviceUuid?: string;
@@ -73,6 +157,15 @@ export interface ComponentContract {
   footprintName: ContractTriState<string>;
   valueText: ContractTriState<string>;
   assemblyTier?: "basic" | "promotional_extended" | "extended" | "unknown";
+  stockCount?: number;
+  unitPriceRmb?: number;
+  maxCurrentDrawMa?: number;
+  resistorSpec?: ResistorElectricalSpec;
+  capacitorSpec?: CapacitorElectricalSpec;
+  regulatorSpec?: RegulatorElectricalSpec;
+  mcuSpec?: McuSystemSpec;
+  usbSpec?: UsbConnectorSpec;
+  pcbPlacement?: PcbComponentPlacement;
   pins: PinContract[];
 }
 
@@ -81,6 +174,7 @@ export interface PowerRailContract {
   nominalVoltageV: number;
   tolerancePct: number;
   maxPeakCurrentMa: number;
+  maxAllowedDropMv?: number;
   sourcePinRef?: string;
   loadPinRefs: string[];
 }
@@ -88,9 +182,68 @@ export interface PowerRailContract {
 export interface InterfaceContract {
   id: string;
   protocol: "USB_C_SINK" | "USB2_FS" | "UART" | "I2C" | "SPI" | "SWD" | "GPIO";
+  /** Protocol signal to actual schematic/PCB net mapping, e.g. { cc1: "CC1", cc2: "CC2" } or { scl: "I2C_SCL", sda: "I2C_SDA" } */
   nets: Record<string, string>;
+  /** Endpoint pin refs (`Designator.PinNumber`), e.g. { hostTx: "U1.2", devRx: "U2.3" } */
+  endpoints?: Record<string, string>;
   parameters: Record<string, number | string | boolean>;
   evidence: EvidenceRef[];
+}
+
+export interface PcbTraceSegment {
+  id: string;
+  netName: string;
+  layerId: number;
+  isInternalLayer?: boolean;
+  isMainTrunk?: boolean;
+  expectedCurrentMa?: number;
+  widthMil: number;
+  startXMil: number;
+  startYMil: number;
+  endXMil: number;
+  endYMil: number;
+}
+
+export interface PcbViaPrimitive {
+  id: string;
+  netName: string;
+  xMil: number;
+  yMil: number;
+  holeDiameterMil: number;
+  diameterMil: number;
+}
+
+export interface DifferentialPairObservation {
+  name: string;
+  positiveNet: string;
+  negativeNet: string;
+  targetImpedanceOhm: number;
+  estimatedImpedanceOhm?: number;
+  positiveLengthMm: number;
+  negativeLengthMm: number;
+  maxAllowedSkewMm: number;
+  crossesReferencePlaneSplit?: boolean;
+}
+
+export interface DfmPhysicalObservation {
+  minTrackWidthMil?: number;
+  minClearanceMil?: number;
+  minViaHoleMil?: number;
+  minAnnularRingMil?: number;
+  minCopperToBoardEdgeMil?: number;
+  silkscreenOnPadDesignators?: string[];
+  acuteAngleNets?: string[];
+  unroutedRatlineCount?: number;
+  nativeSchDrcErrorCount?: number;
+  nativePcbDrcErrorCount?: number;
+}
+
+export interface PcbPhysicalSnapshot {
+  outlineBoundsMil?: { minX: number; minY: number; maxX: number; maxY: number };
+  traces: PcbTraceSegment[];
+  vias: PcbViaPrimitive[];
+  differentialPairs: DifferentialPairObservation[];
+  dfm: DfmPhysicalObservation;
 }
 
 export interface RuleViolation {
@@ -128,16 +281,19 @@ export interface EcoOperation {
 export interface HardwareContractDocument {
   schemaVersion: "0.1.0";
   projectName: string;
+  projectPath?: string;
   mode: "synthesis" | "diagnosis_eco";
   boardConstraints: {
     layers: 2 | 4 | 6;
     maxWidthMm?: number;
     maxHeightMm?: number;
     copperWeightOz: 1 | 2;
+    ambientTempC?: number;
   };
   powerRails: PowerRailContract[];
   interfaces: InterfaceContract[];
   components: ComponentContract[];
+  pcbPhysical?: PcbPhysicalSnapshot;
   violations: RuleViolation[];
   proposedEcoPlan: EcoOperation[];
 }

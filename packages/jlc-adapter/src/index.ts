@@ -1,8 +1,9 @@
 /**
  * @veriboard/jlc-adapter
  * Safe cross-platform process bridge for JLCEDA Pro / EasyEDA Pro CLI (lceda-pro / easyeda-pro).
- * Automatically captures stdout over pipes (avoiding PowerShell direct-console capture loss)
- * and enforces strict JSON envelope validation and session cleanup.
+ * - Pipes stdout/stderr cleanly (immune to Windows PowerShell GUI-subsystem stdout drop)
+ * - Retries cold-start library/document initialization barriers (`DOCUMENT_NOT_READY` / `尚未初始化`)
+ * - Protects user-opened GUI sessions (`origin === "user"`) from ever being closed by automation
  */
 
 import { spawn } from "node:child_process";
@@ -52,6 +53,14 @@ export interface SessionInfo {
   title?: string | null;
 }
 
+export interface LcscDeviceMatch {
+  name: string;
+  uuid: string;
+  lcsc: string;
+  libraryUuid: string;
+  footprintName?: string;
+}
+
 const DEFAULT_CANDIDATE_BINS = [
   process.env.LCEDA_PRO_BIN,
   "D:/ceda-pro/lceda-pro/lceda-pro.exe",
@@ -74,14 +83,23 @@ export function resolveLcedaBinary(explicitBin?: string): string {
   return process.platform === "win32" ? "lceda-pro.exe" : "lceda-pro";
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export class LcedaCliAdapter {
   public readonly binaryPath: string;
+  private readonly cliOwnedSessions: Set<string>;
 
   public constructor(binaryPath?: string) {
     this.binaryPath = resolveLcedaBinary(binaryPath);
+    this.cliOwnedSessions = new Set<string>();
   }
 
-  public async execRaw(args: string[], timeoutMs = 60_000): Promise<{ stdout: string; stderr: string; exitCode: number | null }> {
+  public async execRaw(
+    args: string[],
+    timeoutMs = 60_000
+  ): Promise<{ stdout: string; stderr: string; exitCode: number | null }> {
     return new Promise((resolve, reject) => {
       const child = spawn(this.binaryPath, args, {
         stdio: ["ignore", "pipe", "pipe"],
@@ -147,19 +165,74 @@ export class LcedaCliAdapter {
     return this.execJson<SessionInfo[]>(["session", "list"], 15_000);
   }
 
-  public async openSession(options: { path?: string; headless?: boolean } = {}): Promise<LcedaEnvelope<SessionInfo>> {
+  public async openSession(
+    options: { path?: string; headless?: boolean; warmUpMs?: number } = {}
+  ): Promise<LcedaEnvelope<SessionInfo>> {
     const args = ["open"];
     if (options.path) {
       args.push("--path", options.path.replaceAll("\\", "/"));
     }
-    if (options.headless !== undefined) {
-      args.push("--headless", String(options.headless));
+    const headless = options.headless ?? true;
+    args.push("--headless", String(headless));
+    const res = await this.execJson<SessionInfo>(args, 45_000);
+    if (res.ok) {
+      this.cliOwnedSessions.add(res.value.sessionId);
+      const warmUpMs = options.warmUpMs ?? 2500;
+      if (warmUpMs > 0) {
+        await sleep(warmUpMs);
+      }
     }
-    return this.execJson<SessionInfo>(args, 45_000);
+    return res;
   }
 
-  public async closeSession(sessionId: string, destroy = true): Promise<LcedaEnvelope<unknown>> {
-    return this.execJson(["session", "close", "--session", sessionId, "--destroy", String(destroy)], 20_000);
+  /**
+   * Closes a CLI-created session safely. Refuses to close user-opened GUI sessions unless forceAllowUser=true.
+   */
+  public async closeSession(
+    sessionId: string,
+    destroy = true,
+    forceAllowUser = false
+  ): Promise<LcedaEnvelope<unknown>> {
+    if (!forceAllowUser && !this.cliOwnedSessions.has(sessionId)) {
+      const listRes = await this.listSessions();
+      if (listRes.ok) {
+        const match = listRes.value.find((s) => s.sessionId === sessionId);
+        if (match?.origin === "user") {
+          throw new Error(
+            `Safety guard: refusing to close user-opened GUI session ${sessionId} (${match.title ?? "untitled"})`
+          );
+        }
+      }
+    }
+    const res = await this.execJson(
+      ["session", "close", "--session", sessionId, "--destroy", String(destroy)],
+      20_000
+    );
+    this.cliOwnedSessions.delete(sessionId);
+    return res;
+  }
+
+  /**
+   * Scoped headless session helper: guarantees `session close --destroy` even on exceptions.
+   */
+  public async withHeadlessSession<T>(
+    fn: (sessionId: string) => Promise<T>,
+    options: { path?: string; warmUpMs?: number } = {}
+  ): Promise<T> {
+    const opened = await this.openSession({
+      path: options.path,
+      headless: true,
+      warmUpMs: options.warmUpMs ?? 2500,
+    });
+    if (!opened.ok) {
+      throw new Error(`Failed to open headless JLCEDA session: ${opened.error.message}`);
+    }
+    const sid = opened.value.sessionId;
+    try {
+      return await fn(sid);
+    } finally {
+      await this.closeSession(sid, true).catch(() => undefined);
+    }
   }
 
   public async validateFormat(filePath: string, lenient = false): Promise<LcedaEnvelope<unknown>> {
@@ -171,27 +244,65 @@ export class LcedaCliAdapter {
   }
 
   /**
-   * Executes an async JS body inside an editor session via a temporary UTF-8 --code-file
-   * so Windows ~32KB command-line limits are never hit.
+   * Executes an async JS body inside an editor session via a temporary UTF-8 --code-file,
+   * automatically retrying transient cold-start library/document readiness errors.
    */
   public async invokeCode<T>(
     sessionId: string,
     jsAsyncBody: string,
-    options: { args?: Record<string, unknown>; timeoutMs?: number } = {}
+    options: { args?: Record<string, unknown>; timeoutMs?: number; maxColdStartRetries?: number } = {}
   ): Promise<LcedaEnvelope<T>> {
     const tempFile = join(tmpdir(), `veriboard_invoke_${randomUUID()}.js`);
     await writeFile(tempFile, jsAsyncBody, "utf8");
+    const maxRetries = options.maxColdStartRetries ?? 5;
     try {
-      const cliArgs = ["invoke", "--session", sessionId, "--code-file", tempFile];
-      if (options.args) {
-        cliArgs.push("--args", JSON.stringify(options.args));
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        const cliArgs = ["invoke", "--session", sessionId, "--code-file", tempFile];
+        if (options.args) {
+          cliArgs.push("--args", JSON.stringify(options.args));
+        }
+        if (options.timeoutMs) {
+          cliArgs.push("--timeout", String(options.timeoutMs));
+        }
+        const res = await this.execJson<T>(cliArgs, (options.timeoutMs ?? 60_000) + 10_000);
+        if (
+          !res.ok &&
+          attempt < maxRetries &&
+          (res.error.message.includes("尚未初始化") || res.error.message.includes("NOT_READY"))
+        ) {
+          await sleep(1000);
+          continue;
+        }
+        return res;
       }
-      if (options.timeoutMs) {
-        cliArgs.push("--timeout", String(options.timeoutMs));
-      }
-      return await this.execJson<T>(cliArgs, (options.timeoutMs ?? 60_000) + 10_000);
+      throw new Error("Unreachable retry exhaustion in invokeCode");
     } finally {
       await unlink(tempFile).catch(() => undefined);
     }
+  }
+
+  public async searchSystemDevice(sessionId: string, query: string): Promise<LcscDeviceMatch | null> {
+    const res = await this.invokeCode<LcscDeviceMatch | null>(
+      sessionId,
+      `
+      const q = __CLI__.args.query;
+      await eda.lib_LibrariesList.getSystemLibraryUuid();
+      const items = await eda.lib_Device.search(q);
+      if (!items || items.length === 0) return null;
+      const top = items[0];
+      return {
+        name: top.name,
+        uuid: top.uuid,
+        lcsc: top.supplierId || "",
+        libraryUuid: top.libraryUuid,
+        footprintName: top.footprintName || top.footprint?.name || undefined
+      };
+      `,
+      { args: { query } }
+    );
+    if (!res.ok) {
+      throw new Error(`Device search failed for '${query}': ${res.error.message}`);
+    }
+    return res.value;
   }
 }
