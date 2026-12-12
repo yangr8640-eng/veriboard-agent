@@ -1038,9 +1038,11 @@ function buildAbortedBeforeRouteResult(
 
 async function runSingleTwoPhaseSession(
   adapter: LcedaCliAdapter,
-  plan: CompiledSynthesisPlan
+  plan: CompiledSynthesisPlan,
+  onWriter?: (sid: string) => Promise<void>
 ): Promise<ExecutePlanOutput> {
   return adapter.withHeadlessSession(async (sid) => {
+    await onWriter?.(sid);
     const phase1 = await adapter.invokeCode<Phase1Output>(
       sid,
       PHASE1_PLACE_AND_READBACK_JS,
@@ -1451,3 +1453,7 @@ export async function executeCompiledSynthesisPlan(
     return runSingleTwoPhaseSession(adapter, retryPlan);
   }
 }
+
+export {
+  runSingleTwoPhaseSession as executeCompiledSynthesisPlanOnce,
+};
