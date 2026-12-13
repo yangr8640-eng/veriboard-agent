@@ -1,9 +1,10 @@
 [CmdletBinding()]
 param(
-    [ValidateSet("check","replay","verify")]
+    [ValidateSet("check","replay","verify","final-live","final-verify","final-replay")]
     [string]$Mode = "check",
     [string]$RunId,
-    [string]$KeyPin
+    [string]$KeyPin,
+    [switch]$UnlockHoldout
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -32,7 +33,22 @@ try {
     } else {
         Write-Warning "Local 3B historical comparison unavailable; legacy cache hashes checked."
     }
-    if ($Mode -ne "check") {
+    if ($Mode -like "final-*") {
+        if (!$env:VB3C_WITNESS -or !$env:VB3C_PROTOCOL_SHA) {
+            throw "External witness directory and protocol commit are required"
+        }
+        $entry = "benchmarks/stress-3c/src/runner.ts"
+        if ($Mode -eq "final-live") {
+            if (!$UnlockHoldout) { throw "Explicit one-time authorization required" }
+            Gate @("apps/cli/src/index.ts","doctor")
+            Gate @($entry,"--split=holdout","--llm=live","--unlock-holdout")
+        } elseif ($Mode -eq "final-verify") {
+            Gate @($entry,"--split=holdout","--verify")
+        } else {
+            Gate @("apps/cli/src/index.ts","doctor")
+            Gate @($entry,"--split=holdout","--llm=replay")
+        }
+    } elseif ($Mode -ne "check") {
         Gate @("scripts/verify-llm-cache.ts","--require-3c")
         if ($Mode -eq "verify") {
             if (!$RunId -or !$KeyPin) { throw "External RunId and KeyPin required" }

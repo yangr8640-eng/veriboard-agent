@@ -36,6 +36,7 @@ async function walkJsonFiles(dir: string): Promise<string[]> {
   const out: string[] = [];
   for (const e of entries) {
     const full = join(dir, e.name);
+    assert(!e.isSymbolicLink(), "CACHE_SYMLINK");
     if (e.isDirectory()) {
       out.push(...(await walkJsonFiles(full)));
     } else if (e.isFile() && e.name.endsWith(".json")) {
@@ -140,10 +141,13 @@ async function verifyDirectory(
 }
 
 async function main(): Promise<void> {
-  const dir = resolve(REPO_ROOT, "fixtures", "stress-3c-planner-cache", "v1");
+  const h = process.argv.some((x) => x === "--seal-3c-holdout" || x === "--require-3c-holdout");
+  const dir = resolve(REPO_ROOT, "fixtures", "stress-3c-planner-cache", h ? "holdout-v1" : "v1");
   const lock = dir + ".sha256";
-  const seal = process.argv.includes("--seal-3c");
-  const required = process.argv.includes("--require-3c");
+  const seal = process.argv.includes(h ? "--seal-3c-holdout" : "--seal-3c");
+  const required = process.argv.includes(h ? "--require-3c-holdout" : "--require-3c");
+  assert(!(seal && required), "CONFLICTING_SEAL_MODE");
+  if (h) assert(existsSync(dir), "HOLDOUT_CACHE_MISSING");
   const critic = await verifyDirectory(CACHE_ROOT, "critic", true);
   const planner = await verifyDirectory(PLANNER_CACHE_ROOT, "planner", false);
   const stress = await verifyDirectory(dir, "planner-3c", false);
@@ -151,7 +155,7 @@ async function main(): Promise<void> {
   assert.equal(critic.count, 6, "LEGACY_CRITIC_COUNT");
   assert.equal(planner.count, 20, "LEGACY_PLANNER_COUNT");
   if (seal || required || existsSync(lock)) {
-    assert(stress.count >= 16, "INCOMPLETE_3C_CACHE");
+    if (!h) assert(stress.count >= 16, "INCOMPLETE_3C_CACHE");
     const hash = createHash("sha256");
     for (const file of await walkJsonFiles(dir)) {
       const name = relative(dir, file).replaceAll("\\", "/");
