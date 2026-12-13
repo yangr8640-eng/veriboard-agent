@@ -1,17 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
-import {chmodSync,cpSync,existsSync,mkdirSync,readFileSync,writeFileSync} from "node:fs";
+import {chmodSync,cpSync,existsSync,mkdirSync,readFileSync,rmSync,writeFileSync} from "node:fs";
 import {dirname,join,resolve} from "node:path";
-import {contentRef} from "../../../packages/independent-oracle/src/index.ts";
+import {contentRef,decode,type Frame,type Ref,type Trial} from "../../../packages/independent-oracle/src/index.ts";
 import {modeOf,claim} from "../../../scripts/3c/accept-holdout.ts";
 import {BASE} from "../../../scripts/3c/frozen-code.ts";
 import {
   packEvidenceBundle,
   verifyEvidenceBundle,
+  verifyEvidenceClosure,
   restoreEvidenceBundle,
 } from "../../../scripts/3c/evidence-bundle.ts";
+import {store} from "../src/capture.ts";
 import {workspace,cleanup} from "../src/mothers.ts";
+
+const DEV_RUN_ID="e5875847-13d3-43cd-b8f4-417fe620bf8a";
+const DEV_RECEIPT="sha256:7aedd2241aba66793ffb0390f2f7028b523683acd6e2cfff05054872dfe1f9f8";
 
 const PROTOCOL_FILES=[
   "benchmarks/stress-3c/src/runner.ts",
@@ -57,6 +62,76 @@ function evalFrozenCheck(cwd:string,proto:string,mode:"live"|"verify"|"replay"):
   ).trim();
 }
 
+function buildClosedHoldoutFixture(dir:string,runId:string):{receipt:Ref;pcbBlobPath:string}{
+  mkdirSync(dir,{recursive:true});
+  const s=store(dir);
+  const fileBytes=Buffer.from("synthetic-eprj3-stream\n","utf8");
+  const fileRef=s.put(fileBytes);
+  const treeRef=s.json([{path:"board.epcb2",bytes:fileBytes.length,sha256:fileRef.slice(7)}]);
+  const pcbRef=s.json({parts:[],pads:[],lines:[],vias:[],unsupportedCopperCount:0,outline:{minX:0,minY:0,maxX:10,maxY:10}});
+  const frame:Frame={
+    session:"s-1",
+    tree:treeRef,
+    sch:s.json({parts:[],wires:[],ports:[]}),
+    protel2:s.put(Buffer.from("PROTEL2\n","utf8")),
+    pcb:pcbRef,
+    stackup:s.json({unit:"mil",totalThickness:62,layers:[]}),
+    native:s.json({runId,caseId:"S3C-0000000000000001",session:"s-1"}),
+  };
+  const trial:Trial={
+    runId,
+    caseId:"S3C-0000000000000001",
+    baseline:null,
+    input:null,
+    output:frame,
+    beforeTree:null,
+    afterTree:treeRef,
+    decision:"BUILD",
+    findings:s.json([]),
+    operations:s.json([]),
+    released:true,
+    writerSessions:["w-1"],
+    createdProjects:1,
+    executionError:null,
+    refusalReason:null,
+    refusalProof:null,
+    replacements:{},
+    reportedOptimumMicro:null,
+  };
+  const pinRef=s.json(trial);
+  const auditRef=s.json({meta:null});
+  const reportBytes=Buffer.from(JSON.stringify({split:"holdout",results:[]}));
+  const reportRef=s.put(reportBytes);
+  writeFileSync(join(dir,"report.json"),reportBytes);
+  writeFileSync(join(dir,"public-summary-90.json"),"{\"total\":90}\n");
+  const indexBytes=Buffer.from(JSON.stringify({
+    payload:{
+      runId,
+      report:reportRef,
+      pins:{"S3C-0000000000000001":pinRef},
+      audits:{"S3C-0000000000000001":auditRef},
+    },
+  },null,2)+"\n");
+  writeFileSync(join(dir,"index.json"),indexBytes);
+  return {
+    receipt:contentRef(indexBytes),
+    pcbBlobPath:join(dir,"blobs","sha256",pcbRef.slice(7)),
+  };
+}
+
+function findFirstDevPcbHash(devDir:string):string{
+  const idx=JSON.parse(readFileSync(join(devDir,"index.json"),"utf8")) as {
+    payload:{pins:Record<string,Ref>};
+  };
+  const {read}=store(devDir,true);
+  for(const pin of Object.values(idx.payload.pins)){
+    const t=decode<Trial>(read(pin)!);
+    const f=t.output??t.input??t.baseline;
+    if(f)return f.pcb.slice(7);
+  }
+  throw new Error("NO_PCB_FRAME_FOUND_IN_DEV");
+}
+
 test("formal evaluation rejects partial or ambiguous invocations",()=>{
   const a=["--split=holdout","--llm=live","--unlock-holdout"];
   assert.equal(modeOf(a),"live");
@@ -96,12 +171,10 @@ test("checkFrozenCode enforces SHA_PROTO for live and permits only benign succes
     gitIn(cloneDir,"commit","-q","-m","test(3c-protocol): pre-register");
     const protoSha=gitIn(cloneDir,"rev-parse","HEAD").trim();
 
-    // 1. At SHA_PROTO: live, verify, and replay all pass (opened=false, holdout not materialized)
     assert.equal(evalFrozenCheck(cloneDir,protoSha,"live"),protoSha);
     assert.equal(evalFrozenCheck(cloneDir,protoSha,"verify"),protoSha);
     assert.equal(evalFrozenCheck(cloneDir,protoSha,"replay"),protoSha);
 
-    // 2. Benign successor commit: README + holdout-v1 cache + eco-engine report + new 3D npm script
     writeFileSync(join(cloneDir,"README.md"),"# VeriBoard Updated Disclosure\n","utf8");
     mkdirSync(join(cloneDir,"fixtures/stress-3c-planner-cache/holdout-v1/board-plan-v1"),{recursive:true});
     writeFileSync(join(cloneDir,"fixtures/stress-3c-planner-cache/holdout-v1.sha256"),"0".repeat(64)+"\n","utf8");
@@ -114,12 +187,10 @@ test("checkFrozenCode enforces SHA_PROTO for live and permits only benign succes
     gitIn(cloneDir,"add","-A");
     gitIn(cloneDir,"commit","-q","-m","feat(post-3c): benign successor commit");
 
-    // Live MUST reject successor HEAD, while verify and replay MUST pass and return protoSha
     assert.throws(()=>evalFrozenCheck(cloneDir,protoSha,"live"),/LIVE_REQUIRES_PROTOCOL_HEAD/);
     assert.equal(evalFrozenCheck(cloneDir,protoSha,"verify"),protoSha);
     assert.equal(evalFrozenCheck(cloneDir,protoSha,"replay"),protoSha);
 
-    // 3. Negative control A: modifying any frozen contestant file in successor commit is rejected
     gitIn(cloneDir,"branch","-f","benign-anchor","HEAD");
     const policyFile=join(cloneDir,"benchmarks/stress-3c/src/policy.ts");
     writeFileSync(policyFile,readFileSync(policyFile,"utf8")+"\n// forbidden tweak\n","utf8");
@@ -128,7 +199,6 @@ test("checkFrozenCode enforces SHA_PROTO for live and permits only benign succes
     gitIn(cloneDir,"commit","-q","-m","bad: touch contestant");
     assert.throws(()=>evalFrozenCheck(cloneDir,protoSha,"verify"),/FROZEN_COMMIT_DRIFT/);
 
-    // 4. Negative control B: modifying any protocol script in successor commit is rejected
     gitIn(cloneDir,"reset","--hard","-q","benign-anchor");
     const protoScript=join(cloneDir,"scripts/3c/accept-holdout.ts");
     writeFileSync(protoScript,readFileSync(protoScript,"utf8")+"\n// drift\n","utf8");
@@ -136,7 +206,6 @@ test("checkFrozenCode enforces SHA_PROTO for live and permits only benign succes
     gitIn(cloneDir,"commit","-q","-m","bad: touch protocol");
     assert.throws(()=>evalFrozenCheck(cloneDir,protoSha,"verify"),/PROTOCOL_DRIFT/);
 
-    // 5. Negative control C: injecting prejudge:3c:final hook in package.json is rejected
     gitIn(cloneDir,"reset","--hard","-q","benign-anchor");
     const pkg2=JSON.parse(readFileSync(pkgPath,"utf8")) as {scripts:Record<string,string>};
     pkg2.scripts["prejudge:3c:final"]="echo hijacked";
@@ -149,10 +218,9 @@ test("checkFrozenCode enforces SHA_PROTO for live and permits only benign succes
   }
 });
 
-test("clean-clone evidence bundle verifies checksums, rejects tampering, and restores exclusively",()=>{
+test("evidence bundle enforces full CAS reference closure, rejects missing PCB blobs, and restores read-only",()=>{
   const root=resolve(".");
-  const devIndex=join(root,"evidence-pack/stress-3c/dev/e5875847-13d3-43cd-b8f4-417fe620bf8a/index.json");
-  const devReport=join(root,"evidence-pack/stress-3c/dev/e5875847-13d3-43cd-b8f4-417fe620bf8a/report.json");
+  const realDevDir=join(root,"evidence-pack/stress-3c/dev",DEV_RUN_ID);
   const tmp=workspace();
   try{
     const fakeRepo=join(tmp,"repo");
@@ -162,19 +230,13 @@ test("clean-clone evidence bundle verifies checksums, rejects tampering, and res
     const proto="a".repeat(40);
     const holdoutId="11111111-2222-4333-8444-555555555555";
 
-    const fakeDevDir=join(fakeRepo,"evidence-pack/stress-3c/dev/e5875847-13d3-43cd-b8f4-417fe620bf8a");
+    const fakeDevDir=join(fakeRepo,"evidence-pack/stress-3c/dev",DEV_RUN_ID);
     const fakeHoldDir=join(fakeRepo,"evidence-pack/stress-3c/holdout",holdoutId);
     mkdirSync(fakeDevDir,{recursive:true});
-    mkdirSync(fakeHoldDir,{recursive:true});
     mkdirSync(witness,{recursive:true});
     mkdirSync(cleanClone,{recursive:true});
 
-    const holdIndexBytes=Buffer.from(JSON.stringify({payload:{runId:holdoutId}},null,2)+"\n");
-    const holdReceipt=contentRef(holdIndexBytes);
-    writeFileSync(join(fakeHoldDir,"index.json"),holdIndexBytes);
-    writeFileSync(join(fakeHoldDir,"report.json"),"{\"results\":[]}\n");
-    writeFileSync(join(fakeHoldDir,"public-summary-90.json"),"{\"total\":90}\n");
-
+    const holdFixture=buildClosedHoldoutFixture(fakeHoldDir,holdoutId);
     writeFileSync(join(witness,"opening.json"),JSON.stringify({
       runId:holdoutId,
       keyPin:"sha256:"+"b".repeat(64),
@@ -185,11 +247,11 @@ test("clean-clone evidence bundle verifies checksums, rejects tampering, and res
     },null,2)+"\n");
     writeFileSync(join(witness,"final.json"),JSON.stringify({
       runId:holdoutId,
-      receipt:holdReceipt,
+      receipt:holdFixture.receipt,
       cacheSeal:"c".repeat(64),
     },null,2)+"\n");
 
-    // Missing evidence must fail fast on clean clone
+    // 1. Missing dev evidence directory files fail fast
     assert.throws(()=>packEvidenceBundle({
       repoRoot:fakeRepo,
       witnessDir:witness,
@@ -197,10 +259,49 @@ test("clean-clone evidence bundle verifies checksums, rejects tampering, and res
       protocolSha:proto,
     }),/DEV_EVIDENCE_MISSING/);
 
-    if(!existsSync(devIndex))return;
-    cpSync(devIndex,join(fakeDevDir,"index.json"));
-    cpSync(devReport,join(fakeDevDir,"report.json"));
+    if(!existsSync(join(realDevDir,"index.json")))return;
 
+    // 2. Positive control: real 60-case dev signed batch passes full CAS reference closure
+    verifyEvidenceClosure(realDevDir,DEV_RECEIPT);
+
+    // 3. Negative control A: copying only index.json + report.json without CAS blobs MUST fail with EVIDENCE_MISSING
+    cpSync(join(realDevDir,"index.json"),join(fakeDevDir,"index.json"));
+    cpSync(join(realDevDir,"report.json"),join(fakeDevDir,"report.json"));
+    assert.throws(()=>packEvidenceBundle({
+      repoRoot:fakeRepo,
+      witnessDir:witness,
+      bundleDir:bundle,
+      protocolSha:proto,
+    }),/EVIDENCE_MISSING/);
+
+    // 4. Negative control B: full real dev copy with ONE referenced PCB blob deleted MUST fail with EVIDENCE_MISSING
+    rmSync(fakeDevDir,{recursive:true,force:true});
+    cpSync(realDevDir,fakeDevDir,{recursive:true});
+    const pcbHash=findFirstDevPcbHash(fakeDevDir);
+    const devPcbPath=join(fakeDevDir,"blobs","sha256",pcbHash);
+    const savedPcbBytes=readFileSync(devPcbPath);
+    rmSync(devPcbPath);
+    assert.throws(()=>verifyEvidenceClosure(fakeDevDir,DEV_RECEIPT),/EVIDENCE_MISSING/);
+    assert.throws(()=>packEvidenceBundle({
+      repoRoot:fakeRepo,
+      witnessDir:witness,
+      bundleDir:bundle,
+      protocolSha:proto,
+    }),/EVIDENCE_MISSING/);
+
+    // 5. Negative control C: deleting referenced holdout PCB blob also fails with EVIDENCE_MISSING
+    writeFileSync(devPcbPath,savedPcbBytes);
+    const savedHoldPcb=readFileSync(holdFixture.pcbBlobPath);
+    rmSync(holdFixture.pcbBlobPath);
+    assert.throws(()=>packEvidenceBundle({
+      repoRoot:fakeRepo,
+      witnessDir:witness,
+      bundleDir:bundle,
+      protocolSha:proto,
+    }),/EVIDENCE_MISSING/);
+
+    // 6. Full CAS closure restored: pack, verify, read-only witness restore, duplicate restore rejection, tamper rejection
+    writeFileSync(holdFixture.pcbBlobPath,savedHoldPcb);
     const packed=packEvidenceBundle({
       repoRoot:fakeRepo,
       witnessDir:witness,
@@ -210,14 +311,14 @@ test("clean-clone evidence bundle verifies checksums, rejects tampering, and res
     assert.equal(packed.holdoutRunId,holdoutId);
     assert.equal(verifyEvidenceBundle(bundle).rootSha256,packed.rootSha256);
 
-    // Read-only witness in bundle remains verifiable and restorable into a clean clone
     chmodSync(join(bundle,"witness","opening.json"),0o444);
     chmodSync(join(bundle,"witness","final.json"),0o444);
     const restored=restoreEvidenceBundle(bundle,cleanClone);
     assert.equal(restored.protocolSha,proto);
+    verifyEvidenceClosure(join(cleanClone,"evidence-pack/stress-3c/dev",DEV_RUN_ID),DEV_RECEIPT);
+    verifyEvidenceClosure(join(cleanClone,"evidence-pack/stress-3c/holdout",holdoutId),holdFixture.receipt);
     assert.throws(()=>restoreEvidenceBundle(bundle,cleanClone),/RESTORE_TARGET_EXISTS/);
 
-    // Single-byte tampering in bundle is rejected
     writeFileSync(join(bundle,"evidence-pack/stress-3c/holdout",holdoutId,"public-summary-90.json"),"{\"total\":89}\n");
     assert.throws(()=>verifyEvidenceBundle(bundle),/BUNDLE_HASH_MISMATCH/);
     chmodSync(join(bundle,"witness","opening.json"),0o666);

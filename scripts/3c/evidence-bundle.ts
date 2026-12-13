@@ -3,12 +3,51 @@ import {createHash} from "node:crypto";
 import {existsSync,lstatSync,mkdirSync,readdirSync,readFileSync,writeFileSync} from "node:fs";
 import {dirname,isAbsolute,join,relative,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
-import {contentRef} from "../../packages/independent-oracle/src/index.ts";
-import {privacy} from "../../benchmarks/stress-3c/src/capture.ts";
+import {
+  contentRef,
+  decode,
+  verifiedBytes,
+  type Ref,
+  type Trial,
+  type TreeEntry,
+} from "../../packages/independent-oracle/src/index.ts";
+import {privacy,store} from "../../benchmarks/stress-3c/src/capture.ts";
 import {BASE,TREE,MANIFEST} from "./frozen-code.ts";
 
 const DEV_RUN_ID="e5875847-13d3-43cd-b8f4-417fe620bf8a";
 const DEV_RECEIPT="sha256:7aedd2241aba66793ffb0390f2f7028b523683acd6e2cfff05054872dfe1f9f8";
+
+export function verifyEvidenceClosure(dir:string,receipt:string):void{
+  const raw=readFileSync(join(dir,"index.json"));
+  assert.equal(contentRef(raw),receipt,"BUNDLE_RECEIPT_DRIFT");
+  const {payload:p}=JSON.parse(raw.toString("utf8")) as {
+    payload:{runId:string;report:Ref;pins:Record<string,Ref>;audits:Record<string,Ref>}
+  };
+  assert(p?.pins&&p.audits&&p.report,"BUNDLE_INDEX_INVALID");
+  const {read}=store(dir,true);
+  const get=(r:Ref)=>verifiedBytes(r,read);
+  assert(readFileSync(join(dir,"report.json")).equals(get(p.report)),
+    "BUNDLE_REPORT_DRIFT");
+  assert.deepEqual(Object.keys(p.pins).sort(),Object.keys(p.audits).sort());
+  const trees=new Set<Ref>();
+  for(const [id,pin] of Object.entries(p.pins)){
+    const t=decode<Trial>(get(pin));
+    assert(t.runId===p.runId&&t.caseId===id,"BUNDLE_TRIAL_BINDING");
+    get(p.audits[id]!);get(t.findings);get(t.operations);
+    for(const f of [t.baseline,t.input,t.output]){
+      if(!f)continue;
+      trees.add(f.tree);
+      for(const k of ["sch","protel2","pcb","native","stackup"] as const)get(f[k]);
+    }
+    for(const r of [t.beforeTree,t.afterTree])if(r)trees.add(r);
+  }
+  for(const r of trees){
+    const entries=decode<TreeEntry[]>(get(r));
+    assert(Array.isArray(entries)&&entries.length,"BUNDLE_TREE_EMPTY");
+    for(const e of entries)
+      assert.equal(get(`sha256:${e.sha256}`).length,e.bytes,"BUNDLE_FILE_BYTES");
+  }
+}
 
 type BundleManifest={
   version:1;
@@ -99,6 +138,9 @@ export function packEvidenceBundle(opts:{
   );
   assert.equal(contentRef(readFileSync(join(holdoutSrc,"index.json"))),finalRec.receipt,"HOLDOUT_RECEIPT_MISMATCH");
 
+  verifyEvidenceClosure(devSrc,DEV_RECEIPT);
+  verifyEvidenceClosure(holdoutSrc,finalRec.receipt);
+
   mkdirSync(bundleDir,{recursive:true});
   const files:Record<string,string>={};
   const addTree=(srcRoot:string,relPrefix:string)=>{
@@ -170,6 +212,9 @@ export function verifyEvidenceBundle(bundleDir:string):BundleManifest{
   };
   assert(opening.runId===m.holdoutRunId&&opening.keyPin===m.holdoutKeyPin&&opening.commit===m.protocolSha&&opening.mode==="live");
   assert(finalRec.runId===m.holdoutRunId&&finalRec.receipt===m.holdoutReceipt&&finalRec.cacheSeal===m.cacheSeal);
+  assert(/^[a-f0-9-]{36}$/.test(m.holdoutRunId));
+  verifyEvidenceClosure(join(bundleDir,"evidence-pack/stress-3c/dev",DEV_RUN_ID),DEV_RECEIPT);
+  verifyEvidenceClosure(join(bundleDir,"evidence-pack/stress-3c/holdout",m.holdoutRunId),m.holdoutReceipt);
   return m;
 }
 
