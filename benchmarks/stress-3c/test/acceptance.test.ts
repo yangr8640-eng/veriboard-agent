@@ -1,13 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
+import {createHash} from "node:crypto";
 import {chmodSync,cpSync,existsSync,mkdirSync,readFileSync,rmSync,writeFileSync} from "node:fs";
 import {dirname,join,resolve} from "node:path";
 import {contentRef,decode,type Frame,type Ref,type Trial} from "../../../packages/independent-oracle/src/index.ts";
 import {modeOf,claim} from "../../../scripts/3c/accept-holdout.ts";
 import {BASE} from "../../../scripts/3c/frozen-code.ts";
 import {
+  HOLDOUT_CACHE_LOCK_REL,
+  HOLDOUT_CACHE_REL,
   packEvidenceBundle,
+  plannerCacheSeal,
   verifyEvidenceBundle,
   verifyEvidenceClosure,
   restoreEvidenceBundle,
@@ -62,9 +66,13 @@ function evalFrozenCheck(cwd:string,proto:string,mode:"live"|"verify"|"replay"):
   ).trim();
 }
 
-function buildClosedHoldoutFixture(dir:string,runId:string):{receipt:Ref;pcbBlobPath:string}{
-  mkdirSync(dir,{recursive:true});
-  const s=store(dir);
+function buildClosedHoldoutFixture(
+  repoDir:string,
+  holdoutDir:string,
+  runId:string
+):{receipt:Ref;pcbBlobPath:string;cacheSeal:string;cacheJsonRel:string}{
+  mkdirSync(holdoutDir,{recursive:true});
+  const s=store(holdoutDir);
   const fileBytes=Buffer.from("synthetic-eprj3-stream\n","utf8");
   const fileRef=s.put(fileBytes);
   const treeRef=s.json([{path:"board.epcb2",bytes:fileBytes.length,sha256:fileRef.slice(7)}]);
@@ -102,8 +110,8 @@ function buildClosedHoldoutFixture(dir:string,runId:string):{receipt:Ref;pcbBlob
   const auditRef=s.json({meta:null});
   const reportBytes=Buffer.from(JSON.stringify({split:"holdout",results:[]}));
   const reportRef=s.put(reportBytes);
-  writeFileSync(join(dir,"report.json"),reportBytes);
-  writeFileSync(join(dir,"public-summary-90.json"),"{\"total\":90}\n");
+  writeFileSync(join(holdoutDir,"report.json"),reportBytes);
+  writeFileSync(join(holdoutDir,"public-summary-90.json"),"{\"total\":90}\n");
   const indexBytes=Buffer.from(JSON.stringify({
     payload:{
       runId,
@@ -112,10 +120,35 @@ function buildClosedHoldoutFixture(dir:string,runId:string):{receipt:Ref;pcbBlob
       audits:{"S3C-0000000000000001":auditRef},
     },
   },null,2)+"\n");
-  writeFileSync(join(dir,"index.json"),indexBytes);
+  writeFileSync(join(holdoutDir,"index.json"),indexBytes);
+
+  const cacheDir=join(repoDir,HOLDOUT_CACHE_REL);
+  const planSubDir=join(cacheDir,"board-plan-v1");
+  mkdirSync(planSubDir,{recursive:true});
+  const reqHash="d".repeat(64);
+  const cacheJsonRel=`${HOLDOUT_CACHE_REL}/board-plan-v1/${reqHash}.json`;
+  writeFileSync(
+    join(planSubDir,`${reqHash}.json`),
+    JSON.stringify({
+      schemaVersion:1,
+      requestHash:reqHash,
+      providerId:"codex",
+      requestedModel:"gpt-6.3-astra",
+      actualModel:"gpt-6.3-astra",
+      purpose:"board-plan-v1",
+      params:{reasoningEffort:"ultra"},
+      prompt:"synthetic",
+      rawText:"{\"status\":\"FEASIBLE\"}",
+    },null,2)+"\n"
+  );
+  const cacheSeal=plannerCacheSeal(cacheDir);
+  writeFileSync(join(repoDir,HOLDOUT_CACHE_LOCK_REL),cacheSeal+"\n");
+
   return {
     receipt:contentRef(indexBytes),
-    pcbBlobPath:join(dir,"blobs","sha256",pcbRef.slice(7)),
+    pcbBlobPath:join(holdoutDir,"blobs","sha256",pcbRef.slice(7)),
+    cacheSeal,
+    cacheJsonRel,
   };
 }
 
@@ -130,6 +163,14 @@ function findFirstDevPcbHash(devDir:string):string{
     if(f)return f.pcb.slice(7);
   }
   throw new Error("NO_PCB_FRAME_FOUND_IN_DEV");
+}
+
+function recomputeManifestRoot(files:Record<string,string>):string{
+  const h=createHash("sha256");
+  for(const k of Object.keys(files).sort()){
+    h.update(k+"\0"+files[k]+"\n");
+  }
+  return h.digest("hex");
 }
 
 test("formal evaluation rejects partial or ambiguous invocations",()=>{
@@ -218,7 +259,7 @@ test("checkFrozenCode enforces SHA_PROTO for live and permits only benign succes
   }
 });
 
-test("evidence bundle enforces full CAS reference closure, rejects missing PCB blobs, and restores read-only",()=>{
+test("evidence bundle enforces full CAS & holdout planner-cache closure and restores read-only",()=>{
   const root=resolve(".");
   const realDevDir=join(root,"evidence-pack/stress-3c/dev",DEV_RUN_ID);
   const tmp=workspace();
@@ -236,7 +277,7 @@ test("evidence bundle enforces full CAS reference closure, rejects missing PCB b
     mkdirSync(witness,{recursive:true});
     mkdirSync(cleanClone,{recursive:true});
 
-    const holdFixture=buildClosedHoldoutFixture(fakeHoldDir,holdoutId);
+    const holdFixture=buildClosedHoldoutFixture(fakeRepo,fakeHoldDir,holdoutId);
     writeFileSync(join(witness,"opening.json"),JSON.stringify({
       runId:holdoutId,
       keyPin:"sha256:"+"b".repeat(64),
@@ -248,10 +289,21 @@ test("evidence bundle enforces full CAS reference closure, rejects missing PCB b
     writeFileSync(join(witness,"final.json"),JSON.stringify({
       runId:holdoutId,
       receipt:holdFixture.receipt,
-      cacheSeal:"c".repeat(64),
+      cacheSeal:holdFixture.cacheSeal,
     },null,2)+"\n");
 
-    // 1. Missing dev evidence directory files fail fast
+    // 1. Missing holdout cache in source repo fails fast
+    const savedLock=readFileSync(join(fakeRepo,HOLDOUT_CACHE_LOCK_REL));
+    rmSync(join(fakeRepo,HOLDOUT_CACHE_LOCK_REL));
+    assert.throws(()=>packEvidenceBundle({
+      repoRoot:fakeRepo,
+      witnessDir:witness,
+      bundleDir:bundle,
+      protocolSha:proto,
+    }),/HOLDOUT_CACHE_EVIDENCE_MISSING/);
+    writeFileSync(join(fakeRepo,HOLDOUT_CACHE_LOCK_REL),savedLock);
+
+    // 2. Missing dev evidence directory files fail fast
     assert.throws(()=>packEvidenceBundle({
       repoRoot:fakeRepo,
       witnessDir:witness,
@@ -261,10 +313,10 @@ test("evidence bundle enforces full CAS reference closure, rejects missing PCB b
 
     if(!existsSync(join(realDevDir,"index.json")))return;
 
-    // 2. Positive control: real 60-case dev signed batch passes full CAS reference closure
+    // 3. Positive control: real 60-case dev signed batch passes full CAS reference closure
     verifyEvidenceClosure(realDevDir,DEV_RECEIPT);
 
-    // 3. Negative control A: copying only index.json + report.json without CAS blobs MUST fail with EVIDENCE_MISSING
+    // 4. Negative control A: copying only index.json + report.json without CAS blobs MUST fail with EVIDENCE_MISSING
     cpSync(join(realDevDir,"index.json"),join(fakeDevDir,"index.json"));
     cpSync(join(realDevDir,"report.json"),join(fakeDevDir,"report.json"));
     assert.throws(()=>packEvidenceBundle({
@@ -274,7 +326,7 @@ test("evidence bundle enforces full CAS reference closure, rejects missing PCB b
       protocolSha:proto,
     }),/EVIDENCE_MISSING/);
 
-    // 4. Negative control B: full real dev copy with ONE referenced PCB blob deleted MUST fail with EVIDENCE_MISSING
+    // 5. Negative control B: full real dev copy with ONE referenced PCB blob deleted MUST fail with EVIDENCE_MISSING
     rmSync(fakeDevDir,{recursive:true,force:true});
     cpSync(realDevDir,fakeDevDir,{recursive:true});
     const pcbHash=findFirstDevPcbHash(fakeDevDir);
@@ -289,7 +341,7 @@ test("evidence bundle enforces full CAS reference closure, rejects missing PCB b
       protocolSha:proto,
     }),/EVIDENCE_MISSING/);
 
-    // 5. Negative control C: deleting referenced holdout PCB blob also fails with EVIDENCE_MISSING
+    // 6. Negative control C: deleting referenced holdout PCB blob also fails with EVIDENCE_MISSING
     writeFileSync(devPcbPath,savedPcbBytes);
     const savedHoldPcb=readFileSync(holdFixture.pcbBlobPath);
     rmSync(holdFixture.pcbBlobPath);
@@ -300,7 +352,7 @@ test("evidence bundle enforces full CAS reference closure, rejects missing PCB b
       protocolSha:proto,
     }),/EVIDENCE_MISSING/);
 
-    // 6. Full CAS closure restored: pack, verify, read-only witness restore, duplicate restore rejection, tamper rejection
+    // 7. Full CAS + planner-cache closure restored: pack, verify, and restore into clean clone
     writeFileSync(holdFixture.pcbBlobPath,savedHoldPcb);
     const packed=packEvidenceBundle({
       repoRoot:fakeRepo,
@@ -315,10 +367,46 @@ test("evidence bundle enforces full CAS reference closure, rejects missing PCB b
     chmodSync(join(bundle,"witness","final.json"),0o444);
     const restored=restoreEvidenceBundle(bundle,cleanClone);
     assert.equal(restored.protocolSha,proto);
+    assert(existsSync(join(cleanClone,"fixtures/stress-3c-planner-cache/holdout-v1.sha256")));
+    assert(existsSync(join(cleanClone,"fixtures/stress-3c-planner-cache/holdout-v1","board-plan-v1")));
+    assert.equal(
+      readFileSync(join(cleanClone,"fixtures/stress-3c-planner-cache/holdout-v1.sha256"),"utf8").trim(),
+      readFileSync(join(bundle,"fixtures/stress-3c-planner-cache/holdout-v1.sha256"),"utf8").trim()
+    );
+    assert.equal(
+      plannerCacheSeal(join(cleanClone,"fixtures/stress-3c-planner-cache/holdout-v1")),
+      holdFixture.cacheSeal
+    );
     verifyEvidenceClosure(join(cleanClone,"evidence-pack/stress-3c/dev",DEV_RUN_ID),DEV_RECEIPT);
     verifyEvidenceClosure(join(cleanClone,"evidence-pack/stress-3c/holdout",holdoutId),holdFixture.receipt);
     assert.throws(()=>restoreEvidenceBundle(bundle,cleanClone),/RESTORE_TARGET_EXISTS/);
 
+    // 8. Negative control D: tampering holdout-v1.sha256 in bundle throws BUNDLE_HASH_MISMATCH
+    const bundledLockPath=join(bundle,HOLDOUT_CACHE_LOCK_REL);
+    const origBundledLock=readFileSync(bundledLockPath);
+    writeFileSync(bundledLockPath,"0".repeat(64)+"\n");
+    assert.throws(()=>verifyEvidenceBundle(bundle),/BUNDLE_HASH_MISMATCH/);
+    writeFileSync(bundledLockPath,origBundledLock);
+
+    // 9. Negative control E: deleting holdout-v1/*.json even after forging bundle-manifest.json throws HOLDOUT_CACHE_CONTENT_DRIFT
+    const bundledPlanJson=join(bundle,holdFixture.cacheJsonRel);
+    const origPlanJson=readFileSync(bundledPlanJson);
+    const mPath=join(bundle,"bundle-manifest.json");
+    const origManifest=readFileSync(mPath);
+    rmSync(bundledPlanJson);
+    const forged=JSON.parse(origManifest.toString("utf8")) as {
+      fileCount:number;rootSha256:string;files:Record<string,string>;
+    };
+    delete forged.files[holdFixture.cacheJsonRel];
+    forged.fileCount=Object.keys(forged.files).length;
+    forged.rootSha256=recomputeManifestRoot(forged.files);
+    writeFileSync(mPath,JSON.stringify(forged,null,2)+"\n");
+    assert.throws(()=>verifyEvidenceBundle(bundle),/HOLDOUT_CACHE_CONTENT_DRIFT/);
+    writeFileSync(bundledPlanJson,origPlanJson);
+    writeFileSync(mPath,origManifest);
+    assert.equal(verifyEvidenceBundle(bundle).rootSha256,packed.rootSha256);
+
+    // 10. Negative control F: single-byte tampering in summary throws BUNDLE_HASH_MISMATCH
     writeFileSync(join(bundle,"evidence-pack/stress-3c/holdout",holdoutId,"public-summary-90.json"),"{\"total\":89}\n");
     assert.throws(()=>verifyEvidenceBundle(bundle),/BUNDLE_HASH_MISMATCH/);
     chmodSync(join(bundle,"witness","opening.json"),0o666);

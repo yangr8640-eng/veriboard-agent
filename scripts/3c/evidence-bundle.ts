@@ -16,6 +16,66 @@ import {BASE,TREE,MANIFEST} from "./frozen-code.ts";
 
 const DEV_RUN_ID="e5875847-13d3-43cd-b8f4-417fe620bf8a";
 const DEV_RECEIPT="sha256:7aedd2241aba66793ffb0390f2f7028b523683acd6e2cfff05054872dfe1f9f8";
+export const HOLDOUT_CACHE_REL="fixtures/stress-3c-planner-cache/holdout-v1";
+export const HOLDOUT_CACHE_LOCK_REL="fixtures/stress-3c-planner-cache/holdout-v1.sha256";
+
+type BundleManifest={
+  version:1;
+  protocolSha:string;
+  base:string;
+  tree:string;
+  frozenManifest:string;
+  devRunId:string;
+  holdoutRunId:string;
+  holdoutKeyPin:string;
+  holdoutReceipt:string;
+  cacheSeal:string;
+  fileCount:number;
+  rootSha256:string;
+  files:Record<string,string>;
+};
+
+function walkFiles(dir:string):string[]{
+  const out:string[]=[];
+  for(const entry of readdirSync(dir,{withFileTypes:true})){
+    assert(!entry.isSymbolicLink(),"BUNDLE_SYMLINK:"+entry.name);
+    const full=join(dir,entry.name);
+    if(entry.isDirectory())out.push(...walkFiles(full));
+    else if(entry.isFile())out.push(full);
+  }
+  return out.sort();
+}
+
+function sha256Hex(buf:Buffer):string{
+  return createHash("sha256").update(buf).digest("hex");
+}
+
+export function plannerCacheSeal(dir:string):string{
+  const h=createHash("sha256");
+  for(const file of walkFiles(dir).filter(p=>p.endsWith(".json")).sort()){
+    const rel=relative(dir,file).replaceAll("\\","/");
+    const digest=sha256Hex(readFileSync(file));
+    h.update(rel+"\0"+digest+"\n");
+  }
+  return h.digest("hex");
+}
+
+function computeRootDigest(files:Record<string,string>):string{
+  const h=createHash("sha256");
+  for(const k of Object.keys(files).sort()){
+    h.update(k+"\0"+files[k]+"\n");
+  }
+  return h.digest("hex");
+}
+
+function copyExclusive(src:string,dst:string):string{
+  assert(lstatSync(src).isFile(),"BUNDLE_NOT_REGULAR_FILE:"+src);
+  const bytes=readFileSync(src);
+  privacy(bytes);
+  mkdirSync(dirname(dst),{recursive:true});
+  writeFileSync(dst,bytes,{flag:"wx",flush:true});
+  return sha256Hex(bytes);
+}
 
 export function verifyEvidenceClosure(dir:string,receipt:string):void{
   const raw=readFileSync(join(dir,"index.json"));
@@ -49,54 +109,6 @@ export function verifyEvidenceClosure(dir:string,receipt:string):void{
   }
 }
 
-type BundleManifest={
-  version:1;
-  protocolSha:string;
-  base:string;
-  tree:string;
-  frozenManifest:string;
-  devRunId:string;
-  holdoutRunId:string;
-  holdoutKeyPin:string;
-  holdoutReceipt:string;
-  cacheSeal:string;
-  fileCount:number;
-  rootSha256:string;
-  files:Record<string,string>;
-};
-
-function walkFiles(dir:string):string[]{
-  const out:string[]=[];
-  for(const entry of readdirSync(dir,{withFileTypes:true})){
-    assert(!entry.isSymbolicLink(),"BUNDLE_SYMLINK:"+entry.name);
-    const full=join(dir,entry.name);
-    if(entry.isDirectory())out.push(...walkFiles(full));
-    else if(entry.isFile())out.push(full);
-  }
-  return out.sort();
-}
-
-function sha256Hex(buf:Buffer):string{
-  return createHash("sha256").update(buf).digest("hex");
-}
-
-function computeRootDigest(files:Record<string,string>):string{
-  const h=createHash("sha256");
-  for(const k of Object.keys(files).sort()){
-    h.update(k+"\0"+files[k]+"\n");
-  }
-  return h.digest("hex");
-}
-
-function copyExclusive(src:string,dst:string):string{
-  assert(lstatSync(src).isFile(),"BUNDLE_NOT_REGULAR_FILE:"+src);
-  const bytes=readFileSync(src);
-  privacy(bytes);
-  mkdirSync(dirname(dst),{recursive:true});
-  writeFileSync(dst,bytes,{flag:"wx",flush:true});
-  return sha256Hex(bytes);
-}
-
 export function packEvidenceBundle(opts:{
   repoRoot:string;
   witnessDir:string;
@@ -126,6 +138,14 @@ export function packEvidenceBundle(opts:{
   assert(opening.base===BASE&&opening.tree===TREE,"OPENING_BASE_MISMATCH");
   assert(opening.runId===finalRec.runId&&/^[a-f0-9-]{36}$/.test(opening.runId),"WITNESS_RUNID_MISMATCH");
 
+  const cacheSrc=join(repoRoot,HOLDOUT_CACHE_REL);
+  const cacheLock=join(repoRoot,HOLDOUT_CACHE_LOCK_REL);
+  assert(existsSync(cacheSrc)&&existsSync(cacheLock),"HOLDOUT_CACHE_EVIDENCE_MISSING");
+  const cacheSeal=readFileSync(cacheLock,"utf8").trim();
+  assert(/^[a-f0-9]{64}$/.test(cacheSeal),"HOLDOUT_CACHE_SEAL_INVALID");
+  assert.equal(plannerCacheSeal(cacheSrc),cacheSeal,"HOLDOUT_CACHE_CONTENT_DRIFT");
+  assert.equal(cacheSeal,finalRec.cacheSeal,"HOLDOUT_CACHE_SEAL_MISMATCH");
+
   const devSrc=join(repoRoot,"evidence-pack","stress-3c","dev",DEV_RUN_ID);
   const holdoutSrc=join(repoRoot,"evidence-pack","stress-3c","holdout",opening.runId);
   assert(existsSync(join(devSrc,"index.json"))&&existsSync(join(devSrc,"report.json")),"DEV_EVIDENCE_MISSING");
@@ -151,6 +171,9 @@ export function packEvidenceBundle(opts:{
   };
   addTree(devSrc,`evidence-pack/stress-3c/dev/${DEV_RUN_ID}`);
   addTree(holdoutSrc,`evidence-pack/stress-3c/holdout/${opening.runId}`);
+  mkdirSync(join(bundleDir,HOLDOUT_CACHE_REL),{recursive:true});
+  addTree(cacheSrc,HOLDOUT_CACHE_REL);
+  files[HOLDOUT_CACHE_LOCK_REL]=copyExclusive(cacheLock,join(bundleDir,HOLDOUT_CACHE_LOCK_REL));
   files["witness/opening.json"]=copyExclusive(openingPath,join(bundleDir,"witness","opening.json"));
   files["witness/final.json"]=copyExclusive(finalPath,join(bundleDir,"witness","final.json"));
 
@@ -201,6 +224,13 @@ export function verifyEvidenceBundle(bundleDir:string):BundleManifest{
     privacy(b);
     assert.equal(sha256Hex(b),m.files[rel],"BUNDLE_HASH_MISMATCH:"+rel);
   }
+  const cacheDir=join(bundleDir,HOLDOUT_CACHE_REL);
+  const cacheLock=join(bundleDir,HOLDOUT_CACHE_LOCK_REL);
+  assert(existsSync(cacheDir)&&existsSync(cacheLock),"HOLDOUT_CACHE_MISSING");
+  const bundledCacheSeal=readFileSync(cacheLock,"utf8").trim();
+  assert.equal(bundledCacheSeal,m.cacheSeal,"HOLDOUT_CACHE_SEAL_DRIFT");
+  assert.equal(plannerCacheSeal(cacheDir),m.cacheSeal,"HOLDOUT_CACHE_CONTENT_DRIFT");
+
   assert.equal(computeRootDigest(m.files),m.rootSha256,"BUNDLE_ROOT_HASH_MISMATCH");
   assert.equal(readFileSync(join(bundleDir,"protocol-sha.txt"),"utf8").trim(),m.protocolSha);
 
@@ -227,11 +257,14 @@ export function restoreEvidenceBundle(bundleDir:string,repoRoot:string):{
 }{
   const m=verifyEvidenceBundle(bundleDir);
   for(const rel of Object.keys(m.files).sort()){
-    if(!rel.startsWith("evidence-pack/stress-3c/"))continue;
+    const isEvidence=rel.startsWith("evidence-pack/stress-3c/");
+    const isHoldoutCache=rel===HOLDOUT_CACHE_LOCK_REL||rel.startsWith(HOLDOUT_CACHE_REL+"/");
+    if(!isEvidence&&!isHoldoutCache)continue;
     const dst=join(repoRoot,rel);
     assert(!existsSync(dst),"RESTORE_TARGET_EXISTS:"+rel);
     copyExclusive(join(bundleDir,rel),dst);
   }
+  mkdirSync(join(repoRoot,HOLDOUT_CACHE_REL),{recursive:true});
   return {
     protocolSha:m.protocolSha,
     witnessDir:join(resolve(bundleDir),"witness"),
