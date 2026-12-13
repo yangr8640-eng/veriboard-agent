@@ -19,6 +19,8 @@ import {
   inventory,
   published,
   render3D,
+  TELEMETRY_FIELDS,
+  codexStreamUpdates,
   type Study,
 } from "../../packages/eco-engine/src/measurement-3d.ts";
 import { checkFrozenCode } from "../../scripts/3c/frozen-code.ts";
@@ -29,6 +31,7 @@ import {
   V1,
   V2,
   V3,
+  V4,
   pinInterruption,
   type Case,
 } from "./registry.ts";
@@ -85,17 +88,17 @@ function preflight(
 
   checkFrozenCode(false, "verify");
 
-  for (const parent of [V1, V2, V3]) {
+  for (const parent of [V1, V2, V3, V4]) {
     assert.notEqual(
       protocol,
       parent.protocol,
-      "V4_PROTOCOL_REQUIRED"
+      "V5_PROTOCOL_REQUIRED"
     );
 
     assert.notEqual(
       registry,
       parent.registry,
-      "V4_REGISTRY_REQUIRED"
+      "V5_REGISTRY_REQUIRED"
     );
 
     git("merge-base", "--is-ancestor", parent.protocol, protocol);
@@ -135,6 +138,8 @@ function preflight(
     "fixtures/ablation-3d/v3/registry.sha256",
     "fixtures/ablation-3d/v4/registry.json",
     "fixtures/ablation-3d/v4/registry.sha256",
+    "fixtures/ablation-3d/v5/registry.json",
+    "fixtures/ablation-3d/v5/registry.sha256",
   ];
 
   for (const p of paths) {
@@ -202,7 +207,7 @@ export class TruncationLedger {
     prompt: string,
     rawText: string
   ): void {
-    assert(!this.entries.has(hash), "V3_DUPLICATE_TRUNCATION");
+    assert(!this.entries.has(hash), "V5_DUPLICATE_TRUNCATION");
 
     this.entries.set(hash, {
       outputChars: [...rawText].length,
@@ -226,7 +231,7 @@ export class TruncationLedger {
           i === 1 &&
           result.drafts[i] === null &&
           !seen.has(call.hash),
-          "V3_TRUNCATION_BINDING"
+          "V5_TRUNCATION_BINDING"
         );
 
         call.outputChars = real.outputChars;
@@ -238,7 +243,7 @@ export class TruncationLedger {
     assert.equal(
       seen.size,
       this.entries.size,
-      "V3_TRUNCATION_UNACCOUNTED"
+      "V5_TRUNCATION_UNACCOUNTED"
     );
 
     return [...seen].sort();
@@ -405,17 +410,13 @@ export async function batch(
         "TRANSPORT_TOTAL_INVALID"
       );
 
-      for (const k of [
-        "thinking",
-        "rateLimit",
-        "apiRetry",
-        "otherSystem",
-      ] as const) {
+      for (const k of TELEMETRY_FIELDS) {
         telemetry[p][k] += audit.telemetry[k];
 
         assert(
-          Number.isSafeInteger(telemetry[p][k]),
-          "V4_TELEMETRY_OVERFLOW"
+          Number.isSafeInteger(telemetry[p][k]) &&
+          telemetry[p][k] >= 0,
+          "V5_TELEMETRY_OVERFLOW"
         );
       }
 
@@ -436,17 +437,32 @@ export async function batch(
       else counts.live++;
 
       if (mode === "live") {
+        const t = audit.telemetry;
+
         console.log(JSON.stringify({
           completedCalls: counts.live,
           plannedCalls: 336,
+
           provider: p,
           reasoningEffort: cfg.effort,
           latencyMs: r.latencyMs,
           finish: audit.finish,
           transportRetries: audit.transportRetries,
-          internalRetryEvents: audit.telemetry.apiRetry,
-          streamUpdateEvents:
-            p === "codex" ? audit.telemetry.otherSystem : undefined,
+
+          ...(p === "codex"
+            ? {
+                noticeErrors: t.noticeErrors,
+                noticeWarnings: t.noticeWarnings,
+                retryHintEvents: t.apiRetry,
+                streamUpdateEvents:
+                  codexStreamUpdates(t),
+              }
+            : {
+                internalRetryEvents: t.apiRetry,
+                thinkingEvents: t.thinking,
+                zeroTextTruncations:
+                  t.zeroTextTruncations,
+              }),
         }));
       }
 
@@ -454,12 +470,25 @@ export async function batch(
         assert(
           p === "claude" &&
           /^vb3d-[FRS]0[1-8]-E-blind$/.test(q.purpose),
-          "V3_TRUNCATION_SCOPE"
+          "V5_TRUNCATION_SCOPE"
         );
 
-        truncations.record(h, q.prompt, r.rawText);
+        if (audit.telemetry.zeroTextTruncations === 1) {
+          assert.equal(
+            r.rawText,
+            "",
+            "V5_ZERO_TEXT_CACHE_DRIFT"
+          );
+        }
 
-        // 保留真实缓存，只将失效候选隔离于仲裁输入。
+        truncations.record(
+          h,
+          q.prompt,
+          r.rawText
+        );
+
+        // 所有截断候选均失效，包括恰好构成合法 JSON 的前缀。
+        // 缓存、用量、输出字符数与预算仍绑定真实输出。
         return "";
       }
 
@@ -522,17 +551,27 @@ export async function batch(
 
   assert.equal(Object.keys(files).length, 672);
 
-  assert.equal(
-    telemetry.codex.thinking,
-    0,
-    "V4_CODEX_THINKING_FIELD"
+  assert(
+    telemetry.codex.thinking === 0 &&
+    telemetry.codex.rateLimit === 0 &&
+    telemetry.codex.zeroTextTruncations === 0,
+    "V5_CODEX_TELEMETRY_SCOPE"
   );
 
-  assert.equal(
-    telemetry.codex.rateLimit,
-    0,
-    "V4_CODEX_RATE_LIMIT_FIELD"
+  assert(
+    telemetry.claude.noticeErrors === 0 &&
+    telemetry.claude.noticeWarnings === 0,
+    "V5_CLAUDE_TELEMETRY_SCOPE"
   );
+
+  assert(
+    telemetry.claude.zeroTextTruncations <=
+      truncatedHashes.length &&
+    truncatedHashes.length <= 72,
+    "V5_TRUNCATION_TOTAL"
+  );
+
+  codexStreamUpdates(telemetry.codex);
 
   return {
     zs,
@@ -597,18 +636,20 @@ async function main() {
     const runId = randomUUID();
     put(start, {
       version: 1,
-      batch: "v4",
+      batch: "v5",
 
       parentAbortedRuns: [
         V1.runId,
         V2.runId,
         V3.runId,
+        V4.runId,
       ],
 
       parentRegistries: [
         V1.registry,
         V2.registry,
         V3.registry,
+        V4.registry,
       ],
 
       reasoningEffort: EFFORT,
@@ -624,35 +665,55 @@ async function main() {
     console.log(JSON.stringify({ runId, registry, protocol, plannedCalls: 336 }));
   }
 
-  const begin = regular(start), info = JSON.parse(begin.toString("utf8"));
+  const begin = regular(start);
+
+  const info = JSON.parse(begin.toString("utf8"));
+
   assert(
     info.registry === registry &&
     info.protocol === protocol &&
     info.version === 1 &&
     typeof info.runId === "string" &&
-    /^[a-f0-9-]{36}$/.test(info.runId),
-    "V4_START_IDENTITY"
+    /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
+      .test(info.runId),
+    "V5_START_IDENTITY"
   );
 
+  const parentRuns: string[] = [
+    V1.runId,
+    V2.runId,
+    V3.runId,
+    V4.runId,
+  ];
+
+  const parentRegistries: string[] = [
+    V1.registry,
+    V2.registry,
+    V3.registry,
+    V4.registry,
+  ];
+
   assert(
-    info.batch === "v4" &&
-    ![V1.runId, V2.runId, V3.runId].includes(info.runId) &&
+    info.batch === "v5" &&
+    !parentRuns.includes(info.runId) &&
+    !parentRegistries.includes(registry) &&
     info.timeoutMs === TIMEOUT_MS &&
     Number.isInteger(info.concurrency) &&
     info.concurrency >= 1 &&
-    info.concurrency <= TRANSPORT_POLICY.globalLimit,
+    info.concurrency <= TRANSPORT_POLICY.globalLimit &&
+    Number.isFinite(Date.parse(info.startedAt)),
     "BATCH_LINEAGE_MISMATCH"
   );
 
   assert.deepEqual(
     info.parentAbortedRuns,
-    [V1.runId, V2.runId, V3.runId],
+    parentRuns,
     "BATCH_PARENT_RUNS"
   );
 
   assert.deepEqual(
     info.parentRegistries,
-    [V1.registry, V2.registry, V3.registry],
+    parentRegistries,
     "BATCH_PARENT_REGISTRIES"
   );
 
@@ -667,6 +728,7 @@ async function main() {
     EFFORT,
     "BATCH_EFFORT_MISMATCH"
   );
+
   clean(begin.toString("utf8"));
 
   const first = await batch(cs, v.llm, n, cache);
@@ -710,7 +772,7 @@ async function main() {
     registry,
     files,
     recording: {
-      batch: "v4",
+      batch: "v5",
       effort: EFFORT,
       timeoutMs: TIMEOUT_MS,
       telemetry: first.telemetry,
@@ -738,7 +800,7 @@ async function main() {
   writeFileSync(join(out, "report.md"), md + "\n");
   console.log(JSON.stringify({
     verified: true,
-    batch: "v4",
+    batch: "v5",
     runId: info.runId,
     ...first.counts,
     effort: EFFORT,
@@ -749,6 +811,20 @@ async function main() {
     logicalRequests: 336,
     outerAttempts: 336 + first.transport.retries,
     truncatedClaudeCandidates: first.truncatedHashes.length,
+    zeroTextClaudeCandidates:
+      first.telemetry.claude.zeroTextTruncations,
+
+    codexNoticeErrors:
+      first.telemetry.codex.noticeErrors,
+
+    codexNoticeWarnings:
+      first.telemetry.codex.noticeWarnings,
+
+    codexRetryHintEvents:
+      first.telemetry.codex.apiRetry,
+
+    codexStreamUpdates:
+      codexStreamUpdates(first.telemetry.codex),
     seal,
     reportSha256: hash(md + "\n"),
     budgetMet: study.budget.filter(x => x.met).length,
@@ -763,7 +839,7 @@ if (
   await main().catch(e => {
     console.error(JSON.stringify({
       verified: false,
-      batch: "v4",
+      batch: "v5",
       code: publicErrorCode(e),
     }));
 

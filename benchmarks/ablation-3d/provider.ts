@@ -11,6 +11,9 @@ import {
   type LlmRequest,
 } from "../../packages/llm-gateway/src/index.ts";
 import {
+  assertTelemetryRow,
+} from "../../packages/eco-engine/src/measurement-3d.ts";
+import {
   TRANSPORT_POLICY,
   emptyTelemetry,
   acceptTelemetry,
@@ -332,7 +335,7 @@ export function decodeEvents(
         "CLAUDE_CONTENT_SCHEMA"
       );
 
-      // 允许空分片，最终必须累计得到至少一条文本块。
+      // 空分片允许存在。最终文本要求由 stop_reason 决定。
       assistantCount++;
 
       for (const c of a.message.content) {
@@ -365,17 +368,43 @@ export function decodeEvents(
     }
 
     assert(
-      assistantCount > 0 && chunks.length > 0,
-      "CLAUDE_FINAL_TEXT_MISSING"
+      assistantCount > 0,
+      "CLAUDE_ASSISTANT_MISSING"
     );
 
-    text = last.result;
+    if (chunks.length === 0) {
+      // 仅允许单轮输出上限截断。
+      // 正常结束的回答仍须具有真实文本块。
+      assert.equal(
+        finish,
+        "max_tokens",
+        "CLAUDE_FINAL_TEXT_MISSING"
+      );
 
-    assert(
-      typeof text === "string" &&
-      chunks.join("").trim() === text.trim(),
-      "CLAUDE_TEXT_MISMATCH"
-    );
+      // 不允许 result 凭空携带 assistant 流未出现的文本。
+      assert(
+        last.result === "" ||
+        last.result === null ||
+        last.result === undefined,
+        "CLAUDE_UNBOUND_TRUNCATION_TEXT"
+      );
+
+      text = "";
+
+      telemetry.zeroTextTruncations = 1;
+    } else {
+      assert(
+        typeof last.result === "string",
+        "CLAUDE_TEXT_TYPE"
+      );
+
+      text = last.result;
+
+      assert(
+        chunks.join("").trim() === text.trim(),
+        "CLAUDE_TEXT_MISMATCH"
+      );
+    }
 
     if (u.output_tokens_details?.thinking_tokens !== undefined) {
       assert.equal(
@@ -456,15 +485,26 @@ export function verifyExecution(
 
   const t = audit.telemetry;
 
-  assert(
-    t &&
-    Object.keys(t).sort().join(",") ===
-      "apiRetry,otherSystem,rateLimit,thinking" &&
-    Object.values(t).every(n =>
-      Number.isSafeInteger(n) && n >= 0
-    ),
-    "V4_TELEMETRY_INVALID"
+  assertTelemetryRow(
+    cfg.provider,
+    t,
+    audit.finish,
+    audit.responseSha256
   );
+
+  if (t.zeroTextTruncations === 1) {
+    assert.equal(
+      rawText,
+      "",
+      "CLAUDE_ZERO_TEXT_RESPONSE"
+    );
+
+    assert(
+      cfg.provider === "claude" &&
+      audit.finish === "max_tokens",
+      "CLAUDE_ZERO_TEXT_FINISH"
+    );
+  }
 
   validateRetries(audit.retries, cfg.provider);
 

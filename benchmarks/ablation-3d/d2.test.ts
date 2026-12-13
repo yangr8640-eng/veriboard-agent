@@ -1,8 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { join } from "node:path";
+import { join, dirname, basename } from "node:path";
 import { tmpdir } from "node:os";
-import { mkdtempSync, writeFileSync, unlinkSync, rmdirSync } from "node:fs";
+import {
+  mkdtempSync,
+  writeFileSync,
+  readFileSync,
+  unlinkSync,
+  rmdirSync,
+  realpathSync,
+  lstatSync,
+  rmSync,
+} from "node:fs";
 import {
   decodeEvents,
   A,
@@ -17,9 +26,15 @@ import {
   type Audit,
 } from "./provider.ts";
 import { pool, TruncationLedger } from "./run.ts";
-import { inventory } from "../../packages/eco-engine/src/measurement-3d.ts";
 import {
+  inventory,
+  assertTelemetryRow,
+  codexStreamUpdates,
+} from "../../packages/eco-engine/src/measurement-3d.ts";
+import {
+  callLlm,
   computeRequestHash,
+  getCacheFilePath,
   type LlmRequest,
 } from "../../packages/llm-gateway/src/index.ts";
 import {
@@ -28,12 +43,14 @@ import {
   V1,
   V2,
   V3,
+  V4,
   assertArmsDelta,
   preserveExperiment,
 } from "./registry.ts";
 import { play, answer, type Result } from "./arms.ts";
 import {
   TRANSPORT_POLICY,
+  emptyTelemetry,
   isCodexReconnect,
   BeforeGenerationError,
   boundedTransport,
@@ -227,6 +244,7 @@ test("Claude original 23-event heartbeat regression", () => {
   assert.equal(r.actualModel, B);
 
   assert.deepEqual(r.telemetry, {
+    ...emptyTelemetry(),
     thinking: 17,
     rateLimit: 0,
     apiRetry: 0,
@@ -270,6 +288,7 @@ test("Claude telemetry whitelist and negative controls", () => {
   );
 
   assert.deepEqual(r.telemetry, {
+    ...emptyTelemetry(),
     thinking: 0,
     rateLimit: 1,
     apiRetry: 1,
@@ -504,6 +523,7 @@ test("Audit binds effort, argv, timeout and telemetry", () => {
       reasoning: 33608,
     },
     telemetry: {
+      ...emptyTelemetry(),
       thinking: 211,
       rateLimit: 0,
       apiRetry: 0,
@@ -1018,7 +1038,17 @@ test("v4 Codex CLI disables shell and multi-agent", () => {
     ["shell_tool", "multi_agent"]
   );
 
-  assert.equal(TRANSPORT_POLICY.version, 4);
+  assert.equal(TRANSPORT_POLICY.version, 5);
+
+  assert.equal(
+    TRANSPORT_POLICY.codexNoticePolicy,
+    "structured_on_success"
+  );
+
+  assert.equal(
+    TRANSPORT_POLICY.claudeNoTextPolicy,
+    "max_tokens_only"
+  );
   assert.equal(
     TRANSPORT_POLICY.codexReconnectPolicy,
     "successful_turn_only"
@@ -1060,10 +1090,9 @@ test("v4 Codex reconnect waiting-for-network regression", () => {
   assert.equal(x.finish, "turn_completed");
 
   assert.deepEqual(x.telemetry, {
-    thinking: 0,
-    rateLimit: 0,
+    ...emptyTelemetry(),
     apiRetry: 1,
-    otherSystem: 0,
+    noticeErrors: 1,
   });
 });
 
@@ -1153,8 +1182,23 @@ test("v4 Codex rejects disguised tool activity", () => {
   reject({ ...reconnect, tool_use_id: "x" });
   reject({ ...reconnect, item: { type: "command_execution" } });
   reject({ ...reconnect, nested: { type: "web_search" } });
-  reject({ type: "error", message: "Authentication failed" });
-  reject({ type: "error", message: "Reconnecting...BAD" });
+  reject({
+    type: "error",
+    code: "authentication_failed",
+    message: "Authentication failed",
+  });
+
+  reject({
+    type: "error",
+    message: "Reconnecting...BAD",
+    item: null,
+  });
+
+  reject({
+    type: "warning",
+    code: "model_fallback",
+    message: "fallback",
+  });
 
   for (const type of [
     "command_execution",
@@ -1328,9 +1372,9 @@ test("v4 Codex audit accepts reconnect telemetry only", () => {
     },
 
     telemetry: {
-      thinking: 0,
-      rateLimit: 0,
+      ...emptyTelemetry(),
       apiRetry: 3,
+      noticeErrors: 3,
       otherSystem: 4,
     },
 
@@ -1417,7 +1461,7 @@ test("v4 Codex diagnostics retain safe event and item labels", () => {
   }
 });
 
-test("v4 three-parent inheritance and immutable scoring", () => {
+test("v5 four-parent inheritance and immutable scoring", () => {
   const z = process.env.VB3D_REGISTRY_SHA256
     ? load()
     : generate(
@@ -1426,8 +1470,13 @@ test("v4 three-parent inheritance and immutable scoring", () => {
       );
 
   assert.equal(
-    new Set([V1.registry, V2.registry, V3.registry]).size,
-    3
+    new Set([
+      V1.registry,
+      V2.registry,
+      V3.registry,
+      V4.registry,
+    ]).size,
+    4
   );
 
   preserveExperiment(z);
@@ -1464,13 +1513,754 @@ test("v4 three-parent inheritance and immutable scoring", () => {
     preserveExperiment(hardDrift), /EXPERIMENT_CONTENT_CHANGED/
   );
 
-  const missingIncident = structuredClone(z);
+  for (let i = 1; i <= 4; i++) {
+    const missingIncident = structuredClone(z);
 
-  delete missingIncident.code[
-    "../../fixtures/ablation-3d/v4/v3-abort.json"
+    delete missingIncident.code[
+      `../../fixtures/ablation-3d/v5/v${i}-abort.json`
+    ];
+
+    assert.throws(
+      () => preserveExperiment(missingIncident),
+      /V5_CODE_SCOPE_DRIFT/
+    );
+  }
+});
+
+test("v5 Codex accepts multiline and fallback notices", () => {
+  const notices = [
+    {
+      type: "error",
+      message:
+        "Reconnecting... 1/5: connection reset\n" +
+        "transport unavailable",
+    },
+    {
+      type: "error",
+      message: "stream disconnected - retrying...",
+    },
+    {
+      type: "warning",
+      message: "WebSocket fallback to HTTPS",
+      code: "transport_fallback",
+      thread_id: "t",
+    },
+    {
+      type: "warning",
+      message: "普通状态通知",
+      code: 100,
+    },
+    {
+      type: "error",
+      message: "Transient transport notice",
+    },
   ];
 
-  assert.throws(() =>
-    preserveExperiment(missingIncident), /V4_CODE_SCOPE_DRIFT/
+  const x = decodeEvents("codex", 0, lines([
+    cod[0],
+    cod[1],
+    ...notices,
+    cod[2],
+    cod[3],
+  ]));
+
+  assert.equal(x.rawText, "{}");
+  assert.equal(x.finish, "turn_completed");
+
+  assert.deepEqual(x.telemetry, {
+    ...emptyTelemetry(),
+    noticeErrors: 3,
+    noticeWarnings: 2,
+    apiRetry: 3,
+    otherSystem: 2,
+  });
+
+  assert.equal(codexStreamUpdates(x.telemetry), 0);
+
+  for (const n of notices) {
+    assert(!JSON.stringify(x).includes(n.message));
+  }
+});
+
+test("v5 Codex notice accounting separates item updates", () => {
+  const x = decodeEvents("codex", 0, lines([
+    cod[0],
+    cod[1],
+    {
+      type: "warning",
+      message: "ordinary warning",
+    },
+    {
+      type: "item.updated",
+      item: {
+        id: "r1",
+        type: "reasoning",
+        text: "private reasoning",
+      },
+    },
+    {
+      type: "error",
+      message: "Reconnecting... 1/5: interrupted",
+    },
+    {
+      type: "item.updated",
+      item: {
+        id: "a1",
+        type: "agent_message",
+        text: "partial answer",
+      },
+    },
+    {
+      type: "item.completed",
+      item: {
+        id: "a1",
+        type: "agent_message",
+        text: "{}",
+      },
+    },
+    cod[3],
+  ]));
+
+  assert.equal(x.rawText, "{}");
+  assert.equal(x.telemetry.noticeErrors, 1);
+  assert.equal(x.telemetry.noticeWarnings, 1);
+  assert.equal(x.telemetry.apiRetry, 1);
+  assert.equal(x.telemetry.otherSystem, 3);
+
+  assert.equal(codexStreamUpdates(x.telemetry), 2);
+
+  assert(!JSON.stringify(x).includes("partial answer"));
+  assert(!JSON.stringify(x).includes("private reasoning"));
+});
+
+test("v5 Codex rejects malformed notice envelopes", () => {
+  const base = {
+    type: "error",
+    message: "Reconnecting...",
+  };
+
+  const reject = (
+    patch: object,
+    expected: RegExp
+  ) => {
+    assert.throws(
+      () => decodeEvents("codex", 0, lines([
+        cod[0],
+        cod[1],
+        { ...base, ...patch },
+        cod[2],
+        cod[3],
+      ])),
+      expected
+    );
+  };
+
+  reject({ message: null }, /_MESSAGE/);
+  reject({ message: [] }, /_MESSAGE/);
+  reject({ message: " \n " }, /_MESSAGE/);
+
+  reject({ code: {} }, /_CODE/);
+  reject({ code: [] }, /_CODE/);
+  reject({ code: 0.5 }, /_CODE/);
+
+  reject({ code: 401 }, /_POLICY/);
+  reject({ code: "permission_denied" }, /_POLICY/);
+  reject({ code: "model_fallback" }, /_POLICY/);
+  reject({ code: "tool_call" }, /_POLICY/);
+
+  reject({ item: null }, /_FIELDS/);
+  reject({ extra: true }, /_FIELDS/);
+  reject({ result: "{}" }, /_FIELDS/);
+  reject({ message: { text: "x" } }, /_MESSAGE/);
+
+  reject({ command: "unused" }, /_PAYLOAD/);
+
+  reject({
+    nested: { type: "command_execution" },
+  }, /_PAYLOAD/);
+
+  reject({
+    thread_id: "foreign",
+  }, /CODEX_THREAD_MISMATCH/);
+});
+
+test("v5 Codex notices cannot repair failed or invalid turns", async () => {
+  const notice = {
+    type: "warning",
+    message: "stream disconnected - retrying...",
+  };
+
+  const cases: {
+    exit: number;
+    events: unknown[];
+    expected: RegExp;
+  }[] = [
+    {
+      exit: 0,
+      events: [
+        cod[0], cod[1], notice, cod[2],
+        { type: "turn.failed" },
+      ],
+      expected: /CODEX_TURN_FAILED/,
+    },
+    {
+      exit: 1,
+      events: [
+        cod[0], cod[1], notice, cod[2], cod[3],
+      ],
+      expected: /CLI_EXIT/,
+    },
+    {
+      exit: 0,
+      events: [
+        cod[0], cod[1], notice, cod[3],
+      ],
+      expected: /CODEX_FINAL_COUNT/,
+    },
+    {
+      exit: 0,
+      events: [
+        cod[0], cod[1], notice,
+        cod[2], cod[2], cod[3],
+      ],
+      expected: /CODEX_FINAL_COUNT/,
+    },
+    {
+      exit: 0,
+      events: [
+        cod[0], cod[1], notice, cod[2],
+        { type: "turn.completed", usage: {} },
+      ],
+      expected: /CODEX_USAGE_VALUE/,
+    },
+  ];
+
+  for (const c of cases) {
+    let attempts = 0;
+
+    await assert.rejects(
+      boundedTransport(
+        async () => {
+          attempts++;
+
+          return decodeEvents(
+            "codex",
+            c.exit,
+            lines(c.events)
+          );
+        },
+        () => false,
+        async () => assert.fail("UNEXPECTED_RETRY")
+      ),
+      c.expected
+    );
+
+    assert.equal(attempts, 1);
+  }
+});
+
+test("v5 Codex notice rejection diagnostics are sanitized", () => {
+  for (const [patch, suffix] of [
+    [{ item: null }, "FIELDS"],
+    [{ code: {} }, "CODE"],
+    [{ command: "unused" }, "PAYLOAD"],
+    [{ code: "model_mismatch" }, "POLICY"],
+    [{ message: null }, "MESSAGE"],
+  ] as const) {
+    try {
+      decodeEvents("codex", 0, lines([
+        cod[0],
+        cod[1],
+        {
+          type: "error",
+          message: "specific private diagnostic",
+          ...patch,
+        },
+        cod[2],
+        cod[3],
+      ]));
+
+      assert.fail("EXPECTED_REJECTION");
+    } catch (e) {
+      const code = publicErrorCode(e);
+
+      assert.equal(
+        code,
+        "CODEX_EVENT_2_TYPE_ERROR_ITEM_NONE_" +
+        suffix
+      );
+
+      assert(!code.includes("PRIVATE"));
+    }
+  }
+});
+
+function zeroTextClaudeStream(
+  result: unknown,
+  block: "thinking" | "redacted_thinking" =
+    "thinking"
+) {
+  return [
+    claInit,
+
+    {
+      type: "system",
+      subtype: "thinking_tokens",
+      session_id: "s",
+      estimated_tokens: 128000,
+      estimated_tokens_delta: 32,
+    },
+
+    {
+      type: "assistant",
+      session_id: "s",
+      parent_tool_use_id: null,
+
+      message: {
+        model: B,
+
+        content: [
+          block === "thinking"
+            ? {
+                type: "thinking",
+                thinking: "synthetic private thought",
+              }
+            : {
+                type: "redacted_thinking",
+              },
+        ],
+      },
+    },
+
+    {
+      ...claResult,
+
+      stop_reason: "max_tokens",
+
+      result,
+
+      usage: {
+        ...claResult.usage,
+        output_tokens: 128000,
+
+        output_tokens_details: {
+          thinking_tokens: 128000,
+        },
+      },
+
+      modelUsage: {
+        [B]: {
+          canonicalModel: B,
+          thinkingTokens: 128000,
+          webSearchRequests: 0,
+        },
+      },
+    },
+  ];
+}
+
+test("v5 Claude pure thinking max_tokens permits no text blocks", () => {
+  for (const block of [
+    "thinking",
+    "redacted_thinking",
+  ] as const) {
+    for (const result of ["", null, undefined]) {
+      const x = decodeEvents(
+        "claude",
+        0,
+        lines(zeroTextClaudeStream(result, block))
+      );
+
+      assert.equal(x.rawText, "");
+      assert.equal(x.finish, "max_tokens");
+
+      assert.equal(x.usage.output, 128000);
+      assert.equal(x.usage.reasoning, 128000);
+
+      assert.equal(x.telemetry.thinking, 1);
+
+      assert.equal(
+        x.telemetry.zeroTextTruncations,
+        1
+      );
+
+      assert.equal(
+        digest(x.rawText),
+        "e3b0c44298fc1c149afbf4c8996fb924" +
+        "27ae41e4649b934ca495991b7852b855"
+      );
+
+      assert(!JSON.stringify(x).includes("private thought"));
+    }
+  }
+});
+
+test("v5 Claude zero text never bypasses terminal or model checks", () => {
+  const events = zeroTextClaudeStream("");
+
+  const patchResult = (patch: object) =>
+    decodeEvents("claude", 0, lines([
+      ...events.slice(0, -1),
+      { ...events.at(-1)!, ...patch },
+    ]));
+
+  assert.throws(
+    () => patchResult({ stop_reason: "end_turn" }),
+    /CLAUDE_FINAL_TEXT_MISSING/
   );
+
+  assert.throws(
+    () => patchResult({ result: "{}" }),
+    /CLAUDE_UNBOUND_TRUNCATION_TEXT/
+  );
+
+  assert.throws(
+    () => patchResult({ result: 0 }),
+    /CLAUDE_UNBOUND_TRUNCATION_TEXT/
+  );
+
+  assert.throws(
+    () => patchResult({ is_error: true }),
+    /CLAUDE_RESULT_IS_ERROR/
+  );
+
+  assert.throws(
+    () => patchResult({ num_turns: 2 }),
+    /CLAUDE_RESULT_TURNS_2/
+  );
+
+  assert.throws(
+    () => patchResult({ permission_denials: [{}] }),
+    /CLAUDE_PERMISSION_DENIAL/
+  );
+
+  assert.throws(
+    () => decodeEvents("claude", 0, lines([
+      events[0],
+      events[1],
+      events[3],
+    ])),
+    /CLAUDE_ASSISTANT_MISSING/
+  );
+
+  assert.throws(
+    () => decodeEvents("claude", 0, lines([
+      events[0],
+      {
+        type: "assistant",
+        session_id: "s",
+        message: {
+          model: "different",
+          content: [{ type: "thinking" }],
+        },
+      },
+      events[3],
+    ])),
+    /CLAUDE_MODEL_ASSISTANT/
+  );
+
+  assert.throws(
+    () => decodeEvents("claude", 0, lines([
+      events[0],
+      {
+        type: "assistant",
+        session_id: "s",
+        message: {
+          model: B,
+          content: [{ type: "tool_use" }],
+        },
+      },
+      events[3],
+    ])),
+    /CLAUDE_TOOL/
+  );
+
+  assert.throws(
+    () => decodeEvents("claude", 1, lines(events)),
+    /CLI_NONZERO_EXIT/
+  );
+});
+
+test("v5 Claude zero text remains an invalid draft with genuine accounting", async () => {
+  const x = decodeEvents(
+    "claude",
+    0,
+    lines(zeroTextClaudeStream(null))
+  );
+
+  const ledger = new TruncationLedger();
+
+  let h = "";
+  let prompt = "";
+  let calls = 0;
+
+  const z = await play(
+    "F01",
+    { k: "F", text: "双层板 50×40mm" },
+    "E",
+    1,
+    async q => {
+      calls++;
+
+      if (q.providerId === "codex") {
+        return JSON.stringify(answer("HOLD"));
+      }
+
+      h = computeRequestHash(q);
+      prompt = q.prompt;
+
+      ledger.record(h, prompt, x.rawText);
+
+      return "";
+    }
+  );
+
+  assert.equal(calls, 2);
+
+  assert.deepEqual(
+    ledger.restoreAccounting([z]),
+    [h]
+  );
+
+  assert.equal(z.drafts[1], null);
+  assert.equal(z.calls[1]!.hash, h);
+  assert.equal(z.calls[1]!.outputChars, 0);
+
+  assert.equal(
+    z.calls[1]!.estTokens,
+    Math.ceil(Buffer.byteLength(prompt, "utf8") / 3)
+  );
+
+  assert.equal(x.usage.reasoning, 128000);
+  assert.equal(x.usage.output, 128000);
+});
+
+test("v5 telemetry rejects impossible notice and truncation totals", () => {
+  const codex = {
+    ...emptyTelemetry(),
+    noticeErrors: 2,
+    noticeWarnings: 1,
+    apiRetry: 2,
+    otherSystem: 4,
+  };
+
+  assertTelemetryRow(
+    "codex",
+    codex,
+    "turn_completed",
+    digest("{}")
+  );
+
+  assert.equal(codexStreamUpdates(codex), 3);
+
+  for (const patch of [
+    { apiRetry: 4 },
+    { otherSystem: 0 },
+    { noticeErrors: -1 },
+    { noticeWarnings: 0.5 },
+    { thinking: 1 },
+    { zeroTextTruncations: 1 },
+  ]) {
+    assert.throws(() =>
+      assertTelemetryRow(
+        "codex",
+        { ...codex, ...patch },
+        "turn_completed",
+        digest("{}")
+      )
+    );
+  }
+
+  const claude = {
+    ...emptyTelemetry(),
+    zeroTextTruncations: 1,
+  };
+
+  assertTelemetryRow(
+    "claude",
+    claude,
+    "max_tokens",
+    digest("")
+  );
+
+  assert.throws(() =>
+    assertTelemetryRow(
+      "claude",
+      claude,
+      "end_turn",
+      digest("")
+    )
+  );
+
+  assert.throws(() =>
+    assertTelemetryRow(
+      "claude",
+      claude,
+      "max_tokens",
+      digest("{}")
+    )
+  );
+
+  assert.throws(() =>
+    assertTelemetryRow(
+      "claude",
+      { ...claude, noticeWarnings: 1 },
+      "max_tokens",
+      digest("")
+    )
+  );
+
+  assert.throws(() =>
+    assertTelemetryRow(
+      "claude",
+      { ...claude, zeroTextTruncations: 2 },
+      "max_tokens",
+      digest("")
+    )
+  );
+});
+
+test("v5 frozen gateway persists and exactly replays empty Claude output", async () => {
+  const root = realpathSync(tmpdir());
+
+  const dir = mkdtempSync(
+    join(root, "vb3d-empty-")
+  );
+
+  const q: LlmRequest = {
+    ...request("claude"),
+    purpose: "vb3d-F01-E-blind",
+  };
+
+  const h = computeRequestHash(q);
+
+  const decoded = decodeEvents(
+    "claude",
+    0,
+    lines(zeroTextClaudeStream(undefined))
+  );
+
+  const cfg = invocation(q);
+
+  const audit: Audit = {
+    hash: h,
+    responseSha256: digest(decoded.rawText),
+
+    model: decoded.actualModel,
+    identity: decoded.identity,
+
+    reasoningEffort: cfg.effort,
+    effortSource: "explicit_cli_argument_not_echoed",
+
+    argvSha256: cfg.argvSha256,
+
+    timeoutMs: TIMEOUT_MS,
+    exitCode: 0,
+    toolEvents: 0,
+
+    usage: decoded.usage,
+    telemetry: decoded.telemetry,
+    finish: decoded.finish,
+
+    transportRetries: 0,
+    retries: [],
+  };
+
+  let providerCalls = 0;
+
+  try {
+    verifyExecution(q, decoded.rawText, audit);
+
+    const live = await callLlm(q, {
+      mode: "live",
+      cacheDir: dir,
+      timeoutMs: TIMEOUT_MS,
+
+      providerImpl: async () => {
+        providerCalls++;
+
+        return {
+          rawText: decoded.rawText,
+          actualModel: B,
+          latencyMs: 1,
+        };
+      },
+    });
+
+    assert(live, "V5_EMPTY_GATEWAY_LIVE");
+
+    assert.equal(live.fromCache, false);
+    assert.equal(live.requestedHash, h);
+    assert.equal(live.record.requestHash, h);
+    assert.equal(live.record.rawText, "");
+    assert.equal(live.record.actualModel, B);
+
+    verifyExecution(
+      q,
+      live.record.rawText,
+      audit
+    );
+
+    const path = getCacheFilePath(
+      dir,
+      q.purpose,
+      h
+    );
+
+    const stored = JSON.parse(
+      readFileSync(path, "utf8")
+    );
+
+    assert.deepEqual(stored, live.record);
+    assert.equal(stored.rawText, "");
+
+    const replay = await callLlm(q, {
+      mode: "replay",
+      cacheDir: dir,
+      timeoutMs: TIMEOUT_MS,
+
+      providerImpl: async () => {
+        assert.fail("FORBIDDEN_REPLAY_PROVIDER");
+      },
+    });
+
+    assert(replay, "V5_EMPTY_GATEWAY_REPLAY");
+
+    assert.equal(replay.fromCache, true);
+    assert.equal(replay.replayMatch, "exact");
+    assert.equal(replay.requestedHash, h);
+
+    assert.deepEqual(
+      replay.record,
+      live.record
+    );
+
+    assert.equal(replay.record.rawText, "");
+
+    verifyExecution(
+      q,
+      replay.record.rawText,
+      audit
+    );
+
+    assert.equal(providerCalls, 1);
+
+    assert.throws(() =>
+      verifyExecution(q, "{}", audit)
+    );
+  } finally {
+    assert(
+      dirname(dir) === root &&
+      basename(dir).startsWith("vb3d-empty-") &&
+      !lstatSync(dir).isSymbolicLink() &&
+      realpathSync(dir) === dir,
+      "TEMP_OWNERSHIP"
+    );
+
+    rmSync(dir, {
+      recursive: true,
+      force: false,
+      maxRetries: 3,
+    });
+  }
 });

@@ -3,15 +3,32 @@ import { createHash } from "node:crypto";
 
 import type { LlmRequest } from "../../packages/llm-gateway/src/index.ts";
 
+import {
+  emptyTelemetry,
+  type TelemetryCounts,
+} from "../../packages/eco-engine/src/measurement-3d.ts";
+
+export {
+  emptyTelemetry,
+  type TelemetryCounts,
+};
+
 export const TRANSPORT_POLICY = Object.freeze({
-  version: 4,
+  version: 5,
+
   globalLimit: 4,
   claudeLimit: 2,
+
   retryDelaysMs: Object.freeze([5000, 15000]),
+
   claudeSessionPersistence: false,
+
   timeoutMs: 1_800_000,
+
   maxTokensPolicy: "invalidate_without_resampling",
   continuationPolicy: "reject",
+
+  claudeNoTextPolicy: "max_tokens_only",
 
   codexDisabledFeatures: Object.freeze([
     "shell_tool",
@@ -19,24 +36,12 @@ export const TRANSPORT_POLICY = Object.freeze({
   ] as const),
 
   codexReconnectPolicy: "successful_turn_only",
-  codexOuterRetryPolicy: "pre_spawn_resource_failure_only",
+
+  codexNoticePolicy: "structured_on_success",
+
+  codexOuterRetryPolicy:
+    "pre_spawn_resource_failure_only",
 } as const);
-
-export interface TelemetryCounts {
-  thinking: number;
-  rateLimit: number;
-  apiRetry: number;
-  otherSystem: number;
-}
-
-export function emptyTelemetry(): TelemetryCounts {
-  return {
-    thinking: 0,
-    rateLimit: 0,
-    apiRetry: 0,
-    otherSystem: 0,
-  };
-}
 
 export type RetryReason =
   | "SPAWN_RESOURCE_UNAVAILABLE"
@@ -157,7 +162,7 @@ export function publicErrorCode(e: unknown): string {
   const first = e.message.split(/\r?\n/, 1)[0] ?? "";
 
   if (
-    /^(?:CLAUDE|CODEX|CLI|V3|V4|AUDIT|CACHE|BATCH|MODEL|REPLAY|TRANSPORT|PROTOCOL|REGISTRY|LIVE|USAGE|REQUEST|INVALID|FORBIDDEN|UNSAFE|MISSING|SECRET|SIGNED|EFFORT|TIMEOUT|TEMP|DUPLICATE|PUBLISHED|PUSH|HEAD|STATISTICAL|EXPERIMENT|UNCHANGED|ARMS|INCIDENT|TRIAL|BUNDLE|SEAL|INDEX|RECORD|REPOSITORY|PINS|PATH|V1|V2)_[A-Z0-9_]{1,150}$/.test(first)
+    /^(?:CLAUDE|CODEX|CLI|V3|V4|V5|AUDIT|CACHE|BATCH|MODEL|REPLAY|TRANSPORT|PROTOCOL|REGISTRY|LIVE|USAGE|REQUEST|INVALID|FORBIDDEN|UNSAFE|MISSING|SECRET|SIGNED|EFFORT|TIMEOUT|TEMP|DUPLICATE|PUBLISHED|PUSH|HEAD|STATISTICAL|EXPERIMENT|UNCHANGED|ARMS|INCIDENT|TRIAL|BUNDLE|SEAL|INDEX|RECORD|REPOSITORY|PINS|PATH|V1|V2)_[A-Z0-9_]{1,150}$/.test(first)
   ) {
     return first;
   }
@@ -383,34 +388,127 @@ export function codexEventError(
   );
 }
 
+type CodexNoticeKind =
+  | "retry_hint"
+  | "ordinary"
+  | "TYPE"
+  | "FIELDS"
+  | "MESSAGE"
+  | "CODE"
+  | "POLICY";
+
+const CODEX_NOTICE_KEYS = new Set([
+  "type",
+  "message",
+  "code",
+  "thread_id",
+]);
+
 /**
- * 仅识别本轮已观测到的 Codex 内部重连通知。
- * 不读取或保存通知消息中的 URL、代理地址、账户信息。
+ * 成功回合中的诊断通知按结构校验。
+ * message 仅参与统计分类，不进入缓存、审计或错误日志。
  */
-export function isCodexReconnect(e: EventObject): boolean {
-  if (
-    e.type !== "error" ||
-    typeof e.message !== "string"
-  ) {
-    return false;
+function classifyCodexNotice(
+  e: EventObject
+): CodexNoticeKind {
+  if (e.type !== "error" && e.type !== "warning") {
+    return "TYPE";
   }
 
-  // 实测 reconnect 事件仅有 type、message。
-  // 禁止通过附加 item、tool、command 等字段绕过检查。
-  const keys = Object.keys(e).sort();
-
   if (
-    keys.length !== 2 ||
-    keys[0] !== "message" ||
-    keys[1] !== "type"
+    !Object.keys(e).every(k =>
+      CODEX_NOTICE_KEYS.has(k)
+    )
   ) {
-    return false;
+    return "FIELDS";
   }
 
-  const message = e.message.trim();
+  if (
+    typeof e.message !== "string" ||
+    e.message.trim().length === 0
+  ) {
+    return "MESSAGE";
+  }
 
-  return /^Reconnecting\.\.\.(?:[ \t]+(?:waiting for network|\d+\/\d+)(?:[ \t]*\([^\r\n]*\))?)?$/i
-    .test(message);
+  if (Object.hasOwn(e, "thread_id")) {
+    if (
+      typeof e.thread_id !== "string" ||
+      !e.thread_id.trim()
+    ) {
+      return "FIELDS";
+    }
+  }
+
+  if (Object.hasOwn(e, "code")) {
+    const code = e.code;
+
+    if (typeof code === "number") {
+      if (!Number.isSafeInteger(code)) {
+        return "CODE";
+      }
+
+      if (code === 401 || code === 403) {
+        return "POLICY";
+      }
+    } else if (
+      typeof code === "string" &&
+      code.trim().length > 0
+    ) {
+      const tag = code
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, "");
+
+      if (!tag) return "CODE";
+
+      // code 是结构化标签，拒绝明确的执行与身份冲突。
+      try {
+        assertNoExecution({ type: tag });
+        assertCodexPayload({ type: tag });
+      } catch {
+        return "POLICY";
+      }
+
+      if (
+        /^(?:401|403)$/.test(tag) ||
+        /(?:unauthorized|forbidden|authenticationfailed|authorizationfailed|permissiondenied|invalidapikey|modelmismatch|modelfallback|modelchanged|effortmismatch|safetystop|policyviolation)/
+          .test(tag)
+      ) {
+        return "POLICY";
+      }
+    } else {
+      return "CODE";
+    }
+  }
+
+  // 此处正则仅影响计数分类，不决定通知可否接纳。
+  return /\b(?:reconnecting|retrying|disconnected|fallback)\b|\bfall(?:ing)?\s+back\b/i
+    .test(e.message)
+    ? "retry_hint"
+    : "ordinary";
+}
+
+export function isCodexReconnect(
+  e: EventObject
+): boolean {
+  return classifyCodexNotice(e) === "retry_hint";
+}
+
+function codexNoticeError(
+  e: EventObject,
+  index: number,
+  reason:
+    | "PAYLOAD"
+    | "TYPE"
+    | "FIELDS"
+    | "MESSAGE"
+    | "CODE"
+    | "POLICY"
+): Error {
+  return Error(
+    codexEventError(e, index).message +
+    "_" +
+    reason
+  );
 }
 
 function assertCodexPayload(
@@ -488,11 +586,13 @@ const CODEX_CONTENT_TYPES = new Set([
 export function decodeCodexTurn(
   ev: readonly EventObject[],
   exit: number | null,
-  telemetry: TelemetryCounts
+  outputTelemetry: TelemetryCounts
 ): {
   text: string;
   usage: Record<string, number>;
 } {
+  const telemetry = emptyTelemetry();
+
   const last = ev.at(-1);
 
   // 终态优先。任何失败终态都不具备回答录制资格。
@@ -542,6 +642,10 @@ export function decodeCodexTurn(
       assertNoExecution(e);
       assertCodexPayload(e);
     } catch {
+      if (e.type === "error" || e.type === "warning") {
+        throw codexNoticeError(e, i, "PAYLOAD");
+      }
+
       throw codexEventError(e, i);
     }
 
@@ -552,8 +656,25 @@ export function decodeCodexTurn(
       continue;
     }
 
-    if (isCodexReconnect(e)) {
-      telemetry.apiRetry++;
+    if (e.type === "error" || e.type === "warning") {
+      const kind = classifyCodexNotice(e);
+
+      if (kind !== "retry_hint" && kind !== "ordinary") {
+        throw codexNoticeError(e, i, kind);
+      }
+
+      if (e.type === "error") {
+        telemetry.noticeErrors++;
+      } else {
+        telemetry.noticeWarnings++;
+      }
+
+      if (kind === "retry_hint") {
+        telemetry.apiRetry++;
+      } else {
+        telemetry.otherSystem++;
+      }
+
       continue;
     }
 
@@ -648,6 +769,8 @@ export function decodeCodexTurn(
 
     usage[name] = n;
   }
+
+  Object.assign(outputTelemetry, telemetry);
 
   return {
     text: finalMessages[0]!,

@@ -5,9 +5,12 @@ import { existsSync, readFileSync, readdirSync, lstatSync, realpathSync } from "
 import { resolve, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const repo = fileURLToPath(new URL("../../../", import.meta.url)),
-  cache = resolve(repo, "fixtures/ablation-3d-llm-cache/v4"),
-  hash = (b: Uint8Array | string) => createHash("sha256").update(b).digest("hex");
+export const repo = fileURLToPath(
+    new URL("../../../", import.meta.url)
+  ),
+  cache = resolve(repo, "fixtures/ablation-3d-llm-cache/v5"),
+  hash = (b: Uint8Array | string) =>
+    createHash("sha256").update(b).digest("hex");
 
 export type Block = {
   clusters: number;
@@ -22,8 +25,109 @@ type Cost = {
   estTokens: number;
 };
 
-export interface RecordingV4 {
-  batch: "v4";
+export const TELEMETRY_FIELDS = Object.freeze([
+  "apiRetry",
+  "noticeErrors",
+  "noticeWarnings",
+  "otherSystem",
+  "rateLimit",
+  "thinking",
+  "zeroTextTruncations",
+] as const);
+
+export type TelemetryCounts = Record<
+  (typeof TELEMETRY_FIELDS)[number],
+  number
+>;
+
+export function emptyTelemetry(): TelemetryCounts {
+  return {
+    thinking: 0,
+    rateLimit: 0,
+    apiRetry: 0,
+    otherSystem: 0,
+    noticeErrors: 0,
+    noticeWarnings: 0,
+    zeroTextTruncations: 0,
+  };
+}
+
+/**
+ * Codex 的 apiRetry 是通知中具有重连语义的子集。
+ * otherSystem 包含非重连通知和 item.updated。
+ */
+export function codexStreamUpdates(
+  t: TelemetryCounts
+): number {
+  const notices = t.noticeErrors + t.noticeWarnings;
+  const ordinary = notices - t.apiRetry;
+
+  assert(
+    Number.isSafeInteger(notices) &&
+    ordinary >= 0 &&
+    t.otherSystem >= ordinary,
+    "V5_CODEX_NOTICE_ACCOUNTING"
+  );
+
+  return t.otherSystem - ordinary;
+}
+
+export function assertTelemetryRow(
+  provider: "codex" | "claude",
+  t: TelemetryCounts,
+  finish: string,
+  responseSha256: string
+): void {
+  assert(
+    t &&
+    typeof t === "object" &&
+    !Array.isArray(t) &&
+    Object.keys(t).sort().join(",") ===
+      TELEMETRY_FIELDS.join(",") &&
+    TELEMETRY_FIELDS.every(k =>
+      Number.isSafeInteger(t[k]) && t[k] >= 0
+    ),
+    "V5_TELEMETRY_INVALID"
+  );
+
+  if (provider === "codex") {
+    assert(
+      t.thinking === 0 &&
+      t.rateLimit === 0 &&
+      t.zeroTextTruncations === 0 &&
+      finish === "turn_completed",
+      "CODEX_TELEMETRY_BINDING"
+    );
+
+    codexStreamUpdates(t);
+
+    return;
+  }
+
+  assert(
+    t.noticeErrors === 0 &&
+    t.noticeWarnings === 0 &&
+    t.zeroTextTruncations <= 1,
+    "CLAUDE_TELEMETRY_BINDING"
+  );
+
+  assert(
+    finish === "end_turn" ||
+    finish === "max_tokens",
+    "CLAUDE_FINISH"
+  );
+
+  if (t.zeroTextTruncations === 1) {
+    assert(
+      finish === "max_tokens" &&
+      responseSha256 === hash(""),
+      "CLAUDE_ZERO_TEXT_BINDING"
+    );
+  }
+}
+
+export interface RecordingV5 {
+  batch: "v5";
 
   effort: {
     codex: "ultra";
@@ -36,12 +140,7 @@ export interface RecordingV4 {
 
   telemetry: Record<
     "codex" | "claude",
-    {
-      thinking: number;
-      rateLimit: number;
-      apiRetry: number;
-      otherSystem: number;
-    }
+    TelemetryCounts
   >;
 
   transport: {
@@ -65,7 +164,7 @@ export interface RecordingV4 {
 
 export type Study = {
   version: 1;
-  recording?: RecordingV4;
+  recording?: RecordingV5;
   protocol: string;
   registry: string;
   files: Record<string, string>;
@@ -110,27 +209,35 @@ export function inventory(dir: string) {
 export function verifyRecordedTelemetry(
   dir: string,
   files: Record<string, string>,
-  rec: RecordingV4
+  rec: RecordingV5
 ): void {
-  const fields = [
-    "apiRetry",
-    "otherSystem",
-    "rateLimit",
-    "thinking",
+  const total = {
+    codex: emptyTelemetry(),
+    claude: emptyTelemetry(),
+  };
+
+  const usageFields = [
+    "cacheRead",
+    "cacheWrite",
+    "input",
+    "output",
+    "reasoning",
   ] as const;
 
-  const total = {
+  const usage = {
     codex: {
-      thinking: 0,
-      rateLimit: 0,
-      apiRetry: 0,
-      otherSystem: 0,
+      input: 0,
+      output: 0,
+      reasoning: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
     },
     claude: {
-      thinking: 0,
-      rateLimit: 0,
-      apiRetry: 0,
-      otherSystem: 0,
+      input: 0,
+      output: 0,
+      reasoning: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
     },
   };
 
@@ -139,6 +246,8 @@ export function verifyRecordedTelemetry(
     claude: 0,
   };
 
+  const records = new Map<string, string>();
+  const audited = new Set<string>();
   const truncated: string[] = [];
 
   let retries = 0;
@@ -146,11 +255,43 @@ export function verifyRecordedTelemetry(
   let codexRetries = 0;
   let claudeRetries = 0;
 
+  for (const path of Object.keys(files)) {
+    if (!path.startsWith("records/")) continue;
+
+    const match =
+      /^records\/vb3d-[FRS]0[1-8]-(?:(?:B|D|E)-p1|D_self-(?:p1|review)|E-blind)\/([a-f0-9]{64})\.json$/
+        .exec(path);
+
+    assert(match, "PUBLISHED_RECORD_PATH");
+
+    const h = match[1]!;
+
+    assert(!records.has(h), "PUBLISHED_DUPLICATE_RECORD");
+
+    records.set(h, path);
+  }
+
+  assert.equal(
+    records.size,
+    336,
+    "PUBLISHED_RECORD_COUNT"
+  );
+
   for (const path of Object.keys(files).sort()) {
     const match =
       /^audit\/([a-f0-9]{64})\.json$/.exec(path);
 
     if (!match) continue;
+
+    const h = match[1]!;
+
+    assert(!audited.has(h), "PUBLISHED_DUPLICATE_AUDIT");
+
+    audited.add(h);
+
+    const recordPath = records.get(h);
+
+    assert(recordPath, "PUBLISHED_ORPHAN_AUDIT");
 
     const raw = regular(join(dir, path));
 
@@ -162,7 +303,7 @@ export function verifyRecordedTelemetry(
 
     const a = JSON.parse(raw.toString("utf8"));
 
-    assert.equal(a.hash, match[1]);
+    assert.equal(a.hash, h);
     assert.equal(a.exitCode, 0);
     assert.equal(a.toolEvents, 0);
     assert.equal(a.timeoutMs, rec.timeoutMs);
@@ -183,23 +324,88 @@ export function verifyRecordedTelemetry(
       "PUBLISHED_EFFORT"
     );
 
-    assert.deepEqual(
-      Object.keys(a.telemetry ?? {}).sort(),
-      [...fields],
-      "PUBLISHED_TELEMETRY_FIELDS"
+    assert.equal(
+      a.effortSource,
+      "explicit_cli_argument_not_echoed",
+      "PUBLISHED_EFFORT_SOURCE"
     );
 
-    for (const k of fields) {
-      const n = a.telemetry[k];
+    assert(
+      typeof a.argvSha256 === "string" &&
+      /^[a-f0-9]{64}$/.test(a.argvSha256),
+      "PUBLISHED_ARGV_DIGEST"
+    );
+
+    const rb = regular(join(dir, recordPath));
+
+    assert.equal(
+      hash(rb),
+      files[recordPath],
+      "PUBLISHED_RECORD_DIGEST"
+    );
+
+    const r = JSON.parse(rb.toString("utf8"));
+
+    assert(
+      r.schemaVersion === 1 &&
+      r.requestHash === h &&
+      r.providerId === p &&
+      r.requestedModel === a.model &&
+      r.actualModel === a.model &&
+      typeof r.rawText === "string" &&
+      hash(r.rawText) === a.responseSha256 &&
+      r.purpose === recordPath.split("/")[1],
+      "PUBLISHED_RESPONSE_BINDING"
+    );
+
+    assert.deepEqual(
+      r.params,
+      { reasoningEffort: rec.effort[p] },
+      "PUBLISHED_REQUEST_EFFORT"
+    );
+
+    assert.equal(
+      p === "claude",
+      /^vb3d-[FRS]0[1-8]-E-blind$/.test(r.purpose),
+      "PUBLISHED_PROVIDER_STAGE"
+    );
+
+    assertTelemetryRow(
+      p,
+      a.telemetry,
+      a.finish,
+      a.responseSha256
+    );
+
+    for (const k of TELEMETRY_FIELDS) {
+      total[p][k] += a.telemetry[k];
+
+      assert(
+        Number.isSafeInteger(total[p][k]),
+        "PUBLISHED_TELEMETRY_OVERFLOW"
+      );
+    }
+
+    assert.deepEqual(
+      Object.keys(a.usage ?? {}).sort(),
+      [...usageFields],
+      "PUBLISHED_USAGE_FIELDS"
+    );
+
+    for (const k of usageFields) {
+      const n = a.usage[k];
 
       assert(
         Number.isSafeInteger(n) && n >= 0,
-        "PUBLISHED_TELEMETRY_COUNT"
+        "PUBLISHED_USAGE_INVALID"
       );
 
-      total[p][k] += n;
+      usage[p][k] += n;
 
-      assert(Number.isSafeInteger(total[p][k]));
+      assert(
+        Number.isSafeInteger(usage[p][k]),
+        "PUBLISHED_USAGE_OVERFLOW"
+      );
     }
 
     assert(
@@ -209,49 +415,66 @@ export function verifyRecordedTelemetry(
       "PUBLISHED_RETRY_SCHEMA"
     );
 
-    for (const [i, r] of a.retries.entries()) {
-      assert.equal(r.delayMs, [5000, 15000][i]);
+    for (const [i, item] of a.retries.entries()) {
+      assert.equal(
+        item.delayMs,
+        [5000, 15000][i],
+        "PUBLISHED_RETRY_DELAY"
+      );
 
       assert(
-        Number.isSafeInteger(r.internalApiRetries) &&
-        r.internalApiRetries >= 0,
+        Number.isSafeInteger(item.internalApiRetries) &&
+        item.internalApiRetries >= 0,
         "PUBLISHED_RETRY_COUNTER"
       );
 
       assert(
-        r.reason === "SPAWN_RESOURCE_UNAVAILABLE" ||
+        item.reason === "SPAWN_RESOURCE_UNAVAILABLE" ||
         (
           p === "claude" &&
           ["CLAUDE_PREGEN_429", "CLAUDE_PREGEN_529"]
-            .includes(r.reason)
+            .includes(item.reason)
         ),
         "PUBLISHED_RETRY_REASON"
       );
 
-      if (r.reason === "SPAWN_RESOURCE_UNAVAILABLE") {
-        assert.equal(r.internalApiRetries, 0);
+      if (item.reason === "SPAWN_RESOURCE_UNAVAILABLE") {
+        assert.equal(item.internalApiRetries, 0);
       }
 
-      retryApiEvents += r.internalApiRetries;
+      retryApiEvents += item.internalApiRetries;
+
+      assert(
+        Number.isSafeInteger(retryApiEvents),
+        "PUBLISHED_RETRY_OVERFLOW"
+      );
     }
 
     retries += a.transportRetries;
 
     if (p === "codex") {
-      assert.equal(a.finish, "turn_completed");
-      assert.equal(a.telemetry.thinking, 0);
-      assert.equal(a.telemetry.rateLimit, 0);
+      assert.equal(
+        a.identity,
+        "explicit_cli_model_not_echoed"
+      );
 
       codexRetries += a.transportRetries;
     } else {
-      assert(
-        a.finish === "end_turn" ||
-        a.finish === "max_tokens",
-        "PUBLISHED_CLAUDE_FINISH"
+      assert.equal(
+        a.identity,
+        "init_assistant_modelUsage"
       );
 
       if (a.finish === "max_tokens") {
-        truncated.push(a.hash);
+        truncated.push(h);
+      }
+
+      if (a.telemetry.zeroTextTruncations === 1) {
+        assert.equal(
+          r.rawText,
+          "",
+          "PUBLISHED_ZERO_TEXT_RESPONSE"
+        );
       }
 
       claudeRetries += a.transportRetries;
@@ -259,6 +482,8 @@ export function verifyRecordedTelemetry(
 
     counts[p]++;
   }
+
+  assert.equal(audited.size, records.size);
 
   assert.deepEqual(
     counts,
@@ -270,6 +495,12 @@ export function verifyRecordedTelemetry(
     total,
     rec.telemetry,
     "PUBLISHED_TELEMETRY_DRIFT"
+  );
+
+  assert.deepEqual(
+    usage,
+    rec.usage,
+    "PUBLISHED_USAGE_DRIFT"
   );
 
   assert.deepEqual(
@@ -288,6 +519,13 @@ export function verifyRecordedTelemetry(
     rec.truncatedHashes,
     "PUBLISHED_TRUNCATION_SET"
   );
+
+  assert(
+    total.claude.zeroTextTruncations <= truncated.length,
+    "PUBLISHED_ZERO_TEXT_COUNT"
+  );
+
+  codexStreamUpdates(total.codex);
 }
 
 export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Study | null {
@@ -295,7 +533,7 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
   if (!existsSync(lock) && !existsSync(dir) && !pin) return null;
   const expected =
     pin ??
-    execFileSync("git", ["--no-replace-objects", "show", "HEAD:fixtures/ablation-3d-llm-cache/v4.sha256"], {
+    execFileSync("git", ["--no-replace-objects", "show", "HEAD:fixtures/ablation-3d-llm-cache/v5.sha256"], {
       cwd: repo,
       windowsHide: true,
       encoding: "utf8",
@@ -321,69 +559,91 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
 
   assert(
     rec &&
-    rec.batch === "v4" &&
+    rec.batch === "v5" &&
     rec.timeoutMs === 1_800_000 &&
     rec.claudeLimit === 2 &&
     rec.logicalRequests === 336,
-    "V4_RECORDING_REQUIRED"
+    "V5_RECORDING_REQUIRED"
   );
 
   assert.deepEqual(
     rec.effort,
     { codex: "ultra", claude: "max" },
-    "V4_EFFORT_REQUIRED"
+    "V5_EFFORT_REQUIRED"
   );
 
   const start = JSON.parse(
     regular(join(dir, "start.json")).toString("utf8")
   );
 
+  const parentRuns = [
+    "f3736047-8eb7-46cb-b97a-6b52aa8b8359",
+    "d8c269f4-511f-4b71-97ca-38d88dd73410",
+    "4c361507-7186-4404-974b-2137e2183c2c",
+    "6f8e01c9-5deb-40b2-b08b-baa0c0f28c09",
+  ];
+
+  const parentRegistries = [
+    "a0d1d315454aad0054539066c4bcfc285a5ab8710458346da08702237266205f",
+    "731934e8b2952428b83f8f9848adcd16833766ef803a1c5ea4338f22ec761ad1",
+    "2a95e900df7d33c004fe8bd7cfa4e473d3288e489c73feac508933f773999744",
+    "128725baa3f04f5c5dde2eb84fc1b8be319472f05bae664abd381a142f033433",
+  ];
+
   assert(
-    start.batch === "v4" &&
+    start.version === 1 &&
+    start.batch === "v5" &&
     start.protocol === s.protocol &&
     start.registry === s.registry &&
     start.timeoutMs === rec.timeoutMs &&
-    start.transportPolicy?.globalLimit === 4 &&
-    start.transportPolicy?.claudeLimit === 2 &&
-    start.transportPolicy?.version === 4 &&
-    start.transportPolicy?.codexReconnectPolicy ===
-      "successful_turn_only" &&
-    start.transportPolicy?.codexOuterRetryPolicy ===
-      "pre_spawn_resource_failure_only",
+    typeof start.runId === "string" &&
+    !parentRuns.includes(start.runId) &&
+    !parentRegistries.includes(start.registry) &&
+    Number.isInteger(start.concurrency) &&
+    start.concurrency >= 1 &&
+    start.concurrency <= 4,
     "PUBLISHED_START_MISMATCH"
   );
 
   assert.deepEqual(
-    start.transportPolicy.codexDisabledFeatures,
-    ["shell_tool", "multi_agent"],
-    "PUBLISHED_CODEX_FEATURES"
+    start.transportPolicy,
+    {
+      version: 5,
+      globalLimit: 4,
+      claudeLimit: 2,
+      retryDelaysMs: [5000, 15000],
+      claudeSessionPersistence: false,
+      timeoutMs: 1_800_000,
+      maxTokensPolicy: "invalidate_without_resampling",
+      continuationPolicy: "reject",
+      claudeNoTextPolicy: "max_tokens_only",
+      codexDisabledFeatures: [
+        "shell_tool",
+        "multi_agent",
+      ],
+      codexReconnectPolicy: "successful_turn_only",
+      codexNoticePolicy: "structured_on_success",
+      codexOuterRetryPolicy:
+        "pre_spawn_resource_failure_only",
+    },
+    "PUBLISHED_TRANSPORT_POLICY"
   );
 
   assert.deepEqual(
-    start.transportPolicy.retryDelaysMs,
-    [5000, 15000],
-    "PUBLISHED_RETRY_POLICY"
+    start.reasoningEffort,
+    rec.effort,
+    "PUBLISHED_EFFORT"
   );
-
-  assert.deepEqual(start.reasoningEffort, rec.effort);
 
   assert.deepEqual(
     start.parentAbortedRuns,
-    [
-      "f3736047-8eb7-46cb-b97a-6b52aa8b8359",
-      "d8c269f4-511f-4b71-97ca-38d88dd73410",
-      "4c361507-7186-4404-974b-2137e2183c2c",
-    ],
+    parentRuns,
     "PUBLISHED_PARENT_RUNS"
   );
 
   assert.deepEqual(
     start.parentRegistries,
-    [
-      "a0d1d315454aad0054539066c4bcfc285a5ab8710458346da08702237266205f",
-      "731934e8b2952428b83f8f9848adcd16833766ef803a1c5ea4338f22ec761ad1",
-      "2a95e900df7d33c004fe8bd7cfa4e473d3288e489c73feac508933f773999744",
-    ],
+    parentRegistries,
     "PUBLISHED_PARENT_REGISTRIES"
   );
 
@@ -469,7 +729,7 @@ export function render3D(s: Study | null) {
     "冻结真实 JLCEDA Pro 快照上的结构化决策、诊断与 ECO 提案评测，不是实际执行后的成板率。",
     "24 个预登记场景，三个业务域各 8 例；模型组每例三次独立调用试次。按业务域分层、场景级配对 Bootstrap 100000 次，95% 百分位区间；NA 表示不适用或分母为零。共享母板的场景不代表独立实物。",
     "A 仅评价原生门禁；C 为生产 off 路径；C_rules 为补充规则提取器。R/S 契约组采用确定性候选一致性仲裁，不自动补入答案。",
-    "v4 推理配置为 Codex gpt-6.3-astra (ultra) × Claude claude-opus-5-5 (max)。两端档位均通过 CLI 参数显式指定，并绑定请求 SHA-256 和审计记录。事件流不回显推理档位。Codex 型号采用 CLI 指定值，Claude 型号经 init、assistant、modelUsage 三处运行时核验。",
+    "v5 推理配置为 Codex gpt-6.3-astra (ultra) × Claude claude-opus-5-5 (max)。两端档位均通过 CLI 参数显式指定，并绑定请求 SHA-256 和审计记录。事件流不回显推理档位。Codex 型号采用 CLI 指定值，Claude 型号经 init、assistant、modelUsage 三处运行时核验。",
     `Hard-8 估算预算达标 ${met}/24，E=${total("E")}，D_self=${total("D_self")}。${met === 24 ? "全部配对达到预登记估算预算。" : "存在预算不足的配对，不作全组等预算结论。"}估算为各次输入输出 UTF-8 字节数分别除以 3 向上取整，不是计费 Token。`,
     `E-D_self 表示异构独立盲审与单模型双轮自审的架构联合效应。协议 ${s.protocol}，注册表 ${s.registry}。`,
   ];
@@ -495,18 +755,31 @@ export function render3D(s: Study | null) {
     );
 
     notes.push(
-      "三次中断批次均保留内容摘要清单。" +
-      "历史批次共持久化 102 份回答，全部排除于正式统计。" +
-      "v4 使用独立空缓存重新执行 336 次逻辑请求，" +
-      "原始案例、Hard-8、真值、提示词、仲裁与评分算法保持不变。"
+      "第四次 v4 录制因 CODEX_EVENT_2_TYPE_ERROR_ITEM_NONE 中断。" +
+      "首次失败日志记录已有 192 份回答落盘，" +
+      "在飞请求收尾后共保留 192 份 Codex ultra 和 " +
+      "2 份 Claude max 回答。" +
+      "该错误发生于成功退出且具有 turn.completed 的事件流。" +
+      "原始失败帧未保存，无法区分通知结构不兼容与执行载荷检查拒绝。" +
+      "该批次未汇总计分。"
     );
 
     notes.push(
-      "v4 总并发上限为 4，Claude 并发上限为 2，" +
+      "四次中断批次均保留独立内容摘要清单。" +
+      "累计持久化 296 份历史回答，包括 Codex 282 份、Claude 14 份。" +
+      "全部排除于正式统计。" +
+      "v5 使用独立空缓存重新执行全部 336 次逻辑请求。" +
+      "24 个案例、Hard-8、真值、提示词、仲裁和评分算法保持不变。" +
+      "v1 至 v2 的推理配置升级已经预登记，v2 至 v5 延续 ultra × max。"
+    );
+
+    notes.push(
+      "v5 总并发上限为 4，Claude 并发上限为 2，" +
       "单进程超时为 30 分钟。" +
       "Codex 显式关闭 shell_tool 与 multi_agent，" +
       "Claude 禁用工具及会话持久化。" +
-      "两端校验结构化执行事件，外层重试仅适用于已登记且具备未生成证据的失败。"
+      "外层重试限于已登记且具备未生成证据的失败，" +
+      "最多两次，退避 5 秒和 15 秒。"
     );
 
     notes.push(
@@ -516,17 +789,27 @@ export function render3D(s: Study | null) {
       `Claude ${rec.transport.claudeRetries} 次。`
     );
 
+    const ct = rec.telemetry.codex;
+
+    const ordinaryNotices =
+      ct.noticeErrors +
+      ct.noticeWarnings -
+      ct.apiRetry;
+
     notes.push(
-      `Codex 审计：内部重连通知 ` +
-      `${rec.telemetry.codex.apiRetry} 条，` +
-      `流式 item.updated 事件 ` +
-      `${rec.telemetry.codex.otherSystem} 条。` +
-      "内部重连通知按事件计数，不计为额外独立样本。"
+      `在完整成功的 Codex 回合中，接纳 error 通知 ` +
+      `${ct.noticeErrors} 条、warning 通知 ` +
+      `${ct.noticeWarnings} 条。` +
+      `其中具有重连语义的通知 ${ct.apiRetry} 条，` +
+      `其他通知 ${ordinaryNotices} 条。` +
+      `另有 item.updated 流式更新 ` +
+      `${codexStreamUpdates(ct)} 条。` +
+      "通知按事件计数，无法据此确定真实网络请求次数。" +
+      "通知不构成独立模型样本。"
     );
 
     notes.push(
-      `Claude 审计：思考心跳 ` +
-      `${rec.telemetry.claude.thinking} 条，` +
+      `Claude 思考心跳 ${rec.telemetry.claude.thinking} 条，` +
       `限流事件 ${rec.telemetry.claude.rateLimit} 条，` +
       `内部 API 重试事件 ${rec.telemetry.claude.apiRetry} 条，` +
       `其他系统事件 ${rec.telemetry.claude.otherSystem} 条。` +
@@ -535,11 +818,18 @@ export function render3D(s: Study | null) {
     );
 
     const truncated = rec.truncatedHashes.length;
+    const zeroText =
+      rec.telemetry.claude.zeroTextTruncations;
 
     notes.push(
-      `Claude 单轮输出上限截断 ${truncated}/72。` +
-      `应答完整的 Claude 候选 ${72 - truncated}/72。` +
-      "截断候选保留原始输出及用量，按不可用候选计入解析失败指标，不参与仲裁，不重新采样。"
+      `Claude 单轮输出上限截断 ${truncated}/72，` +
+      `其中零文本块截断 ${zeroText}/72，` +
+      `具有文本块的截断 ${truncated - zeroText}/72。` +
+      `正常 end_turn 结束 ${72 - truncated}/72。` +
+      "截断候选保留实际可见输出及原生用量，" +
+      "零文本块的空结果规范化为空字符串。" +
+      "截断候选按失效草稿计入解析失败指标，" +
+      "不参与仲裁，不重新采样。"
     );
 
     for (const provider of ["codex", "claude"] as const) {
