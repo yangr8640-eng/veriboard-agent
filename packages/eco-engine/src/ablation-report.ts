@@ -1,13 +1,6 @@
-/**
- * @veriboard/eco-engine/ablation-report
- * Quantitative Ablation & Baseline Comparison Matrix Generator:
- * - Baseline A: JLCEDA Native ERC / DRC Only
- * - Baseline B: Single-Model Prompt Generation / Direct Pin-Number Substitution (No Hardware Contract or VEMRE)
- * - VeriBoard : Hardware Contract IR + VEMRE 12-Rule Physics Engine + Blind Dual-Model Cross-Verification
- */
-
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
+import { published, render3D } from "./measurement-3d.ts";
 
 export interface BenchmarkSuiteSnapshot {
   llmMeta?: {
@@ -100,44 +93,15 @@ export async function writeBenchmarkAblationReport(
     ? `LLM 模式：\`${suite.llmMeta.mode}\` ｜ Model A：\`${suite.llmMeta.modelA}\` ｜ Model B：\`${suite.llmMeta.modelB}\` ｜ 缓存命中/未命中：\`${suite.llmMeta.cacheHits}/${suite.llmMeta.cacheMisses}\`（实时调用 \`${suite.llmMeta.liveCalls}\` 次）`
     : "LLM 模式：`off`（纯确定性 VEMRE 校验）";
 
-  const rows: AblationComparisonRow[] = [
-    {
-      dimension: "B01 正向契约造板：设计前需求与手册物理预检",
-      baselineANativeDrcOnly: "不支持设计前预检（仅绘图后检查连通与间距规则）",
-      baselineBSingleModelNoContract: "无强类型契约预检门禁（受提示词单次生成质量约束）",
-      veriboardContractDualModel: `实测 ${suite.b01.preflightGateCount}/${suite.b01.preflightGateCount} 门契约预检 PASS，${suite.b01.componentCount} 颗真实立创器件一次成板 (${suite.b01.measuredWidthMm}×${suite.b01.measuredHeightMm}mm, 已编码需求覆盖率 ${suite.b01.requirementCoveragePct}%)`,
-    },
-    {
-      dimension: "B02 隐性硬件故障检出 (原生 DRC=0 坏板实测)",
-      baselineANativeDrcOnly: `实测原生 ERC/DRC 报错 = ${suite.b02.beforeNativeDrc} 项（8 类电气/热/去耦硬伤不在几何 DRC 规则域内）`,
-      baselineBSingleModelNoContract: "单模型盲审存在锚定与物理计算盲区（需确定性公式仲裁兜底）",
-      veriboardContractDualModel: `实测检出 ${suite.b02.beforeVemreViolations} 项违规（覆盖 ${suite.b02.triggeredRules.length} 个 VEMRE 规则域），双模型盲审 + 禁删核心 IC 安全门禁仲裁`,
-    },
-    {
-      dimension: "B02 原位手术级自愈修复与健康器件保护",
-      baselineANativeDrcOnly: "不属于原生 DRC 能力范畴",
-      baselineBSingleModelNoContract: "缺乏目录级 .eprj3 事务快照回滚与非目标器件坐标不变量约束",
-      veriboardContractDualModel: `实测事务快照下执行 ${suite.b02.appliedEcoCount} 项原位 ECO，${suite.b02.preservedHealthyComponents}/9 健康器件零移动，复验 DRC=${suite.b02.afterNativeDrc}, 飞线=${suite.b02.afterRatlines}, VEMRE P0/P1=${suite.b02.afterVemreViolations}（P2 提示 ${b02P2} 条）`,
-    },
-    {
-      dimension: "B03 断货替代料物理陷阱拦截与跨封装语义映射",
-      baselineANativeDrcOnly: "不属于原生 DRC 能力范畴（不校验 5V 超压、200mA 过载或 3.6V 低输入耐压诱饵）",
-      baselineBSingleModelNoContract: "无 8 条语义引脚角色映射不变量约束（易按引脚号 1→1 错接跨封装器件）",
-      veriboardContractDualModel: `实测 ${suite.b03.decoyRejected}/${suite.b03.decoyTotal} (${suite.b03.decoyRejectionRatePct}%) 物理诱饵拦截，优选 ${suite.b03.selectedWinnerMpn} 完成 SOT-223 → SOT-23-5 (4→5 脚) 语义迁移`,
-    },
-    {
-      dimension: "B03 百片嘉立创 SMT 整单降本与原位布局保护",
-      baselineANativeDrcOnly: "无基础库/扩展库换料上料费 (Feeder Fee) 成本模型",
-      baselineBSingleModelNoContract: "无冻结 BOM+SMT 整单换料费优化及封装/耐压/介质等级等价校验",
-      veriboardContractDualModel: `实测百片整单 ¥${suite.b03.beforeCostRmb.toFixed(2)} → ¥${suite.b03.afterCostRmb.toFixed(2)} (降幅 ${suite.b03.savingsPct.toFixed(2)}%，换料费 ¥${suite.b03.beforeFeederFeeRmb} → ¥${suite.b03.afterFeederFeeRmb})，${suite.b03.untouchedZeroMoveCount}/${suite.b03.untouchedTargetCount} 无关器件零移动`,
-    },
-  ];
+  const measurement3D = published(),
+    view3D = render3D(measurement3D),
+    rows: AblationComparisonRow[] = view3D.rows;
 
   const jsonPath = join(outputDir, "benchmark-suite-ablation.json");
   await writeFile(
     jsonPath,
     JSON.stringify(
-      { generatedAtIso: new Date().toISOString(), allPassed, suite: normalizedSuite, rows },
+      { generatedAtIso: new Date().toISOString(), allPassed, suite: normalizedSuite, rows, measurement3D },
       null,
       2
     ),
@@ -153,14 +117,9 @@ export async function writeBenchmarkAblationReport(
     `- **B02 隐性坏板自愈**：\`${suite.b02.passed ? "PASS" : "FAIL"}\`（原生 \`DRC=${suite.b02.beforeNativeDrc}\` 下检出 \`${suite.b02.beforeVemreViolations}\` 项 P0/P1 违规 → \`${suite.b02.appliedEcoCount}\` 项原地 ECO → \`DRC=${suite.b02.afterNativeDrc}\`，\`VEMRE P0/P1=${suite.b02.afterVemreViolations}\`（P2 提示 \`${b02P2}\` 条））`,
     `- **B03 断货跨封装降本**：\`${suite.b03.passed ? "PASS" : "FAIL"}\`（诱饵拦截 \`${suite.b03.decoyRejectionRatePct}%\`，100 片整单 \`¥${suite.b03.beforeCostRmb.toFixed(2)} → ¥${suite.b03.afterCostRmb.toFixed(2)}\` 降本 \`${suite.b03.savingsPct.toFixed(1)}%\`，无关器件零移动 \`${suite.b03.untouchedZeroMoveCount}/${suite.b03.untouchedTargetCount}\`，\`VEMRE P0/P1=${suite.b03.afterVemreViolations}\`（P2 提示 \`${b03P2}\` 条））`,
     "",
-    "## 对抗对比表（Baseline A vs Baseline B vs VeriBoard）",
+    "## Sprint 3D 实测消融矩阵",
     "",
-    "| 评估维度 | Baseline A (嘉立创原生 ERC/DRC) | Baseline B（单模型无契约｜定性说明，未实测 — 将于 Sprint 3D 实测） | VeriBoard (契约 IR + VEMRE + 双模型盲审) |",
-    "| :--- | :--- | :--- | :--- |",
-    ...rows.map(
-      (r) =>
-        `| **${r.dimension}** | ${r.baselineANativeDrcOnly} | ${r.baselineBSingleModelNoContract} | **${r.veriboardContractDualModel}** |`
-    ),
+    view3D.md,
     "",
   ];
   const markdownPath = join(outputDir, "benchmark-suite-report.md");
@@ -211,20 +170,7 @@ export async function writeBenchmarkAblationReport(
       <small>¥${suite.b03.beforeCostRmb.toFixed(2)} → ¥${suite.b03.afterCostRmb.toFixed(2)} ｜ 换料费 ¥${suite.b03.beforeFeederFeeRmb} → ¥${suite.b03.afterFeederFeeRmb} ｜ 8/8 零移动 ｜ VEMRE P0/P1=${suite.b03.afterVemreViolations}（P2 提示 ${b03P2} 条）</small>
     </div>
   </div>
-  <section>
-    <h2>Baseline A vs Baseline B vs VeriBoard 对比矩阵</h2>
-    <table>
-      <thead><tr><th>评估维度</th><th>Baseline A (原生 ERC/DRC)</th><th>Baseline B（单模型无契约｜定性说明，未实测 — 将于 Sprint 3D 实测）</th><th>VeriBoard (契约 IR + VEMRE + 双模型盲审)</th></tr></thead>
-      <tbody>
-        ${rows
-          .map(
-            (r) =>
-              `<tr><td><strong>${r.dimension}</strong></td><td>${r.baselineANativeDrcOnly}</td><td>${r.baselineBSingleModelNoContract}</td><td class="vb">${r.veriboardContractDualModel}</td></tr>`
-          )
-          .join("\n")}
-      </tbody>
-    </table>
-  </section>
+  <section><h2>Sprint 3D 实测消融矩阵</h2>${view3D.html}</section>
 </body>
 </html>`;
   await writeFile(htmlPath, html, "utf8");
