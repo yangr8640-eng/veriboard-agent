@@ -9,3 +9,7 @@ project.md
 *.eprj2-shm
 *.eprj2-wal
 /.cache/
+
+# Sprint 3C official holdout cache, distributed via evidence bundle
+/fixtures/stress-3c-planner-cache/holdout-v1/
+/fixtures/stress-3c-planner-cache/holdout-v1.sha256
