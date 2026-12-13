@@ -17,3 +17,7 @@ project.md
 # Sprint 3D v1 interrupted before scoring.
 # The original records remain local; their hashes are pinned by v2.
 /fixtures/ablation-3d-llm-cache/v1/
+
+# Sprint 3D v2 interrupted before scoring.
+# Original 117 files retained locally; inventory committed under v3.
+/fixtures/ablation-3d-llm-cache/v2/

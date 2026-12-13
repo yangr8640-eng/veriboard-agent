@@ -6,7 +6,7 @@ import { resolve, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const repo = fileURLToPath(new URL("../../../", import.meta.url)),
-  cache = resolve(repo, "fixtures/ablation-3d-llm-cache/v2"),
+  cache = resolve(repo, "fixtures/ablation-3d-llm-cache/v3"),
   hash = (b: Uint8Array | string) => createHash("sha256").update(b).digest("hex");
 
 export type Block = {
@@ -22,22 +22,39 @@ type Cost = {
   estTokens: number;
 };
 
-export interface RecordingV2 {
-  batch: "v2";
+export interface RecordingV3 {
+  batch: "v3";
+
   effort: {
     codex: "ultra";
     claude: "max";
   };
+
   timeoutMs: number;
+  claudeLimit: number;
+  logicalRequests: number;
+
   telemetry: {
     thinking: number;
     rateLimit: number;
     apiRetry: number;
+    otherSystem: number;
   };
+
+  transport: {
+    retries: number;
+    retryApiEvents: number;
+    codexRetries: number;
+    claudeRetries: number;
+  };
+
+  truncatedHashes: string[];
+
   usage: Record<
     "codex" | "claude",
     Record<
-      "input" | "output" | "reasoning" | "cacheRead" | "cacheWrite",
+      "input" | "output" | "reasoning" |
+      "cacheRead" | "cacheWrite",
       number
     >
   >;
@@ -45,7 +62,7 @@ export interface RecordingV2 {
 
 export type Study = {
   version: 1;
-  recording?: RecordingV2;
+  recording?: RecordingV3;
   protocol: string;
   registry: string;
   files: Record<string, string>;
@@ -92,7 +109,7 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
   if (!existsSync(lock) && !existsSync(dir) && !pin) return null;
   const expected =
     pin ??
-    execFileSync("git", ["--no-replace-objects", "show", "HEAD:fixtures/ablation-3d-llm-cache/v2.sha256"], {
+    execFileSync("git", ["--no-replace-objects", "show", "HEAD:fixtures/ablation-3d-llm-cache/v3.sha256"], {
       cwd: repo,
       windowsHide: true,
       encoding: "utf8",
@@ -118,15 +135,17 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
 
   assert(
     rec &&
-    rec.batch === "v2" &&
-    rec.timeoutMs === 1_800_000,
-    "V2_RECORDING_REQUIRED"
+    rec.batch === "v3" &&
+    rec.timeoutMs === 1_800_000 &&
+    rec.claudeLimit === 2 &&
+    rec.logicalRequests === 336,
+    "V3_RECORDING_REQUIRED"
   );
 
   assert.deepEqual(
     rec.effort,
     { codex: "ultra", claude: "max" },
-    "V2_EFFORT_REQUIRED"
+    "V3_EFFORT_REQUIRED"
   );
 
   const start = JSON.parse(
@@ -134,25 +153,77 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
   );
 
   assert(
-    start.batch === "v2" &&
+    start.batch === "v3" &&
     start.protocol === s.protocol &&
     start.registry === s.registry &&
-    start.timeoutMs === rec.timeoutMs,
+    start.timeoutMs === rec.timeoutMs &&
+    start.transportPolicy?.claudeLimit === 2 &&
+    start.transportPolicy?.version === 3,
     "PUBLISHED_START_MISMATCH"
   );
 
   assert.deepEqual(start.reasoningEffort, rec.effort);
 
+  assert.deepEqual(
+    start.parentAbortedRuns,
+    [
+      "f3736047-8eb7-46cb-b97a-6b52aa8b8359",
+      "d8c269f4-511f-4b71-97ca-38d88dd73410",
+    ],
+    "PUBLISHED_PARENT_RUNS"
+  );
+
   for (const u of [
     rec.usage.codex,
     rec.usage.claude,
     rec.telemetry,
+    rec.transport,
   ]) {
     assert(
+      u &&
       Object.values(u).every(v =>
         Number.isSafeInteger(v) && v >= 0
       ),
       "PUBLISHED_USAGE_INVALID"
+    );
+  }
+
+  assert.deepEqual(
+    Object.keys(rec.telemetry).sort(),
+    ["apiRetry", "otherSystem", "rateLimit", "thinking"]
+  );
+
+  assert.deepEqual(
+    Object.keys(rec.transport).sort(),
+    ["claudeRetries", "codexRetries", "retries", "retryApiEvents"]
+  );
+
+  assert.equal(
+    rec.transport.retries,
+    rec.transport.codexRetries + rec.transport.claudeRetries,
+    "PUBLISHED_RETRY_TOTAL"
+  );
+
+  assert(
+    rec.transport.retries <= 672 &&
+    Array.isArray(rec.truncatedHashes) &&
+    rec.truncatedHashes.length <= 72 &&
+    new Set(rec.truncatedHashes).size === rec.truncatedHashes.length,
+    "PUBLISHED_TRANSPORT_SCHEMA"
+  );
+
+  for (const h of rec.truncatedHashes) {
+    assert(/^[a-f0-9]{64}$/.test(h));
+
+    const audit = JSON.parse(
+      regular(join(dir, "audit", h + ".json")).toString("utf8")
+    );
+
+    assert(
+      audit.hash === h &&
+      audit.model === "claude-opus-5-5" &&
+      audit.finish === "max_tokens",
+      "PUBLISHED_TRUNCATION_BINDING"
     );
   }
 
@@ -211,7 +282,7 @@ export function render3D(s: Study | null) {
     "冻结真实 JLCEDA Pro 快照上的结构化决策、诊断与 ECO 提案评测，不是实际执行后的成板率。",
     "24 个预登记场景，三个业务域各 8 例；模型组每例三次独立调用试次。按业务域分层、场景级配对 Bootstrap 100000 次，95% 百分位区间；NA 表示不适用或分母为零。共享母板的场景不代表独立实物。",
     "A 仅评价原生门禁；C 为生产 off 路径；C_rules 为补充规则提取器。R/S 契约组采用确定性候选一致性仲裁，不自动补入答案。",
-    "v2 推理配置为 Codex gpt-6.3-astra (ultra) × Claude claude-opus-5-5 (max)。两端档位均通过 CLI 参数显式指定，并绑定请求 SHA-256 和审计记录。事件流不回显推理档位。Codex 型号采用 CLI 指定值，Claude 型号经 init、assistant、modelUsage 三处运行时核验。",
+    "v3 推理配置为 Codex gpt-6.3-astra (ultra) × Claude claude-opus-5-5 (max)。两端档位均通过 CLI 参数显式指定，并绑定请求 SHA-256 和审计记录。事件流不回显推理档位。Codex 型号采用 CLI 指定值，Claude 型号经 init、assistant、modelUsage 三处运行时核验。",
     `Hard-8 估算预算达标 ${met}/24，E=${total("E")}，D_self=${total("D_self")}。${met === 24 ? "全部配对达到预登记估算预算。" : "存在预算不足的配对，不作全组等预算结论。"}估算为各次输入输出 UTF-8 字节数分别除以 3 向上取整，不是计费 Token。`,
     `E-D_self 表示异构独立盲审与单模型双轮自审的架构联合效应。协议 ${s.protocol}，注册表 ${s.registry}。`,
   ];
@@ -220,17 +291,42 @@ export function render3D(s: Study | null) {
     const rec = s.recording;
 
     notes.push(
-      "批次披露：v1 于 2026-12-13 中断，runId=f3736047-8eb7-46cb-b97a-6b52aa8b8359。已持久化 19/336 份计划请求回答，均为 Codex，Claude 回答落盘 0 份。错误码 CLAUDE_ASSISTANT。独立探针复现 system/thinking_tokens 事件解析缺陷。v1 未汇总计分，全部回答排除于正式统计。"
+      "首次 v1 录制于 2026-12-13 中断，已持久化 19 份 Codex 回答、0 份 Claude 回答。独立探针复现 thinking_tokens 心跳解析缺陷。未汇总计分。"
     );
 
     notes.push(
-      "正式 v2 在重新采样前修复解析器，并依用户要求将推理配置由 Codex high、Claude 未显式指定升级为 ultra × max。24 个案例、输入、真值、Hard-8、提示词、仲裁和评分算法保持不变。v2 独立完成全部 336 次逻辑请求。"
+      "第二次 v2 录制运行 40 分 23 秒后因 CLAUDE_ASSISTANT 中断，已持久化 48 份 Codex ultra 和 10 份 Claude max 回答。具体触发帧未保存，独立探针识别了额外系统遥测兼容风险。未汇总计分。"
     );
 
     notes.push(
-      `CLI 遥测：Claude 思考进度事件 ${rec.telemetry.thinking} 条，` +
+      "两次中断批次均保留独立内容摘要清单，所有历史回答排除于正式结果。v3 重新执行全部 336 次逻辑请求，继承相同的 24 个案例、Hard-8、真值、提示词、选手代码、仲裁与评分算法。"
+    );
+
+    notes.push(
+      "v3 采用总并发上限 4、Claude 并发上限 2、单进程 30 分钟超时。Claude 禁止会话持久化。仅在具备明确未生成证据时允许最多两次外层重试，退避 5 秒及 15 秒。"
+    );
+
+    notes.push(
+      `正式逻辑请求 ${rec.logicalRequests} 次，` +
+      `外层额外尝试 ${rec.transport.retries} 次，` +
+      `其中 Codex ${rec.transport.codexRetries} 次、` +
+      `Claude ${rec.transport.claudeRetries} 次。`
+    );
+
+    notes.push(
+      `成功记录对应的 Claude 心跳 ${rec.telemetry.thinking} 条，` +
       `限流事件 ${rec.telemetry.rateLimit} 条，` +
-      `内部重试事件 ${rec.telemetry.apiRetry} 条。`
+      `内部重试事件 ${rec.telemetry.apiRetry} 条，` +
+      `其他系统事件 ${rec.telemetry.otherSystem} 条。` +
+      `外层重试前另观测到内部重试事件 ${rec.transport.retryApiEvents} 条。`
+    );
+
+    const truncated = rec.truncatedHashes.length;
+
+    notes.push(
+      `Claude 单轮输出上限截断 ${truncated}/72。` +
+      `应答完整的 Claude 候选 ${72 - truncated}/72。` +
+      "截断候选保留原始输出及用量，按不可用候选计入解析失败指标，不参与仲裁，不重新采样。"
     );
 
     for (const provider of ["codex", "claude"] as const) {
@@ -245,7 +341,7 @@ export function render3D(s: Study | null) {
     }
 
     notes.push(
-      "两种模型采用各自最高配置档位。供应商 Token 计数、缓存机制和实际计算量可能不同。Hard-8 预算判定沿用预登记的可见输入输出字节估算公式，隐藏推理及系统上下文开销单独披露。"
+      "Hard-8 预算判定沿用原预登记可见输入输出 UTF-8 字节估算公式。两种模型的真实推理、缓存、系统上下文与计费口径存在差异，原生用量字段另行披露。"
     );
   }
 

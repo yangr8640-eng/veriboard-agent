@@ -10,6 +10,22 @@ import {
   type LlmProviderInvoker,
   type LlmRequest,
 } from "../../packages/llm-gateway/src/index.ts";
+import {
+  TRANSPORT_POLICY,
+  emptyTelemetry,
+  acceptTelemetry,
+  assertNoExecution,
+  classifyPreGeneration,
+  BeforeGenerationError,
+  boundedTransport,
+  validateRetries,
+  eventError,
+  safeTag,
+  type TelemetryCounts,
+  type RetryEvidence,
+} from "./transport-v3.ts";
+
+export type { TelemetryCounts } from "./transport-v3.ts";
 
 export const A = "gpt-6.3-astra", B = "claude-opus-5-5";
 export const digest = (b: string | Uint8Array) => createHash("sha256").update(b).digest("hex");
@@ -29,12 +45,6 @@ export const EFFORT = Object.freeze({
   claude: "max",
 } as const);
 
-export interface TelemetryCounts {
-  thinking: number;
-  rateLimit: number;
-  apiRetry: number;
-}
-
 export type Audit = {
   hash: string;
   responseSha256: string;
@@ -48,6 +58,9 @@ export type Audit = {
   toolEvents: number;
   usage: Record<string, number>;
   telemetry: TelemetryCounts;
+  finish: "turn_completed" | "end_turn" | "max_tokens";
+  transportRetries: number;
+  retries: RetryEvidence[];
 };
 
 export function invocation(q: LlmRequest) {
@@ -87,6 +100,7 @@ export function invocation(q: LlmRequest) {
     : [
         "claude",
         "-p",
+        "--no-session-persistence",
         "--tools",
         "",
         "--effort",
@@ -109,84 +123,16 @@ export function invocation(q: LlmRequest) {
   };
 }
 
-function assertTelemetryOnly(value: unknown): void {
-  if (value === null || typeof value !== "object") return;
-
-  for (const [key, child] of Object.entries(value)) {
-    const k = key.replace(/[_-]/g, "").toLowerCase();
-
-    if (k === "parenttooluseid" && child == null) continue;
-
-    assert(
-      !/^(?:message|messages|content|result|item|tools|mcpservers|tooluse|toolresult|servertooluse|parenttooluseid|subagent)$/.test(k),
-      "CLAUDE_TELEMETRY_PAYLOAD"
-    );
-
-    if (k === "type" || k === "subtype") {
-      assert(
-        !/tool[_-]?(?:use|result|call)|command_execution|file_change|web_search/i.test(
-          String(child)
-        ),
-        "CLAUDE_TELEMETRY_TOOL"
-      );
-    }
-
-    assertTelemetryOnly(child);
-  }
-}
-
-function acceptTelemetry(
-  event: Record<string, unknown>,
-  counts: TelemetryCounts
-): boolean {
-  if (
-    event.type === "system" &&
-    event.subtype === "thinking_tokens"
-  ) {
-    assertTelemetryOnly(event);
-
-    for (const k of ["estimated_tokens", "estimated_tokens_delta"]) {
-      const v = event[k];
-
-      assert(
-        typeof v === "number" &&
-        Number.isFinite(v) &&
-        v >= 0,
-        "CLAUDE_THINKING_COUNTER"
-      );
-    }
-
-    counts.thinking++;
-    return true;
-  }
-
-  if (event.type === "rate_limit_event" && event.subtype == null) {
-    assertTelemetryOnly(event);
-    counts.rateLimit++;
-    return true;
-  }
-
-  if (event.type === "system" && event.subtype === "api_retry") {
-    assertTelemetryOnly(event);
-    counts.apiRetry++;
-    return true;
-  }
-
-  return false;
-}
-
 export function decodeEvents(
   p: "codex" | "claude",
   exit: number | null,
   stdout: string
 ) {
-  assert.equal(exit, 0, "CLI_EXIT");
+  const telemetry = emptyTelemetry();
 
-  const telemetry: TelemetryCounts = {
-    thinking: 0,
-    rateLimit: 0,
-    apiRetry: 0,
-  };
+  if (!stdout.trim() && exit !== 0) {
+    throw Error("CLI_NONZERO_EXIT");
+  }
 
   const ev = stdout.split(/\r?\n/)
     .filter(s => s.trim())
@@ -199,10 +145,11 @@ export function decodeEvents(
     });
 
   assert(
-    ev.length &&
+    ev.length > 0 &&
     ev.every(x =>
       x &&
       typeof x === "object" &&
+      !Array.isArray(x) &&
       typeof x.type === "string"
     ),
     "INVALID_EVENT"
@@ -212,8 +159,11 @@ export function decodeEvents(
 
   let text: string;
   let usage: Record<string, number>;
+  let finish: Audit["finish"];
 
   if (p === "codex") {
+    assert.equal(exit, 0, "CLI_EXIT");
+
     assert(
       ev.length >= 4 &&
       ev[0].type === "thread.started" &&
@@ -240,8 +190,10 @@ export function decodeEvents(
     assert.equal(messages.length, 1, "CODEX_FINAL_COUNT");
 
     text = messages[0].item.text;
+    finish = "turn_completed";
 
     const u = last.usage;
+
     assert(u, "CODEX_USAGE");
 
     usage = {
@@ -252,100 +204,70 @@ export function decodeEvents(
       reasoning: u.reasoning_output_tokens,
     };
   } else {
-    const init = ev.findIndex(x =>
-      x.type === "system" && x.subtype === "init"
+    // 先判断终态，防止错误消息、自动续写被误诊为普通 assistant 错误。
+    assert.equal(last.type, "result", "CLAUDE_RESULT_MISSING");
+
+    assert.equal(
+      ev.filter(x => x.type === "result").length,
+      1,
+      "CLAUDE_RESULT_COUNT"
     );
 
-    assert(init >= 0 && init < ev.length - 2, "CLAUDE_INIT");
+    if (last.is_error === true) {
+      const retry = classifyPreGeneration(ev, exit, B);
 
-    const hooks = ev.slice(0, init);
-    assert(hooks.length % 2 === 0, "CLAUDE_HOOK_COUNT");
+      if (retry) throw retry;
 
-    for (let i = 0; i < hooks.length; i += 2) {
-      const a = hooks[i], b = hooks[i + 1];
+      throw Error("CLAUDE_RESULT_IS_ERROR");
+    }
 
-      assert(
-        a.type === "system" &&
-        a.subtype === "hook_started" &&
-        a.hook_event === "SessionStart" &&
-        b.type === "system" &&
-        b.subtype === "hook_response" &&
-        b.hook_id === a.hook_id &&
-        b.exit_code === 0 &&
-        b.outcome === "success" &&
-        ["", "{}"].includes(String(b.stdout ?? "").trim()) &&
-        ["", "{}"].includes(String(b.output ?? "").trim()) &&
-        !String(b.stderr ?? "").trim(),
-        "CLAUDE_HOOK"
+    assert.equal(last.is_error, false, "CLAUDE_RESULT_ERROR_FLAG");
+    assert.equal(exit, 0, "CLI_NONZERO_EXIT");
+
+    assert.equal(
+      last.subtype,
+      "success",
+      "CLAUDE_RESULT_SUBTYPE"
+    );
+
+    if (last.num_turns !== 1) {
+      const n =
+        Number.isSafeInteger(last.num_turns) &&
+        last.num_turns >= 0 &&
+        last.num_turns <= 9999
+          ? String(last.num_turns)
+          : "INVALID";
+
+      throw Error("CLAUDE_RESULT_TURNS_" + n);
+    }
+
+    if (
+      last.stop_reason !== "end_turn" &&
+      last.stop_reason !== "max_tokens"
+    ) {
+      throw Error(
+        "CLAUDE_RESULT_STOP_" + safeTag(last.stop_reason)
       );
     }
 
-    const h = ev[init];
+    finish = last.stop_reason;
 
     assert(
-      h.model === B &&
-      Array.isArray(h.tools) &&
-      !h.tools.length &&
-      Array.isArray(h.mcp_servers) &&
-      !h.mcp_servers.length,
-      "CLAUDE_CONFIGURATION"
-    );
-
-    assert(
-      typeof h.session_id === "string" &&
-      h.session_id &&
-      ev.every(x => x.session_id === h.session_id),
-      "CLAUDE_SESSION"
-    );
-
-    const chunks: string[] = [];
-    let assistantCount = 0;
-
-    for (const a of ev.slice(init + 1, -1)) {
-      if (acceptTelemetry(a, telemetry)) continue;
-
-      assert(
-        a.type === "assistant" &&
-        a.message?.model === B &&
-        Array.isArray(a.message.content) &&
-        a.message.content.length > 0 &&
-        a.parent_tool_use_id == null,
-        "CLAUDE_ASSISTANT"
-      );
-
-      assistantCount++;
-
-      for (const c of a.message.content) {
-        assert(
-          c !== null &&
-          typeof c === "object" &&
-          (c.type === "thinking" || c.type === "text"),
-          "CLAUDE_TOOL"
-        );
-
-        if (c.type === "text") {
-          assert.equal(typeof c.text, "string", "CLAUDE_TEXT_TYPE");
-          chunks.push(c.text);
-        }
-      }
-    }
-
-    assert(
-      assistantCount > 0 && chunks.length > 0,
-      "CLAUDE_FINAL_TEXT_MISSING"
-    );
-
-    assert(
-      last.type === "result" &&
-      last.subtype === "success" &&
-      last.is_error === false &&
-      last.num_turns === 1 &&
-      last.stop_reason === "end_turn" &&
       Array.isArray(last.permission_denials) &&
-      !last.permission_denials.length &&
-      (last.subagent_stats?.spawned ?? 0) === 0 &&
-      (last.safety_stops ?? 0) === 0,
-      "CLAUDE_RESULT"
+      last.permission_denials.length === 0,
+      "CLAUDE_PERMISSION_DENIAL"
+    );
+
+    assert.equal(
+      last.subagent_stats?.spawned ?? 0,
+      0,
+      "CLAUDE_SUBAGENT"
+    );
+
+    assert.equal(
+      last.safety_stops ?? 0,
+      0,
+      "CLAUDE_SAFETY_STOP"
     );
 
     assert.deepEqual(
@@ -354,14 +276,129 @@ export function decodeEvents(
       "CLAUDE_MODEL"
     );
 
-    const m = last.modelUsage[B], u = last.usage;
+    const m = last.modelUsage[B];
+    const u = last.usage;
+
+    assert(m && m.canonicalModel === B, "CLAUDE_MODEL");
+    assert(u, "CLAUDE_USAGE");
 
     assert(
-      u &&
-      m.canonicalModel === B &&
       Object.values(u.server_tool_use ?? {}).every(n => n === 0) &&
       (m.webSearchRequests ?? 0) === 0,
       "CLAUDE_SERVER_TOOL"
+    );
+
+    const initializers = ev.filter(x =>
+      x.type === "system" &&
+      x.subtype === "init"
+    );
+
+    assert.equal(
+      initializers.length,
+      1,
+      "CLAUDE_INIT_COUNT"
+    );
+
+    const h = initializers[0];
+
+    assert.equal(h.model, B, "CLAUDE_MODEL_INIT");
+
+    assert(
+      Array.isArray(h.tools) &&
+      h.tools.length === 0 &&
+      Array.isArray(h.mcp_servers) &&
+      h.mcp_servers.length === 0,
+      "CLAUDE_CONFIGURATION"
+    );
+
+    assert(
+      typeof h.session_id === "string" &&
+      h.session_id.length > 0 &&
+      ev.every(x => x.session_id === h.session_id),
+      "CLAUDE_SESSION"
+    );
+
+    const chunks: string[] = [];
+    let initialized = false;
+    let assistantCount = 0;
+
+    for (let i = 0; i < ev.length; i++) {
+      const a = ev[i]!;
+
+      // 全流结构化工具检查，覆盖 init、assistant、result 和遥测。
+      assertNoExecution(a);
+
+      if (a === h) {
+        initialized = true;
+        continue;
+      }
+
+      if (a === last) continue;
+
+      if (acceptTelemetry(a, telemetry)) continue;
+
+      if (a.type !== "assistant") {
+        throw eventError(a, i);
+      }
+
+      assert(initialized, "CLAUDE_ASSISTANT_BEFORE_INIT");
+
+      assert(
+        a.is_api_error_message !== true,
+        "CLAUDE_SYNTHETIC_ERROR"
+      );
+
+      assert.equal(
+        a.message?.model,
+        B,
+        "CLAUDE_MODEL_ASSISTANT"
+      );
+
+      assert(
+        a.parent_tool_use_id == null,
+        "CLAUDE_TOOL_REFERENCE"
+      );
+
+      assert(
+        Array.isArray(a.message.content),
+        "CLAUDE_CONTENT_SCHEMA"
+      );
+
+      // 允许空分片，最终必须累计得到至少一条文本块。
+      assistantCount++;
+
+      for (const c of a.message.content) {
+        assert(
+          c && typeof c === "object",
+          "CLAUDE_CONTENT_BLOCK"
+        );
+
+        if (
+          c.type === "thinking" ||
+          c.type === "redacted_thinking"
+        ) {
+          continue;
+        }
+
+        if (c.type !== "text") {
+          throw Error(
+            "CLAUDE_TOOL_OR_BLOCK_" + safeTag(c.type)
+          );
+        }
+
+        assert.equal(
+          typeof c.text,
+          "string",
+          "CLAUDE_TEXT_TYPE"
+        );
+
+        chunks.push(c.text);
+      }
+    }
+
+    assert(
+      assistantCount > 0 && chunks.length > 0,
+      "CLAUDE_FINAL_TEXT_MISSING"
     );
 
     text = last.result;
@@ -403,6 +440,7 @@ export function decodeEvents(
     rawText: text,
     usage,
     telemetry,
+    finish,
     actualModel: p === "codex" ? A : B,
     identity: p === "codex"
       ? "explicit_cli_model_not_echoed"
@@ -453,11 +491,19 @@ export function verifyExecution(
   assert(
     t &&
     Object.keys(t).sort().join(",") ===
-      "apiRetry,rateLimit,thinking" &&
+      "apiRetry,otherSystem,rateLimit,thinking" &&
     Object.values(t).every(n =>
       Number.isSafeInteger(n) && n >= 0
     ),
-    "V2_TELEMETRY_INVALID"
+    "V3_TELEMETRY_INVALID"
+  );
+
+  validateRetries(audit.retries, cfg.provider);
+
+  assert.equal(
+    audit.transportRetries,
+    audit.retries.length,
+    "TRANSPORT_RETRY_BINDING"
   );
 
   if (cfg.provider === "codex") {
@@ -465,70 +511,173 @@ export function verifyExecution(
       Object.values(t).every(n => n === 0),
       "CODEX_UNEXPECTED_CLAUDE_TELEMETRY"
     );
+
+    assert.equal(
+      audit.finish,
+      "turn_completed",
+      "CODEX_FINISH"
+    );
+  } else {
+    assert(
+      audit.finish === "end_turn" ||
+      audit.finish === "max_tokens",
+      "CLAUDE_FINISH"
+    );
+
+    if (audit.finish === "max_tokens") {
+      assert(
+        /^vb3d-[FRS]0[1-8]-E-blind$/.test(q.purpose),
+        "CLAUDE_TRUNCATION_SCOPE"
+      );
+    }
   }
 }
 
-function collect(argv: string[], input: string, cwd: string, ms: number) {
-  return new Promise<string>((ok, fail) => {
-    const win = process.platform === "win32",
-      cmd = win ? "cmd.exe" : argv[0]!,
-      args = win ? ["/d", "/s", "/c", argv.map(x => x === "" ? '""' : x).join(" ")] : argv.slice(1);
+interface Collected {
+  exit: number | null;
+  stdout: string;
+}
+
+function collect(
+  argv: string[],
+  input: string,
+  cwd: string,
+  ms: number
+): Promise<Collected> {
+  return new Promise((ok, fail) => {
+    const win = process.platform === "win32";
+
+    const command = win ? "cmd.exe" : argv[0]!;
+
+    const args = win
+      ? [
+          "/d",
+          "/s",
+          "/c",
+          argv.map(x => x === "" ? '""' : x).join(" "),
+        ]
+      : argv.slice(1);
+
     const env = Object.fromEntries(
-      Object.entries(process.env).filter(([k]) => !/^VB3|^(PWD|INIT_CWD|OLDPWD)$/i.test(k))
+      Object.entries(process.env).filter(
+        ([k]) => !/^VB3|^(PWD|INIT_CWD|OLDPWD)$/i.test(k)
+      )
     );
-    const c = spawn(cmd, args, {
+
+    const c = spawn(command, args, {
       cwd,
       env,
       windowsHide: true,
       windowsVerbatimArguments: win,
       stdio: ["pipe", "pipe", "ignore"],
     });
-    let error = "", size = 0;
+
+    let spawned = false;
+    let spawnTransient = false;
+    let error = "";
+    let size = 0;
     const chunks: Buffer[] = [];
+
     function abort(reason: string) {
       if (error) return;
       error = reason;
+
       if (win && c.pid && c.exitCode === null) {
         try {
-          execFileSync("taskkill.exe", ["/PID", String(c.pid), "/T", "/F"], {
-            windowsHide: true,
-            stdio: "ignore",
-            timeout: 10000,
-          });
+          execFileSync(
+            "taskkill.exe",
+            ["/PID", String(c.pid), "/T", "/F"],
+            {
+              windowsHide: true,
+              stdio: "ignore",
+              timeout: 10000,
+            }
+          );
         } catch {
           c.kill();
         }
-      } else c.kill();
+      } else if (spawned) {
+        c.kill();
+      }
     }
-    const timer = setTimeout(() => abort("CLI_TIMEOUT"), ms);
-    c.on("error", () => { error = "CLI_SPAWN"; });
+
+    const timer = setTimeout(
+      () => abort("CLI_TIMEOUT"),
+      ms
+    );
+
+    c.once("spawn", () => {
+      spawned = true;
+
+      // 在确认进程启动之后才发送提示词。
+      c.stdin.end(input, "utf8");
+    });
+
+    c.on("error", (e: NodeJS.ErrnoException) => {
+      if (
+        !spawned &&
+        !c.pid &&
+        !error &&
+        ["EAGAIN", "EMFILE", "ENFILE"].includes(e.code ?? "")
+      ) {
+        spawnTransient = true;
+      }
+
+      if (!error) error = "CLI_SPAWN";
+    });
+
     c.stdin.on("error", () => abort("CLI_STDIN"));
     c.stdout.on("error", () => abort("CLI_STDOUT"));
+
     c.stdout.on("data", (b: Buffer) => {
       size += b.length;
-      if (size > 16 * 1024 * 1024) abort("CLI_OUTPUT_LIMIT");
-      else chunks.push(b);
+
+      if (size > 16 * 1024 * 1024) {
+        abort("CLI_OUTPUT_LIMIT");
+        return;
+      }
+
+      chunks.push(b);
     });
-    c.on("close", code => {
+
+    c.once("close", code => {
       clearTimeout(timer);
-      if (error || code !== 0) return fail(Error(error || "CLI_NONZERO_EXIT"));
+
+      if (spawnTransient && !spawned && size === 0) {
+        fail(new BeforeGenerationError(
+          "SPAWN_RESOURCE_UNAVAILABLE"
+        ));
+        return;
+      }
+
+      if (error) {
+        fail(Error(error));
+        return;
+      }
+
       try {
-        ok(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)));
+        const stdout = new TextDecoder(
+          "utf-8",
+          { fatal: true }
+        ).decode(Buffer.concat(chunks));
+
+        ok({ exit: code, stdout });
       } catch {
         fail(Error("CLI_INVALID_UTF8"));
       }
     });
-    c.stdin.end(input, "utf8");
   });
 }
 
 export function strictProvider(
-  receipt: (a: Audit) => void
+  receipt: (a: Audit) => void,
+  cancelled: () => boolean = () => false
 ): LlmProviderInvoker {
   return async (q, ms) => {
     const cfg = invocation(q);
 
     assert.equal(ms, TIMEOUT_MS, "TIMEOUT_POLICY");
+    assert.equal(ms, TRANSPORT_POLICY.timeoutMs);
     clean(q.prompt);
 
     const input = cfg.provider === "codex"
@@ -542,50 +691,67 @@ export function strictProvider(
         }) + "\n";
 
     const root = realpathSync(tmpdir());
-    const cwd = mkdtempSync(join(root, "vb3d-"));
     const started = Date.now();
 
-    try {
-      const stdout = await collect(cfg.argv, input, cwd, ms);
-      const x = decodeEvents(cfg.provider, 0, stdout);
+    const attempt = async () => {
+      const cwd = mkdtempSync(join(root, "vb3d-"));
 
-      const audit: Audit = {
-        hash: computeRequestHash(q),
-        responseSha256: digest(x.rawText),
-        model: x.actualModel,
-        identity: x.identity,
-        reasoningEffort: cfg.effort,
-        effortSource: "explicit_cli_argument_not_echoed",
-        argvSha256: cfg.argvSha256,
-        timeoutMs: ms,
-        exitCode: 0,
-        toolEvents: 0,
-        usage: x.usage,
-        telemetry: x.telemetry,
-      };
+      try {
+        const r = await collect(cfg.argv, input, cwd, ms);
 
-      verifyExecution(q, x.rawText, audit);
-      receipt(audit);
+        return decodeEvents(
+          cfg.provider,
+          r.exit,
+          r.stdout
+        );
+      } finally {
+        assert(
+          dirname(cwd) === root &&
+          basename(cwd).startsWith("vb3d-") &&
+          !lstatSync(cwd).isSymbolicLink() &&
+          realpathSync(cwd) === cwd,
+          "TEMP_OWNERSHIP"
+        );
 
-      return {
-        rawText: x.rawText,
-        actualModel: x.actualModel,
-        latencyMs: Date.now() - started,
-      };
-    } finally {
-      assert(
-        dirname(cwd) === root &&
-        basename(cwd).startsWith("vb3d-") &&
-        !lstatSync(cwd).isSymbolicLink() &&
-        realpathSync(cwd) === cwd,
-        "TEMP_OWNERSHIP"
-      );
+        rmSync(cwd, {
+          recursive: true,
+          force: false,
+          maxRetries: 3,
+        });
+      }
+    };
 
-      rmSync(cwd, {
-        recursive: true,
-        force: false,
-        maxRetries: 3,
-      });
-    }
+    const { value: x, retries } = await boundedTransport(
+      attempt,
+      cancelled
+    );
+
+    const audit: Audit = {
+      hash: computeRequestHash(q),
+      responseSha256: digest(x.rawText),
+      model: x.actualModel,
+      identity: x.identity,
+      reasoningEffort: cfg.effort,
+      effortSource: "explicit_cli_argument_not_echoed",
+      argvSha256: cfg.argvSha256,
+      timeoutMs: ms,
+      exitCode: 0,
+      toolEvents: 0,
+      usage: x.usage,
+      telemetry: x.telemetry,
+      finish: x.finish,
+      transportRetries: retries.length,
+      retries,
+    };
+
+    // 写盘错误、审计错误、隐私异常均不得重试模型调用。
+    verifyExecution(q, x.rawText, audit);
+    receipt(audit);
+
+    return {
+      rawText: x.rawText,
+      actualModel: x.actualModel,
+      latencyMs: Date.now() - started,
+    };
   };
 }

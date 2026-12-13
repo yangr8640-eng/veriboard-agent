@@ -29,7 +29,7 @@ import type { Live } from "../stress-3c/src/live.ts";
 import { answer, audited, sha, type Answer, type Input } from "./arms.ts";
 
 export const RUN = "e5875847-13d3-43cd-b8f4-417fe620bf8a",
-  root = fileURLToPath(new URL("../../fixtures/ablation-3d/v2/", import.meta.url)),
+  root = fileURLToPath(new URL("../../fixtures/ablation-3d/v3/", import.meta.url)),
   hard = ["F03", "F04", "R01", "R02", "R03", "S02", "S06", "S07"];
 
 export type Case = {
@@ -60,8 +60,34 @@ const INCIDENT_KEY =
 
 const incidentPath = join(root, "v1-abort.json");
 
+export const V2 = Object.freeze({
+  protocol: "54db79d68d39950b38cb4a276119f8cfc0292e12",
+  registry: "731934e8b2952428b83f8f9848adcd16833766ef803a1c5ea4338f22ec761ad1",
+  runId: "d8c269f4-511f-4b71-97ca-38d88dd73410",
+  startedAt: "2026-12-13T13:10:25.636Z",
+});
+
+const FIRST_INCIDENT_SHA =
+  "e145d311d8005f32b890698860e4fa733e5a3fdefe123fc930570f91b9c96d21";
+
+const secondRoot = fileURLToPath(
+  new URL("../../fixtures/ablation-3d/v2/", import.meta.url)
+);
+
+const secondInterrupted = resolve(fileURLToPath(
+  new URL(
+    "../../fixtures/ablation-3d-llm-cache/v2/",
+    import.meta.url
+  )
+));
+
+const V3_FIRST =
+  "../../fixtures/ablation-3d/v3/v1-abort.json";
+
+const V3_SECOND =
+  "../../fixtures/ablation-3d/v3/v2-abort.json";
+
 const CHANGE_ALLOWLIST = new Set([
-  "arms.ts",
   "registry.ts",
   "provider.ts",
   "run.ts",
@@ -97,7 +123,7 @@ export function assertArmsDelta(
   );
 }
 
-export function pinInterruption(create = false): string {
+function pinFirstInterruption(create = false): string {
   const dir = interruptedRoot;
 
   for (const p of [
@@ -210,34 +236,219 @@ export function pinInterruption(create = false): string {
   return sha(bytes);
 }
 
+export function pinInterruption(create = false) {
+  const first = pinFirstInterruption(create);
+
+  assert.equal(
+    first,
+    FIRST_INCIDENT_SHA,
+    "V1_INCIDENT_DRIFT"
+  );
+
+  assert.equal(
+    sha(regular(join(secondRoot, "v1-abort.json"))),
+    FIRST_INCIDENT_SHA,
+    "V2_PARENT_INCIDENT_DRIFT"
+  );
+
+  const dir = secondInterrupted;
+
+  for (const path of [
+    dir + ".sha256",
+    join(dir, "index.json"),
+    join(dir, "trials.json"),
+  ]) {
+    assert(!existsSync(path), "V2_UNEXPECTED_FINALIZATION");
+  }
+
+  const files = inventory(dir);
+
+  const start = JSON.parse(
+    regular(join(dir, "start.json")).toString("utf8")
+  );
+
+  assert.equal(start.batch, "v2");
+  assert.equal(start.runId, V2.runId);
+  assert.equal(start.startedAt, V2.startedAt);
+  assert.equal(start.registry, V2.registry);
+  assert.equal(start.protocol, V2.protocol);
+  assert.equal(start.parentAbortedRun, V1.runId);
+  assert.equal(start.parentRegistry, V1.registry);
+
+  assert.deepEqual(start.reasoningEffort, {
+    codex: "ultra",
+    claude: "max",
+  });
+
+  const expected = new Set(["start.json"]);
+  const seen = new Set<string>();
+
+  let codex = 0;
+  let claude = 0;
+
+  for (const path of Object.keys(files)) {
+    if (!path.startsWith("records/")) continue;
+
+    const match =
+      /^records\/vb3d-[FRS]0[1-8]-((?:B|D|E)-p1|D_self-(?:p1|review)|E-blind)\/([a-f0-9]{64})\.json$/
+        .exec(path);
+
+    assert(match, "V2_UNEXPECTED_PROVIDER_RECORD");
+
+    const stage = match[1]!;
+    const h = match[2]!;
+
+    assert(!seen.has(h), "V2_DUPLICATE_HASH");
+    seen.add(h);
+
+    const auditPath = `audit/${h}.json`;
+
+    const a = JSON.parse(
+      regular(join(dir, auditPath)).toString("utf8")
+    );
+
+    const isClaude = stage === "E-blind";
+
+    assert.equal(a.hash, h);
+    assert.equal(
+      a.model,
+      isClaude ? "claude-opus-5-5" : "gpt-6.3-astra"
+    );
+    assert.equal(
+      a.reasoningEffort,
+      isClaude ? "max" : "ultra"
+    );
+
+    assert.equal(a.exitCode, 0);
+    assert.equal(a.toolEvents, 0);
+    assert.equal(a.timeoutMs, 1_800_000);
+
+    assert(
+      /^[a-f0-9]{64}$/.test(a.responseSha256),
+      "V2_RESPONSE_DIGEST"
+    );
+
+    if (isClaude) claude++;
+    else codex++;
+
+    expected.add(path);
+    expected.add(auditPath);
+  }
+
+  assert.equal(codex, 48);
+  assert.equal(claude, 10);
+  assert.equal(seen.size, 58);
+  assert.equal(Object.keys(files).length, 117);
+
+  assert.deepEqual(
+    Object.keys(files).sort(),
+    [...expected].sort(),
+    "V2_FILE_SET"
+  );
+
+  const incident = {
+    schemaVersion: 1,
+    ...V2,
+    status: "ABORTED_BEFORE_SCORING",
+    observedError: "CLAUDE_ASSISTANT",
+    exactTrigger: "NOT_PRESERVED",
+    independentlyObservedCompatibilityRisks: [
+      "system/ui_invalidate",
+      "system/api_retry.error.message",
+      "streaming_assistant_fragment",
+    ],
+    plannedRequests: 336,
+    persistedCodexRecords: codex,
+    persistedClaudeRecords: claude,
+    scored: false,
+    reusedByV3: false,
+    parentIncidentSha256: first,
+    effort: {
+      codex: "ultra",
+      claude: "max",
+    },
+    files,
+  };
+
+  const bytes = Buffer.from(
+    JSON.stringify(incident, null, 2) + "\n"
+  );
+
+  privacy(bytes);
+
+  const dest = join(root, "v2-abort.json");
+
+  if (create && !existsSync(dest)) {
+    mkdirSync(root, { recursive: true });
+    writeFileSync(dest, bytes, { flag: "wx" });
+  }
+
+  assert(
+    regular(dest).equals(bytes),
+    "V2_INTERRUPTION_RECEIPT_DRIFT"
+  );
+
+  return {
+    v1: first,
+    v2: sha(bytes),
+  };
+}
+
 export function preserveExperiment<T extends {
   code: Record<string, string>;
 }>(next: T): T {
-  const oldBytes = regular(join(previousRoot, "registry.json"));
+  const parents = [
+    { dir: previousRoot, pin: V1.registry },
+    { dir: secondRoot, pin: V2.registry },
+  ];
 
-  assert.equal(
-    sha(oldBytes),
-    V1.registry,
-    "V1_REGISTRY_DRIFT"
-  );
+  const old = parents.map(({ dir, pin }) => {
+    const bytes = regular(join(dir, "registry.json"));
 
-  assert.equal(
-    regular(join(previousRoot, "registry.sha256")).toString("utf8"),
-    V1.registry + "\n",
-    "V1_REGISTRY_LOCK_DRIFT"
-  );
+    assert.equal(sha(bytes), pin, "PARENT_REGISTRY_DRIFT");
 
-  const old = JSON.parse(oldBytes.toString("utf8")) as {
-    code: Record<string, string>;
-  };
+    assert.equal(
+      regular(join(dir, "registry.sha256")).toString("utf8"),
+      pin + "\n",
+      "PARENT_REGISTRY_LOCK_DRIFT"
+    );
+
+    const data = JSON.parse(bytes.toString("utf8")) as {
+      code: Record<string, string>;
+    };
+
+    // 除 code 字段以外，必须分别恢复 v1 和 v2 的原始完整字节。
+    const restored = Buffer.from(
+      JSON.stringify({
+        ...next,
+        code: data.code,
+      }) + "\n"
+    );
+
+    assert(
+      restored.equals(bytes),
+      "EXPERIMENT_CONTENT_CHANGED"
+    );
+
+    return data;
+  });
+
+  const v1 = old[0]!;
+  const v2 = old[1]!;
+
+  const added = [
+    "transport-v3.ts",
+    V3_FIRST,
+    V3_SECOND,
+  ];
 
   assert.deepEqual(
     Object.keys(next.code).sort(),
-    [...Object.keys(old.code), INCIDENT_KEY].sort(),
-    "V2_CODE_SCOPE_DRIFT"
+    [...Object.keys(v2.code), ...added].sort(),
+    "V3_CODE_SCOPE_DRIFT"
   );
 
-  for (const [path, digest] of Object.entries(old.code)) {
+  for (const [path, digest] of Object.entries(v2.code)) {
     if (!CHANGE_ALLOWLIST.has(path)) {
       assert.equal(
         next.code[path],
@@ -252,21 +463,43 @@ export function preserveExperiment<T extends {
     "utf8"
   );
 
-  assertArmsDelta(arms, old.code["arms.ts"]!);
+  // v1 → v2 仅允许已登记的推理参数变化。
+  assertArmsDelta(arms, v1.code["arms.ts"]!);
+
+  // v2 → v3 不再允许 arms.ts 变化。
+  assert.equal(
+    sha(arms),
+    v2.code["arms.ts"],
+    "V3_ARMS_DRIFT"
+  );
+
+  assert.equal(next.code["stats.ts"], v2.code["stats.ts"]);
+  assert.equal(next.code["stats.ts"], v1.code["stats.ts"]);
+
+  assert.equal(next.code[INCIDENT_KEY], FIRST_INCIDENT_SHA);
+  assert.equal(next.code[V3_FIRST], FIRST_INCIDENT_SHA);
+
+  const second = regular(join(root, "v2-abort.json"));
 
   assert.equal(
-    next.code[INCIDENT_KEY],
-    sha(regular(incidentPath)),
-    "INCIDENT_NOT_PINNED"
+    next.code[V3_SECOND],
+    sha(second),
+    "V3_SECOND_INCIDENT_DRIFT"
   );
 
-  const restored = Buffer.from(
-    JSON.stringify({ ...next, code: old.code }) + "\n"
-  );
+  const r = JSON.parse(second.toString("utf8"));
 
   assert(
-    restored.equals(oldBytes),
-    "EXPERIMENT_CONTENT_CHANGED"
+    r.runId === V2.runId &&
+    r.registry === V2.registry &&
+    r.protocol === V2.protocol &&
+    r.status === "ABORTED_BEFORE_SCORING" &&
+    r.scored === false &&
+    r.reusedByV3 === false &&
+    r.persistedCodexRecords === 48 &&
+    r.persistedClaudeRecords === 10 &&
+    Object.keys(r.files).length === 117,
+    "V3_INCIDENT_SCHEMA"
   );
 
   return next;
@@ -287,6 +520,9 @@ const code = () => Object.fromEntries([
   "../../package.json",
   "../../tsconfig.base.json",
   INCIDENT_KEY,
+  "transport-v3.ts",
+  V3_FIRST,
+  V3_SECOND,
 ].map(k => [
   k,
   sha(readFileSync(new URL(k, import.meta.url))),
@@ -462,7 +698,7 @@ if (
   if (args[0] === "--pin-abort") {
     console.log(JSON.stringify({
       status: "ABORTED_BEFORE_SCORING",
-      files: 39,
+      files: { v1: 39, v2: 117 },
       incidentSha256: pinInterruption(true),
     }));
   } else if (args[0] === "--freeze") {
@@ -477,9 +713,10 @@ if (
       verified: true,
       cases: z.cases.length,
       hard: z.cases.filter(c => c.hard).length,
-      parentRegistry: V1.registry,
+      parentRegistries: [V1.registry, V2.registry],
       experimentContentUnchanged: true,
-      armsEffortOnly: true,
+      v1ToV2EffortOnly: true,
+      v2ToV3ArmsUnchanged: true,
       codexEffort: "ultra",
       claudeEffort: "max",
     }));

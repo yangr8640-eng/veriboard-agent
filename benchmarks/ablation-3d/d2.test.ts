@@ -16,7 +16,7 @@ import {
   strictProvider,
   type Audit,
 } from "./provider.ts";
-import { pool } from "./run.ts";
+import { pool, TruncationLedger } from "./run.ts";
 import { inventory } from "../../packages/eco-engine/src/measurement-3d.ts";
 import {
   computeRequestHash,
@@ -28,7 +28,14 @@ import {
   assertArmsDelta,
   preserveExperiment,
 } from "./registry.ts";
-import { play, answer } from "./arms.ts";
+import { play, answer, type Result } from "./arms.ts";
+import {
+  BeforeGenerationError,
+  boundedTransport,
+  dispatch,
+  publicErrorCode,
+  validateRetries,
+} from "./transport-v3.ts";
 
 const lines = (xs: unknown[]) => xs.map(x => JSON.stringify(x)).join("\n");
 const cod = [
@@ -218,6 +225,7 @@ test("Claude original 23-event heartbeat regression", () => {
     thinking: 17,
     rateLimit: 0,
     apiRetry: 0,
+    otherSystem: 2,
   });
 });
 
@@ -260,6 +268,7 @@ test("Claude telemetry whitelist and negative controls", () => {
     thinking: 0,
     rateLimit: 1,
     apiRetry: 1,
+    otherSystem: 0,
   });
 
   const reject = (event: object) => assert.throws(() =>
@@ -279,7 +288,22 @@ test("Claude telemetry whitelist and negative controls", () => {
   reject({ ...pulse, session_id: "foreign" });
   reject({ ...pulse, estimated_tokens: -1 });
   reject({ ...pulse, estimated_tokens_delta: "32" });
-  reject({ ...pulse, subtype: "unknown_progress" });
+  const extraSystem = decodeEvents(
+    "claude",
+    0,
+    lines([
+      claInit,
+      {
+        type: "system",
+        subtype: "unknown_progress",
+        session_id: "s",
+      },
+      claAssistant,
+      claResult,
+    ])
+  );
+
+  assert.equal(extraSystem.telemetry.otherSystem, 1);
   reject({ ...pulse, content: [{ type: "tool_use" }] });
   reject({ ...pulse, tool_result: {} });
   reject({ ...pulse, parent_tool_use_id: "tool" });
@@ -478,7 +502,11 @@ test("Audit binds effort, argv, timeout and telemetry", () => {
       thinking: 211,
       rateLimit: 0,
       apiRetry: 0,
+      otherSystem: 0,
     },
+    finish: "end_turn",
+    transportRetries: 0,
+    retries: [],
   };
 
   verifyExecution(q, "{}", audit);
@@ -541,4 +569,433 @@ test("v1 inheritance and effort-only source delta", () => {
     () => assertArmsDelta(current + current, digest(previous)),
     /EFFORT_EXPRESSION_CARDINALITY/
   );
+});
+
+test("v3 Claude system telemetry before and after init", () => {
+  const system = (subtype: string) => ({
+    type: "system",
+    subtype,
+    session_id: "s",
+  });
+
+  const x = decodeEvents("claude", 0, lines([
+    system("ui_invalidate"),
+    claInit,
+    system("status"),
+    {
+      ...system("api_retry"),
+      error: {
+        type: "overloaded_error",
+        message: "Overloaded",
+      },
+      error_status: 529,
+      attempt: 1,
+    },
+    {
+      type: "assistant",
+      session_id: "s",
+      message: { model: B, content: [] },
+    },
+    {
+      type: "assistant",
+      session_id: "s",
+      message: {
+        model: B,
+        content: [{ type: "redacted_thinking" }],
+      },
+    },
+    system("compact_boundary"),
+    claAssistant,
+    system("ui_invalidate"),
+    claResult,
+  ]));
+
+  assert.equal(x.rawText, "{}");
+  assert.equal(x.finish, "end_turn");
+  assert.equal(x.telemetry.otherSystem, 4);
+  assert.equal(x.telemetry.apiRetry, 1);
+});
+
+test("v3 long Claude stream with 1199 heartbeats", () => {
+  const events = thinkingStream(1199);
+
+  const x = decodeEvents(
+    "claude",
+    0,
+    lines(events)
+  );
+
+  assert.equal(x.telemetry.thinking, 1199);
+  assert.equal(x.telemetry.otherSystem, 2);
+  assert.equal(x.rawText, "{}");
+});
+
+test("v3 terminal errors take precedence over continuation frames", () => {
+  const run = (patch: object) =>
+    decodeEvents("claude", 0, lines([
+      claInit,
+      {
+        type: "user",
+        session_id: "s",
+      },
+      {
+        type: "assistant",
+        session_id: "s",
+        message: {
+          model: "<synthetic>",
+          content: [],
+        },
+      },
+      { ...claResult, ...patch },
+    ]));
+
+  assert.throws(
+    () => run({ is_error: true }),
+    /CLAUDE_RESULT_IS_ERROR/
+  );
+
+  assert.throws(
+    () => run({ num_turns: 2 }),
+    /CLAUDE_RESULT_TURNS_2/
+  );
+
+  assert.throws(
+    () => run({ stop_reason: "pause_turn" }),
+    /CLAUDE_RESULT_STOP_PAUSE_TURN/
+  );
+
+  assert.throws(
+    () => run({ permission_denials: [{}] }),
+    /CLAUDE_PERMISSION_DENIAL/
+  );
+});
+
+test("v3 rejects tools hidden in system telemetry", () => {
+  for (const patch of [
+    { subtype: "task_started", task_id: "x" },
+    { subtype: "status", tool_use_id: "x" },
+    { subtype: "status", nested: { type: "tool_result" } },
+    { subtype: "status", nested: { subagent: {} } },
+    { subtype: "status", parent_tool_use_id: "x" },
+    { subtype: "hook_started", hook_event: "PreToolUse" },
+    { subtype: "status", nested: { web_search_requests: 1 } },
+    { subtype: "init" },
+    { subtype: "status", session_id: "foreign" },
+    { subtype: "hook_response", stdout: "injected context" },
+  ]) {
+    assert.throws(() =>
+      decodeEvents("claude", 0, lines([
+        claInit,
+        {
+          type: "system",
+          session_id: "s",
+          ...patch,
+        },
+        claAssistant,
+        claResult,
+      ]))
+    );
+  }
+});
+
+test("v3 unknown diagnostic labels cannot leak private text", () => {
+  try {
+    decodeEvents("claude", 0, lines([
+      claInit,
+      {
+        type: "private path or arbitrary user message",
+        subtype: "private content",
+        session_id: "s",
+      },
+      claAssistant,
+      claResult,
+    ]));
+
+    assert.fail("EXPECTED_REJECTION");
+  } catch (e) {
+    const code = publicErrorCode(e);
+
+    assert.match(
+      code,
+      /^CLAUDE_EVENT_1_TYPE_UNKNOWN_[A-F0-9]{12}_SUB_UNKNOWN_[A-F0-9]{12}$/
+    );
+
+    assert(!code.includes("PRIVATE"));
+  }
+});
+
+test("v3 retries only before-generation transient failures", async () => {
+  let attempts = 0;
+  const delays: number[] = [];
+
+  const result = await boundedTransport(
+    async () => {
+      attempts++;
+
+      if (attempts < 3) {
+        throw new BeforeGenerationError(
+          "CLAUDE_PREGEN_529",
+          2
+        );
+      }
+
+      return "not JSON";
+    },
+    () => false,
+    async ms => { delays.push(ms); }
+  );
+
+  assert.equal(attempts, 3);
+  assert.equal(result.value, "not JSON");
+  assert.deepEqual(delays, [5000, 15000]);
+  assert.equal(result.retries.length, 2);
+
+  validateRetries(result.retries, "claude");
+
+  assert.throws(() =>
+    validateRetries(result.retries, "codex")
+  );
+});
+
+test("v3 ambiguous failures never trigger outer resampling", async () => {
+  for (const code of [
+    "CLI_TIMEOUT",
+    "CLI_NONZERO_EXIT",
+    "CLI_STDIN",
+    "CLI_OUTPUT_LIMIT",
+    "CLAUDE_RESULT_IS_ERROR",
+    "CLAUDE_RESULT_TURNS_2",
+    "CLAUDE_SESSION",
+    "MODEL_POLICY",
+    "INVALID_JSONL",
+    "CLAUDE_PREGEN_529",
+  ]) {
+    let attempts = 0;
+
+    await assert.rejects(
+      boundedTransport(
+        async () => {
+          attempts++;
+          throw Error(code);
+        },
+        () => false,
+        async () => assert.fail("UNEXPECTED_RETRY")
+      )
+    );
+
+    assert.equal(attempts, 1);
+  }
+});
+
+test("v3 retry limit has exactly three outer attempts", async () => {
+  let attempts = 0;
+
+  await assert.rejects(
+    boundedTransport(
+      async () => {
+        attempts++;
+        throw new BeforeGenerationError(
+          "SPAWN_RESOURCE_UNAVAILABLE"
+        );
+      },
+      () => false,
+      async () => {}
+    ),
+    /TRANSPORT_RETRY_EXHAUSTED/
+  );
+
+  assert.equal(attempts, 3);
+});
+
+test("v3 rejects retry when genuine assistant output was observed", () => {
+  const failure = {
+    ...claResult,
+    is_error: true,
+    api_error_status: 529,
+    usage: {
+      input_tokens: 0,
+      output_tokens: 0,
+      cache_read_input_tokens: 0,
+      cache_creation_input_tokens: 0,
+    },
+    modelUsage: {},
+  };
+
+  const synthetic = {
+    type: "assistant",
+    session_id: "s",
+    is_api_error_message: true,
+    message: {
+      model: "<synthetic>",
+      content: [{ type: "text", text: "error" }],
+    },
+  };
+
+  assert.throws(
+    () => decodeEvents(
+      "claude",
+      1,
+      lines([claInit, synthetic, failure])
+    ),
+    BeforeGenerationError
+  );
+
+  assert.throws(
+    () => decodeEvents(
+      "claude",
+      1,
+      lines([claInit, claAssistant, failure])
+    ),
+    /CLAUDE_RESULT_IS_ERROR/
+  );
+
+  assert.throws(
+    () => decodeEvents(
+      "claude",
+      1,
+      lines([
+        claInit,
+        {
+          type: "system",
+          subtype: "thinking_tokens",
+          estimated_tokens: 100,
+          estimated_tokens_delta: 100,
+          session_id: "s",
+        },
+        synthetic,
+        failure,
+      ])
+    ),
+    /CLAUDE_RESULT_IS_ERROR/
+  );
+});
+
+test("v3 max_tokens preserves genuine response and invalidates candidate", () => {
+  const r = decodeEvents(
+    "claude",
+    0,
+    lines([
+      claInit,
+      claAssistant,
+      { ...claResult, stop_reason: "max_tokens" },
+    ])
+  );
+
+  assert.equal(r.finish, "max_tokens");
+  assert.equal(r.rawText, "{}");
+
+  const ledger = new TruncationLedger();
+  const h = digest("synthetic-truncated");
+
+  ledger.record(h, "输入", r.rawText);
+
+  const z: Result = {
+    id: "S01",
+    arm: "E",
+    s: 1,
+    a: answer("HOLD"),
+    drafts: [answer("HOLD"), null],
+    calls: [
+      {
+        hash: digest("first"),
+        promptChars: 0,
+        outputChars: 0,
+        estTokens: 0,
+      },
+      {
+        hash: h,
+        promptChars: 2,
+        outputChars: 0,
+        estTokens: 2,
+      },
+    ],
+  };
+
+  assert.deepEqual(ledger.restoreAccounting([z]), [h]);
+  assert.equal(z.calls[1]!.outputChars, 2);
+  assert.equal(z.calls[1]!.estTokens, 3);
+  assert.equal(z.drafts[1], null);
+
+  assert.throws(() =>
+    ledger.restoreAccounting([{ ...z, arm: "D" }])
+  );
+});
+
+test("v3 request scheduling preserves global and Claude limits", async () => {
+  let active = 0;
+  let claudeActive = 0;
+  let peak = 0;
+  let claudePeak = 0;
+  let codexDuringClaude = false;
+
+  const jobs = [
+    ...Array.from({ length: 6 }, () => request("claude")),
+    ...Array.from({ length: 12 }, () => request("codex")),
+  ];
+
+  const output = await dispatch(
+    jobs,
+    4,
+    async q => {
+      active++;
+
+      if (q.providerId === "claude") {
+        claudeActive++;
+      } else if (claudeActive === 2) {
+        codexDuringClaude = true;
+      }
+
+      peak = Math.max(peak, active);
+      claudePeak = Math.max(claudePeak, claudeActive);
+
+      await new Promise<void>(resolve =>
+        setTimeout(resolve, q.providerId === "claude" ? 15 : 2)
+      );
+
+      if (q.providerId === "claude") claudeActive--;
+      active--;
+
+      return q.providerId;
+    },
+    async (q, ask) => ask(q)
+  );
+
+  assert.equal(peak, 4);
+  assert.equal(claudePeak, 2);
+  assert.equal(codexDuringClaude, true);
+  assert.deepEqual(output, jobs.map(q => q.providerId));
+});
+
+test("v3 dispatch preserves the primary failure", async () => {
+  let calls = 0;
+
+  await assert.rejects(
+    dispatch(
+      Array.from({ length: 12 }, () => request("claude")),
+      4,
+      async () => {
+        calls++;
+
+        if (calls === 1) {
+          throw Error("CLAUDE_RESULT_TURNS_2");
+        }
+
+        await new Promise<void>(resolve => setTimeout(resolve, 5));
+        return "{}";
+      },
+      async (q, ask) => ask(q)
+    ),
+    /CLAUDE_RESULT_TURNS_2/
+  );
+
+  assert(calls <= 2);
+});
+
+test("v3 session persistence is disabled", () => {
+  const c = invocation(request("claude"));
+
+  assert(c.argv.includes("--no-session-persistence"));
+  assert(!c.argv.includes("--safe-mode"));
+  assert.equal(c.argv[c.argv.indexOf("--effort") + 1], "max");
+  assert.equal(c.argv[c.argv.indexOf("--tools") + 1], "");
 });

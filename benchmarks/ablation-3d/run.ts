@@ -27,6 +27,7 @@ import {
   generate,
   load,
   V1,
+  V2,
   pinInterruption,
   type Case,
 } from "./registry.ts";
@@ -40,6 +41,12 @@ import {
   TIMEOUT_MS,
   type Audit,
 } from "./provider.ts";
+import {
+  dispatch,
+  TRANSPORT_POLICY,
+  emptyTelemetry,
+  publicErrorCode,
+} from "./transport-v3.ts";
 
 const encoded = (v: unknown) => json(v) + "\n";
 function put(p: string, v: unknown) {
@@ -77,10 +84,21 @@ function preflight(
 
   checkFrozenCode(false, "verify");
 
-  assert.notEqual(protocol, V1.protocol, "V2_PROTOCOL_REQUIRED");
-  assert.notEqual(registry, V1.registry, "V2_REGISTRY_REQUIRED");
+  for (const parent of [V1, V2]) {
+    assert.notEqual(
+      protocol,
+      parent.protocol,
+      "V3_PROTOCOL_REQUIRED"
+    );
 
-  git("merge-base", "--is-ancestor", V1.protocol, protocol);
+    assert.notEqual(
+      registry,
+      parent.registry,
+      "V3_REGISTRY_REQUIRED"
+    );
+
+    git("merge-base", "--is-ancestor", parent.protocol, protocol);
+  }
   git("merge-base", "--is-ancestor", protocol, "HEAD");
 
   if (live) {
@@ -112,6 +130,8 @@ function preflight(
     "fixtures/ablation-3d/v1/registry.sha256",
     "fixtures/ablation-3d/v2/registry.json",
     "fixtures/ablation-3d/v2/registry.sha256",
+    "fixtures/ablation-3d/v3/registry.json",
+    "fixtures/ablation-3d/v3/registry.sha256",
   ];
 
   for (const p of paths) {
@@ -168,6 +188,60 @@ export async function pool<T, R>(xs: T[], n: number, f: (x: T) => Promise<R>) {
   return result;
 }
 
+export class TruncationLedger {
+  private readonly entries = new Map<string, {
+    outputChars: number;
+    estTokens: number;
+  }>();
+
+  record(
+    hash: string,
+    prompt: string,
+    rawText: string
+  ): void {
+    assert(!this.entries.has(hash), "V3_DUPLICATE_TRUNCATION");
+
+    this.entries.set(hash, {
+      outputChars: [...rawText].length,
+      estTokens:
+        Math.ceil(Buffer.byteLength(prompt, "utf8") / 3) +
+        Math.ceil(Buffer.byteLength(rawText, "utf8") / 3),
+    });
+  }
+
+  restoreAccounting(results: Result[]): string[] {
+    const seen = new Set<string>();
+
+    for (const result of results) {
+      for (const [i, call] of result.calls.entries()) {
+        const real = this.entries.get(call.hash);
+
+        if (!real) continue;
+
+        assert(
+          result.arm === "E" &&
+          i === 1 &&
+          result.drafts[i] === null &&
+          !seen.has(call.hash),
+          "V3_TRUNCATION_BINDING"
+        );
+
+        call.outputChars = real.outputChars;
+        call.estTokens = real.estTokens;
+        seen.add(call.hash);
+      }
+    }
+
+    assert.equal(
+      seen.size,
+      this.entries.size,
+      "V3_TRUNCATION_UNACCOUNTED"
+    );
+
+    return [...seen].sort();
+  }
+}
+
 export async function batch(
   cs: Case[],
   mode: "live" | "replay",
@@ -184,10 +258,15 @@ export async function batch(
     hits: 0,
   };
 
-  const telemetry = {
-    thinking: 0,
-    rateLimit: 0,
-    apiRetry: 0,
+  const telemetry = emptyTelemetry();
+
+  const truncations = new TruncationLedger();
+
+  const transport = {
+    retries: 0,
+    retryApiEvents: 0,
+    codexRetries: 0,
+    claudeRetries: 0,
   };
 
   const usage = {
@@ -233,7 +312,10 @@ export async function batch(
         cacheDir: rec,
         timeoutMs: TIMEOUT_MS,
         providerImpl: mode === "live"
-          ? strictProvider(a => put(ap, a))
+          ? strictProvider(
+              a => put(ap, a),
+              () => stopped
+            )
           : async () => {
               throw Error("FORBIDDEN_REPLAY_PROVIDER");
             },
@@ -297,7 +379,32 @@ export async function batch(
 
       verifyExecution(q, r.rawText, audit);
 
-      for (const k of ["thinking", "rateLimit", "apiRetry"] as const) {
+      transport.retries += audit.transportRetries;
+
+      transport.retryApiEvents += audit.retries.reduce(
+        (n, item) => n + item.internalApiRetries,
+        0
+      );
+
+      if (p === "codex") {
+        transport.codexRetries += audit.transportRetries;
+      } else {
+        transport.claudeRetries += audit.transportRetries;
+      }
+
+      assert(
+        Object.values(transport).every(
+          n => Number.isSafeInteger(n) && n >= 0
+        ),
+        "TRANSPORT_TOTAL_INVALID"
+      );
+
+      for (const k of [
+        "thinking",
+        "rateLimit",
+        "apiRetry",
+        "otherSystem",
+      ] as const) {
         telemetry[k] += audit.telemetry[k];
         assert(Number.isSafeInteger(telemetry[k]));
       }
@@ -325,11 +432,36 @@ export async function batch(
           provider: p,
           reasoningEffort: cfg.effort,
           latencyMs: r.latencyMs,
+          finish: audit.finish,
+          transportRetries: audit.transportRetries,
         }));
+      }
+
+      if (audit.finish === "max_tokens") {
+        assert(
+          p === "claude" &&
+          /^vb3d-[FRS]0[1-8]-E-blind$/.test(q.purpose),
+          "V3_TRUNCATION_SCOPE"
+        );
+
+        truncations.record(h, q.prompt, r.rawText);
+
+        // 保留真实缓存，只将失效候选隔离于仲裁输入。
+        return "";
       }
 
       return r.rawText;
     } catch (e) {
+      if (!stopped) {
+        console.error(JSON.stringify({
+          event: "REQUEST_FAILURE",
+          provider: p,
+          requestHash: h,
+          code: publicErrorCode(e),
+          persistedCalls: counts.live,
+        }));
+      }
+
       stopped = true;
       throw e;
     }
@@ -342,10 +474,28 @@ export async function batch(
     }))
     .sort((a, b) => a.order < b.order ? -1 : 1);
 
-  const zs = await pool(
+  const zs = await dispatch(
     jobs,
     n,
-    ({ c, arm, s }) => play(c.id, c.x, arm, s, ask)
+    ask,
+    ({ c, arm, s }, scheduledAsk) =>
+      play(c.id, c.x, arm, s, scheduledAsk),
+    () => {
+      stopped = true;
+    }
+  );
+
+  const truncatedHashes = truncations.restoreAccounting(zs);
+
+  assert.equal(
+    transport.codexRetries + transport.claudeRetries,
+    transport.retries,
+    "TRANSPORT_RETRY_TOTAL"
+  );
+
+  assert(
+    transport.retries <= 672,
+    "TRANSPORT_RETRY_BOUND"
   );
 
   validate(cs, zs);
@@ -359,7 +509,15 @@ export async function batch(
 
   assert.equal(Object.keys(files).length, 672);
 
-  return { zs, files, counts, telemetry, usage };
+  return {
+    zs,
+    files,
+    counts,
+    telemetry,
+    usage,
+    transport,
+    truncatedHashes,
+  };
 }
 
 export async function summarize(cs: Case[], zs: Result[]) {
@@ -414,10 +572,11 @@ async function main() {
     const runId = randomUUID();
     put(start, {
       version: 1,
-      batch: "v2",
-      parentAbortedRun: V1.runId,
-      parentRegistry: V1.registry,
+      batch: "v3",
+      parentAbortedRuns: [V1.runId, V2.runId],
+      parentRegistries: [V1.registry, V2.registry],
       reasoningEffort: EFFORT,
+      transportPolicy: TRANSPORT_POLICY,
       timeoutMs: TIMEOUT_MS,
       runId,
       registry,
@@ -431,12 +590,28 @@ async function main() {
   const begin = regular(start), info = JSON.parse(begin.toString("utf8"));
   assert(info.registry === registry && info.protocol === protocol && info.version === 1 && typeof info.runId === "string");
   assert(
-    info.batch === "v2" &&
-    info.parentAbortedRun === V1.runId &&
-    info.parentRegistry === V1.registry &&
-    info.runId !== V1.runId &&
-    info.timeoutMs === TIMEOUT_MS,
+    info.batch === "v3" &&
+    ![V1.runId, V2.runId].includes(info.runId) &&
+    info.timeoutMs === TIMEOUT_MS &&
+    Number.isInteger(info.concurrency) &&
+    info.concurrency >= 1 &&
+    info.concurrency <= TRANSPORT_POLICY.globalLimit,
     "BATCH_LINEAGE_MISMATCH"
+  );
+  assert.deepEqual(
+    info.parentAbortedRuns,
+    [V1.runId, V2.runId],
+    "BATCH_PARENT_RUNS"
+  );
+  assert.deepEqual(
+    info.parentRegistries,
+    [V1.registry, V2.registry],
+    "BATCH_PARENT_REGISTRIES"
+  );
+  assert.deepEqual(
+    info.transportPolicy,
+    TRANSPORT_POLICY,
+    "TRANSPORT_POLICY_DRIFT"
   );
   assert.deepEqual(
     info.reasoningEffort,
@@ -460,6 +635,16 @@ async function main() {
       first.usage,
       "LIVE_REPLAY_USAGE_DRIFT"
     );
+    assert.deepEqual(
+      check.transport,
+      first.transport,
+      "LIVE_REPLAY_TRANSPORT_DRIFT"
+    );
+    assert.deepEqual(
+      check.truncatedHashes,
+      first.truncatedHashes,
+      "LIVE_REPLAY_TRUNCATION_DRIFT"
+    );
   }
   const { ledger: trials, stats } = await summarize(cs, first.zs);
   if (live) put(ledger, trials);
@@ -476,11 +661,15 @@ async function main() {
     registry,
     files,
     recording: {
-      batch: "v2",
+      batch: "v3",
       effort: EFFORT,
       timeoutMs: TIMEOUT_MS,
       telemetry: first.telemetry,
       usage: first.usage,
+      transport: first.transport,
+      truncatedHashes: first.truncatedHashes,
+      claudeLimit: TRANSPORT_POLICY.claudeLimit,
+      logicalRequests: 336,
     },
     ...stats,
   };
@@ -500,13 +689,17 @@ async function main() {
   writeFileSync(join(out, "report.md"), md + "\n");
   console.log(JSON.stringify({
     verified: true,
-    batch: "v2",
+    batch: "v3",
     runId: info.runId,
     ...first.counts,
     effort: EFFORT,
     timeoutMs: TIMEOUT_MS,
     telemetry: first.telemetry,
     usage: first.usage,
+    transport: first.transport,
+    logicalRequests: 336,
+    outerAttempts: 336 + first.transport.retries,
+    truncatedClaudeCandidates: first.truncatedHashes.length,
     seal,
     reportSha256: hash(md + "\n"),
     budgetMet: study.budget.filter(x => x.met).length,
@@ -514,9 +707,17 @@ async function main() {
   }));
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
   await main().catch(e => {
-    const code = /^[A-Z][A-Z0-9_]{2,}/.exec(e instanceof Error ? e.message : "")?.[0] ?? "VERIFICATION_FAILED";
-    console.error(JSON.stringify({ verified: false, code }));
+    console.error(JSON.stringify({
+      verified: false,
+      batch: "v3",
+      code: publicErrorCode(e),
+    }));
+
     process.exitCode = 1;
   });
+}
