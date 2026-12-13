@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import type { LlmRequest } from "../../packages/llm-gateway/src/index.ts";
 
 export const TRANSPORT_POLICY = Object.freeze({
-  version: 3,
+  version: 4,
   globalLimit: 4,
   claudeLimit: 2,
   retryDelaysMs: Object.freeze([5000, 15000]),
@@ -12,6 +12,14 @@ export const TRANSPORT_POLICY = Object.freeze({
   timeoutMs: 1_800_000,
   maxTokensPolicy: "invalidate_without_resampling",
   continuationPolicy: "reject",
+
+  codexDisabledFeatures: Object.freeze([
+    "shell_tool",
+    "multi_agent",
+  ] as const),
+
+  codexReconnectPolicy: "successful_turn_only",
+  codexOuterRetryPolicy: "pre_spawn_resource_failure_only",
 } as const);
 
 export interface TelemetryCounts {
@@ -96,6 +104,28 @@ const knownTags = new Set([
   "pause_turn",
   "refusal",
   "success",
+  "thread.started",
+  "turn.started",
+  "turn.completed",
+  "turn.failed",
+  "item.started",
+  "item.updated",
+  "item.completed",
+  "agent_message",
+  "reasoning",
+  "command_execution",
+  "web_search",
+  "mcp_tool_call",
+  "file_change",
+  "collab_tool_call",
+  "dynamic_tool_call",
+  "function_call",
+  "computer_use",
+  "image_generation",
+  "plan_update",
+  "error_message",
+  "todo_list",
+  "warning",
 ]);
 
 export function safeTag(value: unknown): string {
@@ -104,7 +134,7 @@ export function safeTag(value: unknown): string {
   if (typeof value !== "string") return "INVALID";
 
   if (knownTags.has(value)) {
-    return value.toUpperCase();
+    return value.toUpperCase().replaceAll(".", "_");
   }
 
   // 未知字段绝不直接拼入诊断日志。
@@ -127,7 +157,7 @@ export function publicErrorCode(e: unknown): string {
   const first = e.message.split(/\r?\n/, 1)[0] ?? "";
 
   if (
-    /^(?:CLAUDE|CODEX|CLI|V3|AUDIT|CACHE|BATCH|MODEL|REPLAY|TRANSPORT|PROTOCOL|REGISTRY|LIVE|USAGE|REQUEST|INVALID|FORBIDDEN|UNSAFE|MISSING|SECRET|SIGNED|EFFORT|TIMEOUT|TEMP|DUPLICATE|PUBLISHED|PUSH|HEAD|STATISTICAL|EXPERIMENT|UNCHANGED|ARMS|INCIDENT|TRIAL|BUNDLE|SEAL|INDEX|RECORD|REPOSITORY|PINS|PATH|V1|V2)_[A-Z0-9_]{1,150}$/.test(first)
+    /^(?:CLAUDE|CODEX|CLI|V3|V4|AUDIT|CACHE|BATCH|MODEL|REPLAY|TRANSPORT|PROTOCOL|REGISTRY|LIVE|USAGE|REQUEST|INVALID|FORBIDDEN|UNSAFE|MISSING|SECRET|SIGNED|EFFORT|TIMEOUT|TEMP|DUPLICATE|PUBLISHED|PUSH|HEAD|STATISTICAL|EXPERIMENT|UNCHANGED|ARMS|INCIDENT|TRIAL|BUNDLE|SEAL|INDEX|RECORD|REPOSITORY|PINS|PATH|V1|V2)_[A-Z0-9_]{1,150}$/.test(first)
   ) {
     return first;
   }
@@ -339,6 +369,290 @@ export function acceptTelemetry(
   }
 
   return true;
+}
+
+export function codexEventError(
+  e: EventObject,
+  index: number
+): Error {
+  const item = isObject(e.item) ? e.item : undefined;
+
+  return Error(
+    `CODEX_EVENT_${index}_TYPE_${safeTag(e.type)}` +
+    `_ITEM_${safeTag(item?.type)}`
+  );
+}
+
+/**
+ * 仅识别本轮已观测到的 Codex 内部重连通知。
+ * 不读取或保存通知消息中的 URL、代理地址、账户信息。
+ */
+export function isCodexReconnect(e: EventObject): boolean {
+  if (
+    e.type !== "error" ||
+    typeof e.message !== "string"
+  ) {
+    return false;
+  }
+
+  // 实测 reconnect 事件仅有 type、message。
+  // 禁止通过附加 item、tool、command 等字段绕过检查。
+  const keys = Object.keys(e).sort();
+
+  if (
+    keys.length !== 2 ||
+    keys[0] !== "message" ||
+    keys[1] !== "type"
+  ) {
+    return false;
+  }
+
+  const message = e.message.trim();
+
+  return /^Reconnecting\.\.\.(?:[ \t]+(?:waiting for network|\d+\/\d+)(?:[ \t]*\([^\r\n]*\))?)?$/i
+    .test(message);
+}
+
+function assertCodexPayload(
+  value: unknown,
+  depth = 0
+): void {
+  assert(depth <= 32, "CODEX_EVENT_DEPTH");
+
+  if (value === null || typeof value !== "object") return;
+
+  if (Array.isArray(value)) {
+    for (const child of value) {
+      assertCodexPayload(child, depth + 1);
+    }
+    return;
+  }
+
+  for (const [key, child] of Object.entries(value)) {
+    const k = normalized(key);
+
+    assert(
+      ![
+        "command",
+        "commands",
+        "commandexecution",
+        "tool",
+        "toolcall",
+        "toolcalls",
+        "toolname",
+        "tooluseid",
+        "toolresult",
+        "functioncall",
+        "functioncalls",
+        "mcptoolcall",
+        "collabtoolcall",
+        "dynamictoolcall",
+        "filechange",
+        "filechanges",
+        "subagent",
+        "subagents",
+        "agentid",
+        "websearch",
+        "webfetch",
+      ].includes(k),
+      "CODEX_TOOL_PAYLOAD"
+    );
+
+    if (
+      ["type", "subtype", "event", "kind"].includes(k) &&
+      typeof child === "string"
+    ) {
+      const tag = normalized(child);
+
+      assert(
+        !/(?:commandexecution|toolcall|tooluse|toolresult|functioncall|filechange|websearch|webfetch|subagent|computeruse|imagegeneration)/.test(tag),
+        "CODEX_TOOL_EVENT"
+      );
+    }
+
+    assertCodexPayload(child, depth + 1);
+  }
+}
+
+const CODEX_ITEM_EVENTS = new Set([
+  "item.started",
+  "item.updated",
+  "item.completed",
+]);
+
+const CODEX_CONTENT_TYPES = new Set([
+  "reasoning",
+  "agent_message",
+]);
+
+export function decodeCodexTurn(
+  ev: readonly EventObject[],
+  exit: number | null,
+  telemetry: TelemetryCounts
+): {
+  text: string;
+  usage: Record<string, number>;
+} {
+  const last = ev.at(-1);
+
+  // 终态优先。任何失败终态都不具备回答录制资格。
+  if (last?.type === "turn.failed") {
+    throw Error("CODEX_TURN_FAILED");
+  }
+
+  assert.equal(exit, 0, "CLI_EXIT");
+
+  assert(
+    last && last.type === "turn.completed",
+    "CODEX_TURN_INCOMPLETE"
+  );
+
+  assert(
+    ev.length >= 4 &&
+    ev[0]?.type === "thread.started" &&
+    ev[1]?.type === "turn.started",
+    "CODEX_LIFECYCLE"
+  );
+
+  const threadId = ev[0]!.thread_id;
+
+  assert(
+    typeof threadId === "string" &&
+    threadId.trim().length > 0,
+    "CODEX_THREAD_ID"
+  );
+
+  const itemTypes = new Map<string, string>();
+  const completedIds = new Set<string>();
+
+  const finalMessages: string[] = [];
+
+  for (let i = 0; i < ev.length; i++) {
+    const e = ev[i]!;
+
+    if (Object.hasOwn(e, "thread_id")) {
+      assert.equal(
+        e.thread_id,
+        threadId,
+        "CODEX_THREAD_MISMATCH"
+      );
+    }
+
+    try {
+      assertNoExecution(e);
+      assertCodexPayload(e);
+    } catch {
+      throw codexEventError(e, i);
+    }
+
+    if (i === 0 || i === 1 || i === ev.length - 1) {
+      if (Object.hasOwn(e, "item")) {
+        throw codexEventError(e, i);
+      }
+      continue;
+    }
+
+    if (isCodexReconnect(e)) {
+      telemetry.apiRetry++;
+      continue;
+    }
+
+    if (
+      typeof e.type !== "string" ||
+      !CODEX_ITEM_EVENTS.has(e.type) ||
+      !isObject(e.item)
+    ) {
+      throw codexEventError(e, i);
+    }
+
+    const item = e.item;
+
+    if (
+      typeof item.type !== "string" ||
+      !CODEX_CONTENT_TYPES.has(item.type)
+    ) {
+      throw codexEventError(e, i);
+    }
+
+    // 已提供 ID 时，禁止同一 ID 在不同类型之间切换，
+    // 禁止 completed 后继续更新或再次完成。
+    if (Object.hasOwn(item, "id")) {
+      const id = item.id;
+
+      assert(
+        typeof id === "string" && id.length > 0,
+        "CODEX_ITEM_ID"
+      );
+
+      const previous = itemTypes.get(id);
+
+      assert(
+        previous === undefined || previous === item.type,
+        "CODEX_ITEM_TYPE_CHANGED"
+      );
+
+      assert(
+        !completedIds.has(id),
+        "CODEX_ITEM_AFTER_COMPLETION"
+      );
+
+      itemTypes.set(id, item.type);
+
+      if (e.type === "item.completed") {
+        completedIds.add(id);
+      }
+    }
+
+    if (e.type === "item.updated") {
+      telemetry.otherSystem++;
+    }
+
+    if (
+      e.type === "item.completed" &&
+      item.type === "agent_message"
+    ) {
+      assert.equal(
+        typeof item.text,
+        "string",
+        "CODEX_FINAL_TEXT_TYPE"
+      );
+
+      finalMessages.push(item.text as string);
+    }
+  }
+
+  assert.equal(
+    finalMessages.length,
+    1,
+    "CODEX_FINAL_COUNT"
+  );
+
+  const u = last.usage;
+
+  assert(isObject(u), "CODEX_USAGE");
+
+  const fields = {
+    input: "input_tokens",
+    output: "output_tokens",
+    cacheRead: "cached_input_tokens",
+    cacheWrite: "cache_write_input_tokens",
+    reasoning: "reasoning_output_tokens",
+  } as const;
+
+  const usage: Record<string, number> = {};
+
+  for (const [name, key] of Object.entries(fields)) {
+    const n = u[key];
+
+    assert(isCount(n), "CODEX_USAGE_VALUE");
+
+    usage[name] = n;
+  }
+
+  return {
+    text: finalMessages[0]!,
+    usage,
+  };
 }
 
 /**

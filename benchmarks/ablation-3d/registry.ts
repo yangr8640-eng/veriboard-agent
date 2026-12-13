@@ -29,7 +29,7 @@ import type { Live } from "../stress-3c/src/live.ts";
 import { answer, audited, sha, type Answer, type Input } from "./arms.ts";
 
 export const RUN = "e5875847-13d3-43cd-b8f4-417fe620bf8a",
-  root = fileURLToPath(new URL("../../fixtures/ablation-3d/v3/", import.meta.url)),
+  root = fileURLToPath(new URL("../../fixtures/ablation-3d/v4/", import.meta.url)),
   hard = ["F03", "F04", "R01", "R02", "R03", "S02", "S06", "S07"];
 
 export type Case = {
@@ -87,9 +87,43 @@ const V3_FIRST =
 const V3_SECOND =
   "../../fixtures/ablation-3d/v3/v2-abort.json";
 
+export const V3 = Object.freeze({
+  protocol: "9b7bd3eecfa5147da29b14308900be4e966b223e",
+  registry: "2a95e900df7d33c004fe8bd7cfa4e473d3288e489c73feac508933f773999744",
+  runId: "4c361507-7186-4404-974b-2137e2183c2c",
+  startedAt: "2026-12-13T14:34:02.485Z",
+});
+
+const SECOND_INCIDENT_SHA =
+  "ec74163caeaad37d383e1b924107c786bfe6a0eaff7ebc46401b2193b927dfc0";
+
+const V3_FAILED_REQUEST =
+  "3f70c0a36885d8cff71069e65cbac959278811393283dc70f184065f2aa1cc4f";
+
+const thirdRoot = fileURLToPath(
+  new URL("../../fixtures/ablation-3d/v3/", import.meta.url)
+);
+
+const thirdInterrupted = resolve(fileURLToPath(
+  new URL(
+    "../../fixtures/ablation-3d-llm-cache/v3/",
+    import.meta.url
+  )
+));
+
+const V4_FIRST =
+  "../../fixtures/ablation-3d/v4/v1-abort.json";
+
+const V4_SECOND =
+  "../../fixtures/ablation-3d/v4/v2-abort.json";
+
+const V4_THIRD =
+  "../../fixtures/ablation-3d/v4/v3-abort.json";
+
 const CHANGE_ALLOWLIST = new Set([
   "registry.ts",
   "provider.ts",
+  "transport-v3.ts",
   "run.ts",
   "d2.test.ts",
   "../../packages/eco-engine/src/measurement-3d.ts",
@@ -236,7 +270,7 @@ function pinFirstInterruption(create = false): string {
   return sha(bytes);
 }
 
-export function pinInterruption(create = false) {
+function pinPreviousInterruptions(create = false) {
   const first = pinFirstInterruption(create);
 
   assert.equal(
@@ -394,18 +428,253 @@ export function pinInterruption(create = false) {
   };
 }
 
+export function pinInterruption(create = false) {
+  const previous = pinPreviousInterruptions(create);
+
+  assert.equal(
+    previous.v1,
+    FIRST_INCIDENT_SHA,
+    "V1_INCIDENT_DRIFT"
+  );
+
+  assert.equal(
+    previous.v2,
+    SECOND_INCIDENT_SHA,
+    "V2_INCIDENT_DRIFT"
+  );
+
+  for (const [name, expected] of [
+    ["v1-abort.json", FIRST_INCIDENT_SHA],
+    ["v2-abort.json", SECOND_INCIDENT_SHA],
+  ] as const) {
+    const old = regular(join(thirdRoot, name));
+    const copied = regular(join(root, name));
+
+    assert.equal(sha(old), expected, "V3_PARENT_INCIDENT_DRIFT");
+
+    assert(
+      copied.equals(old),
+      "V4_PARENT_INCIDENT_COPY_DRIFT"
+    );
+  }
+
+  const dir = thirdInterrupted;
+
+  for (const path of [
+    dir + ".sha256",
+    join(dir, "index.json"),
+    join(dir, "trials.json"),
+  ]) {
+    assert(!existsSync(path), "V3_UNEXPECTED_FINALIZATION");
+  }
+
+  const files = inventory(dir);
+
+  const start = JSON.parse(
+    regular(join(dir, "start.json")).toString("utf8")
+  );
+
+  assert.equal(start.batch, "v3");
+  assert.equal(start.runId, V3.runId);
+  assert.equal(start.startedAt, V3.startedAt);
+  assert.equal(start.protocol, V3.protocol);
+  assert.equal(start.registry, V3.registry);
+  assert.equal(start.transportPolicy?.version, 3);
+  assert.equal(start.transportPolicy?.claudeLimit, 2);
+  assert.equal(start.timeoutMs, 1_800_000);
+
+  assert.deepEqual(
+    start.parentAbortedRuns,
+    [V1.runId, V2.runId]
+  );
+
+  assert.deepEqual(
+    start.parentRegistries,
+    [V1.registry, V2.registry]
+  );
+
+  assert.deepEqual(
+    start.reasoningEffort,
+    { codex: "ultra", claude: "max" }
+  );
+
+  const expected = new Set(["start.json"]);
+  const seen = new Set<string>();
+
+  let codex = 0;
+  let claude = 0;
+  let claudeApiRetries = 0;
+
+  for (const path of Object.keys(files)) {
+    if (!path.startsWith("records/")) continue;
+
+    const match =
+      /^records\/vb3d-[FRS]0[1-8]-((?:B|D|E)-p1|D_self-(?:p1|review)|E-blind)\/([a-f0-9]{64})\.json$/
+        .exec(path);
+
+    assert(match, "V3_UNEXPECTED_PROVIDER_RECORD");
+
+    const stage = match[1]!;
+    const h = match[2]!;
+
+    assert(!seen.has(h), "V3_DUPLICATE_HASH");
+    assert.notEqual(h, V3_FAILED_REQUEST, "V3_FAILED_REQUEST_PRESENT");
+
+    seen.add(h);
+
+    const auditPath = `audit/${h}.json`;
+
+    const a = JSON.parse(
+      regular(join(dir, auditPath)).toString("utf8")
+    );
+
+    const isClaude = stage === "E-blind";
+
+    assert.equal(a.hash, h);
+
+    assert.equal(
+      a.model,
+      isClaude ? "claude-opus-5-5" : "gpt-6.3-astra"
+    );
+
+    assert.equal(
+      a.reasoningEffort,
+      isClaude ? "max" : "ultra"
+    );
+
+    assert.equal(a.exitCode, 0);
+    assert.equal(a.toolEvents, 0);
+    assert.equal(a.timeoutMs, 1_800_000);
+
+    assert.equal(
+      a.finish,
+      isClaude ? "end_turn" : "turn_completed",
+      "V3_FINISH_DRIFT"
+    );
+
+    assert(
+      /^[a-f0-9]{64}$/.test(a.responseSha256),
+      "V3_RESPONSE_DIGEST"
+    );
+
+    assert(
+      /^[a-f0-9]{64}$/.test(a.argvSha256),
+      "V3_ARGV_DIGEST"
+    );
+
+    assert(
+      Number.isSafeInteger(a.telemetry?.apiRetry) &&
+      a.telemetry.apiRetry >= 0,
+      "V3_TELEMETRY_DRIFT"
+    );
+
+    if (isClaude) {
+      claude++;
+      claudeApiRetries += a.telemetry.apiRetry;
+    } else {
+      codex++;
+    }
+
+    expected.add(path);
+    expected.add(auditPath);
+  }
+
+  assert.equal(codex, 23);
+  assert.equal(claude, 2);
+  assert.equal(claudeApiRetries, 2);
+  assert.equal(seen.size, 25);
+  assert.equal(Object.keys(files).length, 51);
+
+  assert.deepEqual(
+    Object.keys(files).sort(),
+    [...expected].sort(),
+    "V3_FILE_SET"
+  );
+
+  const receipt = {
+    schemaVersion: 1,
+    ...V3,
+
+    status: "ABORTED_BEFORE_SCORING",
+
+    observedFailure: {
+      provider: "codex",
+      requestHash: V3_FAILED_REQUEST,
+      caseId: "S01",
+      arm: "E",
+      stage: "p1",
+      sampleId: 1,
+      code: "CODEX_TOOL_OR_ERROR",
+      persistedCallsAtFailure: 22,
+    },
+
+    exactTrigger: "NOT_PRESERVED",
+
+    independentlyReproducedParserDefect:
+      "codex_error_reconnecting_notification",
+
+    plannedRequests: 336,
+    persistedCodexRecords: codex,
+    persistedClaudeRecords: claude,
+    persistedClaudeApiRetryEvents: claudeApiRetries,
+
+    scored: false,
+    reusedByV4: false,
+
+    parentIncidentSha256: {
+      v1: previous.v1,
+      v2: previous.v2,
+    },
+
+    effort: {
+      codex: "ultra",
+      claude: "max",
+    },
+
+    files,
+  };
+
+  const bytes = Buffer.from(
+    JSON.stringify(receipt, null, 2) + "\n"
+  );
+
+  privacy(bytes);
+
+  const dest = join(root, "v3-abort.json");
+
+  if (create && !existsSync(dest)) {
+    mkdirSync(root, { recursive: true });
+    writeFileSync(dest, bytes, { flag: "wx" });
+  }
+
+  assert(
+    regular(dest).equals(bytes),
+    "V3_INTERRUPTION_RECEIPT_DRIFT"
+  );
+
+  return {
+    ...previous,
+    v3: sha(bytes),
+  };
+}
+
 export function preserveExperiment<T extends {
   code: Record<string, string>;
 }>(next: T): T {
   const parents = [
     { dir: previousRoot, pin: V1.registry },
     { dir: secondRoot, pin: V2.registry },
+    { dir: thirdRoot, pin: V3.registry },
   ];
 
   const old = parents.map(({ dir, pin }) => {
     const bytes = regular(join(dir, "registry.json"));
 
-    assert.equal(sha(bytes), pin, "PARENT_REGISTRY_DRIFT");
+    assert.equal(
+      sha(bytes),
+      pin,
+      "PARENT_REGISTRY_DRIFT"
+    );
 
     assert.equal(
       regular(join(dir, "registry.sha256")).toString("utf8"),
@@ -417,7 +686,8 @@ export function preserveExperiment<T extends {
       code: Record<string, string>;
     };
 
-    // 除 code 字段以外，必须分别恢复 v1 和 v2 的原始完整字节。
+    // 逐个父版本恢复原始字节，证明输入、真值、
+    // 场景次序、Hard-8、估算公式及统计参数未修改。
     const restored = Buffer.from(
       JSON.stringify({
         ...next,
@@ -435,20 +705,21 @@ export function preserveExperiment<T extends {
 
   const v1 = old[0]!;
   const v2 = old[1]!;
+  const v3 = old[2]!;
 
   const added = [
-    "transport-v3.ts",
-    V3_FIRST,
-    V3_SECOND,
+    V4_FIRST,
+    V4_SECOND,
+    V4_THIRD,
   ];
 
   assert.deepEqual(
     Object.keys(next.code).sort(),
-    [...Object.keys(v2.code), ...added].sort(),
-    "V3_CODE_SCOPE_DRIFT"
+    [...Object.keys(v3.code), ...added].sort(),
+    "V4_CODE_SCOPE_DRIFT"
   );
 
-  for (const [path, digest] of Object.entries(v2.code)) {
+  for (const [path, digest] of Object.entries(v3.code)) {
     if (!CHANGE_ALLOWLIST.has(path)) {
       assert.equal(
         next.code[path],
@@ -463,44 +734,79 @@ export function preserveExperiment<T extends {
     "utf8"
   );
 
-  // v1 → v2 仅允许已登记的推理参数变化。
   assertArmsDelta(arms, v1.code["arms.ts"]!);
 
-  // v2 → v3 不再允许 arms.ts 变化。
+  for (const parent of [v2, v3]) {
+    assert.equal(
+      sha(arms),
+      parent.code["arms.ts"],
+      "V4_ARMS_DRIFT"
+    );
+
+    assert.equal(
+      next.code["arms.ts"],
+      parent.code["arms.ts"],
+      "V4_ARM_DIGEST_DRIFT"
+    );
+  }
+
+  for (const parent of [v1, v2, v3]) {
+    assert.equal(
+      next.code["stats.ts"],
+      parent.code["stats.ts"],
+      "V4_STATS_DRIFT"
+    );
+  }
+
+  for (const path of [
+    INCIDENT_KEY,
+    V3_FIRST,
+    V4_FIRST,
+  ]) {
+    assert.equal(
+      next.code[path],
+      FIRST_INCIDENT_SHA,
+      "V4_FIRST_INCIDENT_DRIFT"
+    );
+  }
+
+  for (const path of [V3_SECOND, V4_SECOND]) {
+    assert.equal(
+      next.code[path],
+      SECOND_INCIDENT_SHA,
+      "V4_SECOND_INCIDENT_DRIFT"
+    );
+  }
+
+  const third = regular(join(root, "v3-abort.json"));
+
   assert.equal(
-    sha(arms),
-    v2.code["arms.ts"],
-    "V3_ARMS_DRIFT"
+    next.code[V4_THIRD],
+    sha(third),
+    "V4_THIRD_INCIDENT_DRIFT"
   );
 
-  assert.equal(next.code["stats.ts"], v2.code["stats.ts"]);
-  assert.equal(next.code["stats.ts"], v1.code["stats.ts"]);
-
-  assert.equal(next.code[INCIDENT_KEY], FIRST_INCIDENT_SHA);
-  assert.equal(next.code[V3_FIRST], FIRST_INCIDENT_SHA);
-
-  const second = regular(join(root, "v2-abort.json"));
-
-  assert.equal(
-    next.code[V3_SECOND],
-    sha(second),
-    "V3_SECOND_INCIDENT_DRIFT"
-  );
-
-  const r = JSON.parse(second.toString("utf8"));
+  const r = JSON.parse(third.toString("utf8"));
 
   assert(
-    r.runId === V2.runId &&
-    r.registry === V2.registry &&
-    r.protocol === V2.protocol &&
+    r.runId === V3.runId &&
+    r.protocol === V3.protocol &&
+    r.registry === V3.registry &&
     r.status === "ABORTED_BEFORE_SCORING" &&
     r.scored === false &&
-    r.reusedByV3 === false &&
-    r.persistedCodexRecords === 48 &&
-    r.persistedClaudeRecords === 10 &&
-    Object.keys(r.files).length === 117,
-    "V3_INCIDENT_SCHEMA"
+    r.reusedByV4 === false &&
+    r.persistedCodexRecords === 23 &&
+    r.persistedClaudeRecords === 2 &&
+    r.observedFailure?.requestHash === V3_FAILED_REQUEST &&
+    r.observedFailure?.persistedCallsAtFailure === 22 &&
+    Object.keys(r.files).length === 51,
+    "V4_INCIDENT_SCHEMA"
   );
+
+  assert.deepEqual(r.parentIncidentSha256, {
+    v1: FIRST_INCIDENT_SHA,
+    v2: SECOND_INCIDENT_SHA,
+  });
 
   return next;
 }
@@ -523,6 +829,9 @@ const code = () => Object.fromEntries([
   "transport-v3.ts",
   V3_FIRST,
   V3_SECOND,
+  V4_FIRST,
+  V4_SECOND,
+  V4_THIRD,
 ].map(k => [
   k,
   sha(readFileSync(new URL(k, import.meta.url))),
@@ -698,7 +1007,7 @@ if (
   if (args[0] === "--pin-abort") {
     console.log(JSON.stringify({
       status: "ABORTED_BEFORE_SCORING",
-      files: { v1: 39, v2: 117 },
+      files: { v1: 39, v2: 117, v3: 51 },
       incidentSha256: pinInterruption(true),
     }));
   } else if (args[0] === "--freeze") {
@@ -711,14 +1020,24 @@ if (
 
     console.log(JSON.stringify({
       verified: true,
+      batch: "v4",
       cases: z.cases.length,
       hard: z.cases.filter(c => c.hard).length,
-      parentRegistries: [V1.registry, V2.registry],
+      parentRegistries: [
+        V1.registry,
+        V2.registry,
+        V3.registry,
+      ],
       experimentContentUnchanged: true,
       v1ToV2EffortOnly: true,
-      v2ToV3ArmsUnchanged: true,
+      v2ToV4ArmsUnchanged: true,
+      statsUnchanged: true,
       codexEffort: "ultra",
       claudeEffort: "max",
+      codexDisabledFeatures: [
+        "shell_tool",
+        "multi_agent",
+      ],
     }));
   }
 }

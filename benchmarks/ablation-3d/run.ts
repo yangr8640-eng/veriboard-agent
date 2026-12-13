@@ -28,6 +28,7 @@ import {
   load,
   V1,
   V2,
+  V3,
   pinInterruption,
   type Case,
 } from "./registry.ts";
@@ -84,17 +85,17 @@ function preflight(
 
   checkFrozenCode(false, "verify");
 
-  for (const parent of [V1, V2]) {
+  for (const parent of [V1, V2, V3]) {
     assert.notEqual(
       protocol,
       parent.protocol,
-      "V3_PROTOCOL_REQUIRED"
+      "V4_PROTOCOL_REQUIRED"
     );
 
     assert.notEqual(
       registry,
       parent.registry,
-      "V3_REGISTRY_REQUIRED"
+      "V4_REGISTRY_REQUIRED"
     );
 
     git("merge-base", "--is-ancestor", parent.protocol, protocol);
@@ -132,6 +133,8 @@ function preflight(
     "fixtures/ablation-3d/v2/registry.sha256",
     "fixtures/ablation-3d/v3/registry.json",
     "fixtures/ablation-3d/v3/registry.sha256",
+    "fixtures/ablation-3d/v4/registry.json",
+    "fixtures/ablation-3d/v4/registry.sha256",
   ];
 
   for (const p of paths) {
@@ -258,7 +261,10 @@ export async function batch(
     hits: 0,
   };
 
-  const telemetry = emptyTelemetry();
+  const telemetry = {
+    codex: emptyTelemetry(),
+    claude: emptyTelemetry(),
+  };
 
   const truncations = new TruncationLedger();
 
@@ -405,8 +411,12 @@ export async function batch(
         "apiRetry",
         "otherSystem",
       ] as const) {
-        telemetry[k] += audit.telemetry[k];
-        assert(Number.isSafeInteger(telemetry[k]));
+        telemetry[p][k] += audit.telemetry[k];
+
+        assert(
+          Number.isSafeInteger(telemetry[p][k]),
+          "V4_TELEMETRY_OVERFLOW"
+        );
       }
 
       for (const k of [
@@ -434,6 +444,9 @@ export async function batch(
           latencyMs: r.latencyMs,
           finish: audit.finish,
           transportRetries: audit.transportRetries,
+          internalRetryEvents: audit.telemetry.apiRetry,
+          streamUpdateEvents:
+            p === "codex" ? audit.telemetry.otherSystem : undefined,
         }));
       }
 
@@ -509,6 +522,18 @@ export async function batch(
 
   assert.equal(Object.keys(files).length, 672);
 
+  assert.equal(
+    telemetry.codex.thinking,
+    0,
+    "V4_CODEX_THINKING_FIELD"
+  );
+
+  assert.equal(
+    telemetry.codex.rateLimit,
+    0,
+    "V4_CODEX_RATE_LIMIT_FIELD"
+  );
+
   return {
     zs,
     files,
@@ -572,12 +597,24 @@ async function main() {
     const runId = randomUUID();
     put(start, {
       version: 1,
-      batch: "v3",
-      parentAbortedRuns: [V1.runId, V2.runId],
-      parentRegistries: [V1.registry, V2.registry],
+      batch: "v4",
+
+      parentAbortedRuns: [
+        V1.runId,
+        V2.runId,
+        V3.runId,
+      ],
+
+      parentRegistries: [
+        V1.registry,
+        V2.registry,
+        V3.registry,
+      ],
+
       reasoningEffort: EFFORT,
       transportPolicy: TRANSPORT_POLICY,
       timeoutMs: TIMEOUT_MS,
+
       runId,
       registry,
       protocol,
@@ -588,31 +625,43 @@ async function main() {
   }
 
   const begin = regular(start), info = JSON.parse(begin.toString("utf8"));
-  assert(info.registry === registry && info.protocol === protocol && info.version === 1 && typeof info.runId === "string");
   assert(
-    info.batch === "v3" &&
-    ![V1.runId, V2.runId].includes(info.runId) &&
+    info.registry === registry &&
+    info.protocol === protocol &&
+    info.version === 1 &&
+    typeof info.runId === "string" &&
+    /^[a-f0-9-]{36}$/.test(info.runId),
+    "V4_START_IDENTITY"
+  );
+
+  assert(
+    info.batch === "v4" &&
+    ![V1.runId, V2.runId, V3.runId].includes(info.runId) &&
     info.timeoutMs === TIMEOUT_MS &&
     Number.isInteger(info.concurrency) &&
     info.concurrency >= 1 &&
     info.concurrency <= TRANSPORT_POLICY.globalLimit,
     "BATCH_LINEAGE_MISMATCH"
   );
+
   assert.deepEqual(
     info.parentAbortedRuns,
-    [V1.runId, V2.runId],
+    [V1.runId, V2.runId, V3.runId],
     "BATCH_PARENT_RUNS"
   );
+
   assert.deepEqual(
     info.parentRegistries,
-    [V1.registry, V2.registry],
+    [V1.registry, V2.registry, V3.registry],
     "BATCH_PARENT_REGISTRIES"
   );
+
   assert.deepEqual(
     info.transportPolicy,
     TRANSPORT_POLICY,
     "TRANSPORT_POLICY_DRIFT"
   );
+
   assert.deepEqual(
     info.reasoningEffort,
     EFFORT,
@@ -661,7 +710,7 @@ async function main() {
     registry,
     files,
     recording: {
-      batch: "v3",
+      batch: "v4",
       effort: EFFORT,
       timeoutMs: TIMEOUT_MS,
       telemetry: first.telemetry,
@@ -689,7 +738,7 @@ async function main() {
   writeFileSync(join(out, "report.md"), md + "\n");
   console.log(JSON.stringify({
     verified: true,
-    batch: "v3",
+    batch: "v4",
     runId: info.runId,
     ...first.counts,
     effort: EFFORT,
@@ -714,7 +763,7 @@ if (
   await main().catch(e => {
     console.error(JSON.stringify({
       verified: false,
-      batch: "v3",
+      batch: "v4",
       code: publicErrorCode(e),
     }));
 

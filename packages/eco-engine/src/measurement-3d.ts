@@ -6,7 +6,7 @@ import { resolve, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const repo = fileURLToPath(new URL("../../../", import.meta.url)),
-  cache = resolve(repo, "fixtures/ablation-3d-llm-cache/v3"),
+  cache = resolve(repo, "fixtures/ablation-3d-llm-cache/v4"),
   hash = (b: Uint8Array | string) => createHash("sha256").update(b).digest("hex");
 
 export type Block = {
@@ -22,8 +22,8 @@ type Cost = {
   estTokens: number;
 };
 
-export interface RecordingV3 {
-  batch: "v3";
+export interface RecordingV4 {
+  batch: "v4";
 
   effort: {
     codex: "ultra";
@@ -34,12 +34,15 @@ export interface RecordingV3 {
   claudeLimit: number;
   logicalRequests: number;
 
-  telemetry: {
-    thinking: number;
-    rateLimit: number;
-    apiRetry: number;
-    otherSystem: number;
-  };
+  telemetry: Record<
+    "codex" | "claude",
+    {
+      thinking: number;
+      rateLimit: number;
+      apiRetry: number;
+      otherSystem: number;
+    }
+  >;
 
   transport: {
     retries: number;
@@ -62,7 +65,7 @@ export interface RecordingV3 {
 
 export type Study = {
   version: 1;
-  recording?: RecordingV3;
+  recording?: RecordingV4;
   protocol: string;
   registry: string;
   files: Record<string, string>;
@@ -104,12 +107,195 @@ export function inventory(dir: string) {
   return out;
 }
 
+export function verifyRecordedTelemetry(
+  dir: string,
+  files: Record<string, string>,
+  rec: RecordingV4
+): void {
+  const fields = [
+    "apiRetry",
+    "otherSystem",
+    "rateLimit",
+    "thinking",
+  ] as const;
+
+  const total = {
+    codex: {
+      thinking: 0,
+      rateLimit: 0,
+      apiRetry: 0,
+      otherSystem: 0,
+    },
+    claude: {
+      thinking: 0,
+      rateLimit: 0,
+      apiRetry: 0,
+      otherSystem: 0,
+    },
+  };
+
+  const counts = {
+    codex: 0,
+    claude: 0,
+  };
+
+  const truncated: string[] = [];
+
+  let retries = 0;
+  let retryApiEvents = 0;
+  let codexRetries = 0;
+  let claudeRetries = 0;
+
+  for (const path of Object.keys(files).sort()) {
+    const match =
+      /^audit\/([a-f0-9]{64})\.json$/.exec(path);
+
+    if (!match) continue;
+
+    const raw = regular(join(dir, path));
+
+    assert.equal(
+      hash(raw),
+      files[path],
+      "PUBLISHED_AUDIT_DIGEST"
+    );
+
+    const a = JSON.parse(raw.toString("utf8"));
+
+    assert.equal(a.hash, match[1]);
+    assert.equal(a.exitCode, 0);
+    assert.equal(a.toolEvents, 0);
+    assert.equal(a.timeoutMs, rec.timeoutMs);
+
+    assert(
+      a.model === "gpt-6.3-astra" ||
+      a.model === "claude-opus-5-5",
+      "PUBLISHED_MODEL"
+    );
+
+    const p = a.model === "gpt-6.3-astra"
+      ? "codex"
+      : "claude";
+
+    assert.equal(
+      a.reasoningEffort,
+      rec.effort[p],
+      "PUBLISHED_EFFORT"
+    );
+
+    assert.deepEqual(
+      Object.keys(a.telemetry ?? {}).sort(),
+      [...fields],
+      "PUBLISHED_TELEMETRY_FIELDS"
+    );
+
+    for (const k of fields) {
+      const n = a.telemetry[k];
+
+      assert(
+        Number.isSafeInteger(n) && n >= 0,
+        "PUBLISHED_TELEMETRY_COUNT"
+      );
+
+      total[p][k] += n;
+
+      assert(Number.isSafeInteger(total[p][k]));
+    }
+
+    assert(
+      Array.isArray(a.retries) &&
+      a.retries.length <= 2 &&
+      a.transportRetries === a.retries.length,
+      "PUBLISHED_RETRY_SCHEMA"
+    );
+
+    for (const [i, r] of a.retries.entries()) {
+      assert.equal(r.delayMs, [5000, 15000][i]);
+
+      assert(
+        Number.isSafeInteger(r.internalApiRetries) &&
+        r.internalApiRetries >= 0,
+        "PUBLISHED_RETRY_COUNTER"
+      );
+
+      assert(
+        r.reason === "SPAWN_RESOURCE_UNAVAILABLE" ||
+        (
+          p === "claude" &&
+          ["CLAUDE_PREGEN_429", "CLAUDE_PREGEN_529"]
+            .includes(r.reason)
+        ),
+        "PUBLISHED_RETRY_REASON"
+      );
+
+      if (r.reason === "SPAWN_RESOURCE_UNAVAILABLE") {
+        assert.equal(r.internalApiRetries, 0);
+      }
+
+      retryApiEvents += r.internalApiRetries;
+    }
+
+    retries += a.transportRetries;
+
+    if (p === "codex") {
+      assert.equal(a.finish, "turn_completed");
+      assert.equal(a.telemetry.thinking, 0);
+      assert.equal(a.telemetry.rateLimit, 0);
+
+      codexRetries += a.transportRetries;
+    } else {
+      assert(
+        a.finish === "end_turn" ||
+        a.finish === "max_tokens",
+        "PUBLISHED_CLAUDE_FINISH"
+      );
+
+      if (a.finish === "max_tokens") {
+        truncated.push(a.hash);
+      }
+
+      claudeRetries += a.transportRetries;
+    }
+
+    counts[p]++;
+  }
+
+  assert.deepEqual(
+    counts,
+    { codex: 264, claude: 72 },
+    "PUBLISHED_PROVIDER_COUNTS"
+  );
+
+  assert.deepEqual(
+    total,
+    rec.telemetry,
+    "PUBLISHED_TELEMETRY_DRIFT"
+  );
+
+  assert.deepEqual(
+    {
+      retries,
+      retryApiEvents,
+      codexRetries,
+      claudeRetries,
+    },
+    rec.transport,
+    "PUBLISHED_TRANSPORT_DRIFT"
+  );
+
+  assert.deepEqual(
+    truncated.sort(),
+    rec.truncatedHashes,
+    "PUBLISHED_TRUNCATION_SET"
+  );
+}
+
 export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Study | null {
   const lock = dir + ".sha256";
   if (!existsSync(lock) && !existsSync(dir) && !pin) return null;
   const expected =
     pin ??
-    execFileSync("git", ["--no-replace-objects", "show", "HEAD:fixtures/ablation-3d-llm-cache/v3.sha256"], {
+    execFileSync("git", ["--no-replace-objects", "show", "HEAD:fixtures/ablation-3d-llm-cache/v4.sha256"], {
       cwd: repo,
       windowsHide: true,
       encoding: "utf8",
@@ -135,17 +321,17 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
 
   assert(
     rec &&
-    rec.batch === "v3" &&
+    rec.batch === "v4" &&
     rec.timeoutMs === 1_800_000 &&
     rec.claudeLimit === 2 &&
     rec.logicalRequests === 336,
-    "V3_RECORDING_REQUIRED"
+    "V4_RECORDING_REQUIRED"
   );
 
   assert.deepEqual(
     rec.effort,
     { codex: "ultra", claude: "max" },
-    "V3_EFFORT_REQUIRED"
+    "V4_EFFORT_REQUIRED"
   );
 
   const start = JSON.parse(
@@ -153,13 +339,30 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
   );
 
   assert(
-    start.batch === "v3" &&
+    start.batch === "v4" &&
     start.protocol === s.protocol &&
     start.registry === s.registry &&
     start.timeoutMs === rec.timeoutMs &&
+    start.transportPolicy?.globalLimit === 4 &&
     start.transportPolicy?.claudeLimit === 2 &&
-    start.transportPolicy?.version === 3,
+    start.transportPolicy?.version === 4 &&
+    start.transportPolicy?.codexReconnectPolicy ===
+      "successful_turn_only" &&
+    start.transportPolicy?.codexOuterRetryPolicy ===
+      "pre_spawn_resource_failure_only",
     "PUBLISHED_START_MISMATCH"
+  );
+
+  assert.deepEqual(
+    start.transportPolicy.codexDisabledFeatures,
+    ["shell_tool", "multi_agent"],
+    "PUBLISHED_CODEX_FEATURES"
+  );
+
+  assert.deepEqual(
+    start.transportPolicy.retryDelaysMs,
+    [5000, 15000],
+    "PUBLISHED_RETRY_POLICY"
   );
 
   assert.deepEqual(start.reasoningEffort, rec.effort);
@@ -169,14 +372,26 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
     [
       "f3736047-8eb7-46cb-b97a-6b52aa8b8359",
       "d8c269f4-511f-4b71-97ca-38d88dd73410",
+      "4c361507-7186-4404-974b-2137e2183c2c",
     ],
     "PUBLISHED_PARENT_RUNS"
+  );
+
+  assert.deepEqual(
+    start.parentRegistries,
+    [
+      "a0d1d315454aad0054539066c4bcfc285a5ab8710458346da08702237266205f",
+      "731934e8b2952428b83f8f9848adcd16833766ef803a1c5ea4338f22ec761ad1",
+      "2a95e900df7d33c004fe8bd7cfa4e473d3288e489c73feac508933f773999744",
+    ],
+    "PUBLISHED_PARENT_REGISTRIES"
   );
 
   for (const u of [
     rec.usage.codex,
     rec.usage.claude,
-    rec.telemetry,
+    rec.telemetry.codex,
+    rec.telemetry.claude,
     rec.transport,
   ]) {
     assert(
@@ -188,44 +403,16 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
     );
   }
 
-  assert.deepEqual(
-    Object.keys(rec.telemetry).sort(),
-    ["apiRetry", "otherSystem", "rateLimit", "thinking"]
-  );
-
-  assert.deepEqual(
-    Object.keys(rec.transport).sort(),
-    ["claudeRetries", "codexRetries", "retries", "retryApiEvents"]
-  );
-
-  assert.equal(
-    rec.transport.retries,
-    rec.transport.codexRetries + rec.transport.claudeRetries,
-    "PUBLISHED_RETRY_TOTAL"
-  );
-
   assert(
     rec.transport.retries <= 672 &&
     Array.isArray(rec.truncatedHashes) &&
     rec.truncatedHashes.length <= 72 &&
-    new Set(rec.truncatedHashes).size === rec.truncatedHashes.length,
+    new Set(rec.truncatedHashes).size ===
+      rec.truncatedHashes.length,
     "PUBLISHED_TRANSPORT_SCHEMA"
   );
 
-  for (const h of rec.truncatedHashes) {
-    assert(/^[a-f0-9]{64}$/.test(h));
-
-    const audit = JSON.parse(
-      regular(join(dir, "audit", h + ".json")).toString("utf8")
-    );
-
-    assert(
-      audit.hash === h &&
-      audit.model === "claude-opus-5-5" &&
-      audit.finish === "max_tokens",
-      "PUBLISHED_TRUNCATION_BINDING"
-    );
-  }
+  verifyRecordedTelemetry(dir, s.files, rec);
 
   return s;
 }
@@ -282,7 +469,7 @@ export function render3D(s: Study | null) {
     "冻结真实 JLCEDA Pro 快照上的结构化决策、诊断与 ECO 提案评测，不是实际执行后的成板率。",
     "24 个预登记场景，三个业务域各 8 例；模型组每例三次独立调用试次。按业务域分层、场景级配对 Bootstrap 100000 次，95% 百分位区间；NA 表示不适用或分母为零。共享母板的场景不代表独立实物。",
     "A 仅评价原生门禁；C 为生产 off 路径；C_rules 为补充规则提取器。R/S 契约组采用确定性候选一致性仲裁，不自动补入答案。",
-    "v3 推理配置为 Codex gpt-6.3-astra (ultra) × Claude claude-opus-5-5 (max)。两端档位均通过 CLI 参数显式指定，并绑定请求 SHA-256 和审计记录。事件流不回显推理档位。Codex 型号采用 CLI 指定值，Claude 型号经 init、assistant、modelUsage 三处运行时核验。",
+    "v4 推理配置为 Codex gpt-6.3-astra (ultra) × Claude claude-opus-5-5 (max)。两端档位均通过 CLI 参数显式指定，并绑定请求 SHA-256 和审计记录。事件流不回显推理档位。Codex 型号采用 CLI 指定值，Claude 型号经 init、assistant、modelUsage 三处运行时核验。",
     `Hard-8 估算预算达标 ${met}/24，E=${total("E")}，D_self=${total("D_self")}。${met === 24 ? "全部配对达到预登记估算预算。" : "存在预算不足的配对，不作全组等预算结论。"}估算为各次输入输出 UTF-8 字节数分别除以 3 向上取整，不是计费 Token。`,
     `E-D_self 表示异构独立盲审与单模型双轮自审的架构联合效应。协议 ${s.protocol}，注册表 ${s.registry}。`,
   ];
@@ -299,11 +486,27 @@ export function render3D(s: Study | null) {
     );
 
     notes.push(
-      "两次中断批次均保留独立内容摘要清单，所有历史回答排除于正式结果。v3 重新执行全部 336 次逻辑请求，继承相同的 24 个案例、Hard-8、真值、提示词、选手代码、仲裁与评分算法。"
+      "第三次 v3 录制因 CODEX_TOOL_OR_ERROR 中断。" +
+      "错误发生时已有 22 份回答落盘，已在飞请求收尾后共保留 " +
+      "23 份 Codex ultra 和 2 份 Claude max 回答。" +
+      "此前失败调用的具体事件帧未保存，独立探针复现了 Codex " +
+      "重连通知导致旧解析器拒绝完整成功应答的兼容性缺陷。" +
+      "该批次未汇总计分。"
     );
 
     notes.push(
-      "v3 采用总并发上限 4、Claude 并发上限 2、单进程 30 分钟超时。Claude 禁止会话持久化。仅在具备明确未生成证据时允许最多两次外层重试，退避 5 秒及 15 秒。"
+      "三次中断批次均保留内容摘要清单。" +
+      "历史批次共持久化 102 份回答，全部排除于正式统计。" +
+      "v4 使用独立空缓存重新执行 336 次逻辑请求，" +
+      "原始案例、Hard-8、真值、提示词、仲裁与评分算法保持不变。"
+    );
+
+    notes.push(
+      "v4 总并发上限为 4，Claude 并发上限为 2，" +
+      "单进程超时为 30 分钟。" +
+      "Codex 显式关闭 shell_tool 与 multi_agent，" +
+      "Claude 禁用工具及会话持久化。" +
+      "两端校验结构化执行事件，外层重试仅适用于已登记且具备未生成证据的失败。"
     );
 
     notes.push(
@@ -314,11 +517,21 @@ export function render3D(s: Study | null) {
     );
 
     notes.push(
-      `成功记录对应的 Claude 心跳 ${rec.telemetry.thinking} 条，` +
-      `限流事件 ${rec.telemetry.rateLimit} 条，` +
-      `内部重试事件 ${rec.telemetry.apiRetry} 条，` +
-      `其他系统事件 ${rec.telemetry.otherSystem} 条。` +
-      `外层重试前另观测到内部重试事件 ${rec.transport.retryApiEvents} 条。`
+      `Codex 审计：内部重连通知 ` +
+      `${rec.telemetry.codex.apiRetry} 条，` +
+      `流式 item.updated 事件 ` +
+      `${rec.telemetry.codex.otherSystem} 条。` +
+      "内部重连通知按事件计数，不计为额外独立样本。"
+    );
+
+    notes.push(
+      `Claude 审计：思考心跳 ` +
+      `${rec.telemetry.claude.thinking} 条，` +
+      `限流事件 ${rec.telemetry.claude.rateLimit} 条，` +
+      `内部 API 重试事件 ${rec.telemetry.claude.apiRetry} 条，` +
+      `其他系统事件 ${rec.telemetry.claude.otherSystem} 条。` +
+      `外层重试前另观测到内部重试事件 ` +
+      `${rec.transport.retryApiEvents} 条。`
     );
 
     const truncated = rec.truncatedHashes.length;

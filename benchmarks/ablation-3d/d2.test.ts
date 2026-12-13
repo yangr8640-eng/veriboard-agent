@@ -25,11 +25,16 @@ import {
 import {
   generate,
   load,
+  V1,
+  V2,
+  V3,
   assertArmsDelta,
   preserveExperiment,
 } from "./registry.ts";
 import { play, answer, type Result } from "./arms.ts";
 import {
+  TRANSPORT_POLICY,
+  isCodexReconnect,
   BeforeGenerationError,
   boundedTransport,
   dispatch,
@@ -998,4 +1003,474 @@ test("v3 session persistence is disabled", () => {
   assert(!c.argv.includes("--safe-mode"));
   assert.equal(c.argv[c.argv.indexOf("--effort") + 1], "max");
   assert.equal(c.argv[c.argv.indexOf("--tools") + 1], "");
+});
+
+test("v4 Codex CLI disables shell and multi-agent", () => {
+  const cfg = invocation(request("codex"));
+  const argv = cfg.argv;
+
+  const disabled = argv.flatMap((v, i) =>
+    v === "--disable" ? [argv[i + 1]] : []
+  );
+
+  assert.deepEqual(
+    disabled,
+    ["shell_tool", "multi_agent"]
+  );
+
+  assert.equal(TRANSPORT_POLICY.version, 4);
+  assert.equal(
+    TRANSPORT_POLICY.codexReconnectPolicy,
+    "successful_turn_only"
+  );
+
+  assert(argv.includes("model_reasoning_effort=ultra"));
+  assert.equal(argv[argv.indexOf("-m") + 1], A);
+  assert.equal(argv[argv.indexOf("-s") + 1], "read-only");
+
+  assert.equal(
+    cfg.argvSha256,
+    digest(JSON.stringify(argv))
+  );
+});
+
+test("v4 Codex reconnect waiting-for-network regression", () => {
+  const reconnect = {
+    type: "error",
+    message:
+      "Reconnecting... waiting for network " +
+      "(Connection failed: error sending request)",
+  };
+
+  assert(isCodexReconnect(reconnect));
+
+  const x = decodeEvents(
+    "codex",
+    0,
+    lines([
+      cod[0],
+      cod[1],
+      reconnect,
+      cod[2],
+      cod[3],
+    ])
+  );
+
+  assert.equal(x.rawText, "{}");
+  assert.equal(x.finish, "turn_completed");
+
+  assert.deepEqual(x.telemetry, {
+    thinking: 0,
+    rateLimit: 0,
+    apiRetry: 1,
+    otherSystem: 0,
+  });
+});
+
+test("v4 Codex multiple reconnects and streaming updates", () => {
+  const events = [
+    cod[0],
+    cod[1],
+    {
+      type: "error",
+      message: "Reconnecting... 1/5 (Connection failed)",
+    },
+    {
+      type: "item.started",
+      item: { id: "r1", type: "reasoning" },
+    },
+    {
+      type: "item.updated",
+      item: {
+        id: "r1",
+        type: "reasoning",
+        text: "synthetic reasoning",
+      },
+    },
+    {
+      type: "item.completed",
+      item: {
+        id: "r1",
+        type: "reasoning",
+        text: "synthetic reasoning",
+      },
+    },
+    {
+      type: "error",
+      message: "Reconnecting... 2/5 (Connection failed)",
+    },
+    {
+      type: "item.started",
+      item: { id: "a1", type: "agent_message" },
+    },
+    {
+      type: "item.updated",
+      item: {
+        id: "a1",
+        type: "agent_message",
+        text: '{"d":"WRONG"}',
+      },
+    },
+    {
+      type: "item.completed",
+      item: {
+        id: "a1",
+        type: "agent_message",
+        text: '{"d":"KEEP"}',
+      },
+    },
+    cod[3],
+  ];
+
+  const r = decodeEvents("codex", 0, lines(events));
+
+  assert.equal(r.rawText, '{"d":"KEEP"}');
+  assert.equal(r.telemetry.apiRetry, 2);
+  assert.equal(r.telemetry.otherSystem, 2);
+  assert.equal(r.usage.output, 4);
+
+  assert(!JSON.stringify(r).includes("synthetic reasoning"));
+  assert(!JSON.stringify(r).includes("WRONG"));
+});
+
+test("v4 Codex rejects disguised tool activity", () => {
+  const reject = (e: object) =>
+    assert.throws(
+      () => decodeEvents(
+        "codex",
+        0,
+        lines([cod[0], cod[1], e, cod[2], cod[3]])
+      ),
+      /CODEX_EVENT_2_/
+    );
+
+  const reconnect = {
+    type: "error",
+    message: "Reconnecting... 1/5 (Connection failed)",
+  };
+
+  reject({ ...reconnect, command: "unused" });
+  reject({ ...reconnect, tool_use_id: "x" });
+  reject({ ...reconnect, item: { type: "command_execution" } });
+  reject({ ...reconnect, nested: { type: "web_search" } });
+  reject({ type: "error", message: "Authentication failed" });
+  reject({ type: "error", message: "Reconnecting...BAD" });
+
+  for (const type of [
+    "command_execution",
+    "mcp_tool_call",
+    "file_change",
+    "collab_tool_call",
+    "dynamic_tool_call",
+    "function_call",
+    "web_search",
+    "computer_use",
+  ]) {
+    for (const stage of [
+      "item.started",
+      "item.updated",
+      "item.completed",
+    ]) {
+      reject({ type: stage, item: { type } });
+    }
+  }
+
+  reject({
+    type: "item.updated",
+    item: {
+      type: "reasoning",
+      nested: { command: "unused" },
+    },
+  });
+});
+
+test("v4 Codex terminal failure never becomes a successful turn", () => {
+  const reconnect = {
+    type: "error",
+    message: "Reconnecting... 1/5 (429)",
+  };
+
+  const failed = {
+    type: "turn.failed",
+    error: { message: "429 Too Many Requests" },
+  };
+
+  assert.throws(
+    () => decodeEvents(
+      "codex",
+      1,
+      lines([cod[0], cod[1], reconnect, failed])
+    ),
+    /CODEX_TURN_FAILED/
+  );
+
+  assert.throws(
+    () => decodeEvents(
+      "codex",
+      0,
+      lines([cod[0], cod[1], cod[2], failed])
+    ),
+    /CODEX_TURN_FAILED/
+  );
+
+  assert.throws(
+    () => decodeEvents(
+      "codex",
+      1,
+      lines([cod[0], cod[1], reconnect, cod[2], cod[3]])
+    ),
+    /CLI_EXIT/
+  );
+
+  assert.throws(
+    () => decodeEvents(
+      "codex",
+      0,
+      lines([cod[0], cod[1], reconnect, cod[3]])
+    ),
+    /CODEX_FINAL_COUNT/
+  );
+
+  assert.throws(
+    () => decodeEvents(
+      "codex",
+      0,
+      lines([cod[0], cod[1], reconnect, cod[2], cod[2], cod[3]])
+    ),
+    /CODEX_FINAL_COUNT/
+  );
+});
+
+test("v4 Codex pre-spawn retry and ambiguous failure isolation", async () => {
+  let attempts = 0;
+
+  const recovered = await boundedTransport(
+    async () => {
+      attempts++;
+
+      if (attempts === 1) {
+        throw new BeforeGenerationError(
+          "SPAWN_RESOURCE_UNAVAILABLE"
+        );
+      }
+
+      return decodeEvents("codex", 0, lines(cod));
+    },
+    () => false,
+    async () => {}
+  );
+
+  assert.equal(attempts, 2);
+  assert.equal(recovered.value.rawText, "{}");
+  assert.equal(recovered.retries.length, 1);
+
+  validateRetries(recovered.retries, "codex");
+
+  for (const signals of [
+    [],
+    [{ type: "item.started", item: { type: "reasoning" } }],
+    [{ type: "item.updated", item: { type: "agent_message" } }],
+    [cod[2]],
+  ]) {
+    let n = 0;
+
+    await assert.rejects(
+      boundedTransport(
+        async () => {
+          n++;
+
+          return decodeEvents(
+            "codex",
+            1,
+            lines([
+              cod[0],
+              cod[1],
+              ...signals,
+              {
+                type: "turn.failed",
+                error: { message: "503 Connection failed" },
+              },
+            ])
+          );
+        },
+        () => false,
+        async () => assert.fail("AMBIGUOUS_RESAMPLING")
+      ),
+      /CODEX_TURN_FAILED/
+    );
+
+    assert.equal(n, 1);
+  }
+});
+
+test("v4 Codex audit accepts reconnect telemetry only", () => {
+  const q = request("codex");
+  const cfg = invocation(q);
+
+  const audit: Audit = {
+    hash: computeRequestHash(q),
+    responseSha256: digest("{}"),
+    model: A,
+    identity: "explicit_cli_model_not_echoed",
+    reasoningEffort: "ultra",
+    effortSource: "explicit_cli_argument_not_echoed",
+    argvSha256: cfg.argvSha256,
+    timeoutMs: TIMEOUT_MS,
+    exitCode: 0,
+    toolEvents: 0,
+
+    usage: {
+      input: 100,
+      output: 20,
+      reasoning: 10,
+      cacheRead: 5,
+      cacheWrite: 0,
+    },
+
+    telemetry: {
+      thinking: 0,
+      rateLimit: 0,
+      apiRetry: 3,
+      otherSystem: 4,
+    },
+
+    finish: "turn_completed",
+    transportRetries: 0,
+    retries: [],
+  };
+
+  verifyExecution(q, "{}", audit);
+
+  for (const patch of [
+    { thinking: 1 },
+    { rateLimit: 1 },
+    { apiRetry: -1 },
+    { otherSystem: 0.5 },
+  ]) {
+    assert.throws(() =>
+      verifyExecution(q, "{}", {
+        ...audit,
+        telemetry: { ...audit.telemetry, ...patch },
+      })
+    );
+  }
+
+  assert.throws(() =>
+    verifyExecution(q, "{}", {
+      ...audit,
+      argvSha256: "0".repeat(64),
+    })
+  );
+});
+
+test("v4 Codex diagnostics retain safe event and item labels", () => {
+  try {
+    decodeEvents(
+      "codex",
+      0,
+      lines([
+        cod[0],
+        cod[1],
+        {
+          type: "item.updated",
+          item: { type: "command_execution" },
+        },
+        cod[2],
+        cod[3],
+      ])
+    );
+
+    assert.fail("EXPECTED_REJECTION");
+  } catch (e) {
+    assert.equal(
+      publicErrorCode(e),
+      "CODEX_EVENT_2_TYPE_ITEM_UPDATED_ITEM_COMMAND_EXECUTION"
+    );
+  }
+
+  try {
+    decodeEvents(
+      "codex",
+      0,
+      lines([
+        cod[0],
+        cod[1],
+        {
+          type: "untrusted event with private text",
+          item: { type: "private content" },
+        },
+        cod[2],
+        cod[3],
+      ])
+    );
+
+    assert.fail("EXPECTED_REJECTION");
+  } catch (e) {
+    const code = publicErrorCode(e);
+
+    assert.match(
+      code,
+      /^CODEX_EVENT_2_TYPE_UNKNOWN_[A-F0-9]{12}_ITEM_UNKNOWN_[A-F0-9]{12}$/
+    );
+
+    assert(!code.includes("PRIVATE"));
+  }
+});
+
+test("v4 three-parent inheritance and immutable scoring", () => {
+  const z = process.env.VB3D_REGISTRY_SHA256
+    ? load()
+    : generate(
+        process.env.VB3D_DEV_KEY!,
+        process.env.VB3D_DEV_RECEIPT!
+      );
+
+  assert.equal(
+    new Set([V1.registry, V2.registry, V3.registry]).size,
+    3
+  );
+
+  preserveExperiment(z);
+
+  const scoreDrift = {
+    ...z,
+    code: {
+      ...z.code,
+      "stats.ts": "0".repeat(64),
+    },
+  };
+
+  assert.throws(() =>
+    preserveExperiment(scoreDrift), /UNCHANGED_CODE|STATS_DRIFT/
+  );
+
+  const armsDrift = {
+    ...z,
+    code: {
+      ...z.code,
+      "arms.ts": "0".repeat(64),
+    },
+  };
+
+  assert.throws(() =>
+    preserveExperiment(armsDrift), /UNCHANGED_CODE|ARM_DIGEST/
+  );
+
+  const hardDrift = structuredClone(z);
+
+  hardDrift.cases[0]!.hard = !hardDrift.cases[0]!.hard;
+
+  assert.throws(() =>
+    preserveExperiment(hardDrift), /EXPERIMENT_CONTENT_CHANGED/
+  );
+
+  const missingIncident = structuredClone(z);
+
+  delete missingIncident.code[
+    "../../fixtures/ablation-3d/v4/v3-abort.json"
+  ];
+
+  assert.throws(() =>
+    preserveExperiment(missingIncident), /V4_CODE_SCOPE_DRIFT/
+  );
 });

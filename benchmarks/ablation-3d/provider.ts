@@ -21,6 +21,7 @@ import {
   validateRetries,
   eventError,
   safeTag,
+  decodeCodexTurn,
   type TelemetryCounts,
   type RetryEvidence,
 } from "./transport-v3.ts";
@@ -87,6 +88,9 @@ export function invocation(q: LlmRequest) {
         "--json",
         "--ephemeral",
         "--skip-git-repo-check",
+        ...TRANSPORT_POLICY.codexDisabledFeatures.flatMap(
+          name => ["--disable", name]
+        ),
         "-s",
         "read-only",
         "-c",
@@ -162,47 +166,11 @@ export function decodeEvents(
   let finish: Audit["finish"];
 
   if (p === "codex") {
-    assert.equal(exit, 0, "CLI_EXIT");
+    const decoded = decodeCodexTurn(ev, exit, telemetry);
 
-    assert(
-      ev.length >= 4 &&
-      ev[0].type === "thread.started" &&
-      ev[1].type === "turn.started" &&
-      last.type === "turn.completed",
-      "CODEX_LIFECYCLE"
-    );
-
-    const middle = ev.slice(2, -1);
-
-    assert(
-      middle.every(x =>
-        ["item.started", "item.completed"].includes(x.type) &&
-        ["reasoning", "agent_message"].includes(x.item?.type)
-      ),
-      "CODEX_TOOL_OR_ERROR"
-    );
-
-    const messages = middle.filter(x =>
-      x.type === "item.completed" &&
-      x.item.type === "agent_message"
-    );
-
-    assert.equal(messages.length, 1, "CODEX_FINAL_COUNT");
-
-    text = messages[0].item.text;
+    text = decoded.text;
+    usage = decoded.usage;
     finish = "turn_completed";
-
-    const u = last.usage;
-
-    assert(u, "CODEX_USAGE");
-
-    usage = {
-      input: u.input_tokens,
-      output: u.output_tokens,
-      cacheRead: u.cached_input_tokens,
-      cacheWrite: u.cache_write_input_tokens,
-      reasoning: u.reasoning_output_tokens,
-    };
   } else {
     // 先判断终态，防止错误消息、自动续写被误诊为普通 assistant 错误。
     assert.equal(last.type, "result", "CLAUDE_RESULT_MISSING");
@@ -495,7 +463,7 @@ export function verifyExecution(
     Object.values(t).every(n =>
       Number.isSafeInteger(n) && n >= 0
     ),
-    "V3_TELEMETRY_INVALID"
+    "V4_TELEMETRY_INVALID"
   );
 
   validateRetries(audit.retries, cfg.provider);
@@ -508,8 +476,17 @@ export function verifyExecution(
 
   if (cfg.provider === "codex") {
     assert(
-      Object.values(t).every(n => n === 0),
+      t.thinking === 0 &&
+      t.rateLimit === 0,
       "CODEX_UNEXPECTED_CLAUDE_TELEMETRY"
+    );
+
+    assert(
+      Number.isSafeInteger(t.apiRetry) &&
+      t.apiRetry >= 0 &&
+      Number.isSafeInteger(t.otherSystem) &&
+      t.otherSystem >= 0,
+      "CODEX_TELEMETRY_INVALID"
     );
 
     assert.equal(
