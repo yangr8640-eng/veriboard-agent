@@ -23,10 +23,15 @@ import {
   digest,
   invocation,
   verifyExecution,
+  makeExecutionAudit,
   strictProvider,
   type Audit,
 } from "./provider.ts";
-import { pool, TruncationLedger } from "./run.ts";
+import {
+  pool,
+  TruncationLedger,
+  candidateForPlay,
+} from "./run.ts";
 import {
   inventory,
   assertTelemetryRow,
@@ -35,6 +40,14 @@ import {
   emptyTimingPeaks,
   mergeTiming,
   V6_TRANSPORT_POLICY,
+  V7_TRANSPORT_POLICY,
+  singleClaudeCli,
+  isUnemittedClaudeReply,
+  unobservedClaudeBoundaries,
+  assertCliOutcome,
+  emptyClaudeTurns,
+  mergeClaudeTurns,
+  assertClaudeTurnTotals,
   emptyTransport,
   mergeTransport,
   assertTransportTotals,
@@ -61,9 +74,13 @@ import {
   V6,
   V6_FAILED_REQUEST,
   V6_CLAUDE_COMPLETED,
+  V7,
+  V7_FAILED_REQUEST,
+  V7_CLAUDE_AUDITS,
   PARENTS,
   verifyFifthInventory,
   verifySixthInventory,
+  verifySeventhInventory,
   assertArmsDelta,
   preserveExperiment,
 } from "./registry.ts";
@@ -363,6 +380,9 @@ test("content, membership and privacy guards", () => {
   }
 });
 
+const PRIVATE_THINKING_CANARY =
+  "__VB3D_PRIVATE_THINKING_6C42E193__";
+
 function thinkingStream(count: number) {
   const prefix = [
     {
@@ -403,7 +423,7 @@ function thinkingStream(count: number) {
       model: B,
       content: [{
         type: "thinking",
-        thinking: "synthetic",
+        thinking: PRIVATE_THINKING_CANARY,
       }],
     },
   };
@@ -466,7 +486,29 @@ test("Claude max 217-event regression with 211 heartbeats", () => {
   assert.equal(r.usage.reasoning, 33608);
   assert.equal(r.rawText, "{}");
 
-  assert(!JSON.stringify(r).includes("synthetic"));
+  const serialized = JSON.stringify(r);
+
+  assert(
+    !serialized.includes(PRIVATE_THINKING_CANARY),
+    "THINKING_BODY_LEAK"
+  );
+
+  assert(
+    !serialized.includes("<synthetic>"),
+    "SYNTHETIC_MODEL_LEAK"
+  );
+
+  assert.deepEqual(
+    r.cli,
+
+    singleClaudeCli(
+      "end_turn",
+      "{}",
+      1
+    ),
+
+    "SINGLE_TURN_AUDIT_DRIFT"
+  );
 });
 
 test("Claude telemetry whitelist and negative controls", () => {
@@ -743,6 +785,7 @@ test("Audit binds effort, argv, timeout and telemetry", () => {
     ...mockTiming("claude"),
     exitCode: 0,
     toolEvents: 0,
+    cli: singleClaudeCli("end_turn", "{}", 1),
     usage: {
       input: 2,
       output: 33633,
@@ -909,7 +952,7 @@ test("v3 terminal errors take precedence over continuation frames", () => {
 
   assert.throws(
     () => run({ num_turns: 2 }),
-    /CLAUDE_RESULT_TURNS_2/
+    /CLAUDE_CONTINUATION_USER_ORDER/
   );
 
   assert.throws(
@@ -1280,7 +1323,7 @@ test("v4 Codex CLI disables shell and multi-agent", () => {
     ["shell_tool", "multi_agent"]
   );
 
-  assert.equal(TRANSPORT_POLICY.version, 7);
+  assert.equal(TRANSPORT_POLICY.version, 8);
 
   assert.equal(
     TRANSPORT_POLICY.codexNoticePolicy,
@@ -1604,6 +1647,7 @@ test("v4 Codex audit accepts reconnect telemetry only", () => {
     ...mockTiming("codex"),
     exitCode: 0,
     toolEvents: 0,
+    cli: null,
 
     usage: {
       input: 100,
@@ -1703,7 +1747,7 @@ test("v4 Codex diagnostics retain safe event and item labels", () => {
   }
 });
 
-test("v7 six-parent inheritance and immutable scoring", () => {
+test("v8 seven-parent inheritance and immutable scoring", () => {
   const z = process.env.VB3D_REGISTRY_SHA256
     ? load()
     : generate(
@@ -1719,11 +1763,13 @@ test("v7 six-parent inheritance and immutable scoring", () => {
       V4.registry,
       V5.registry,
       V6.registry,
+      V7.registry,
     ]).size,
-    6
+
+    7
   );
 
-  assert.equal(PARENTS.length, 6);
+  assert.equal(PARENTS.length, 7);
 
   preserveExperiment(z);
 
@@ -1770,16 +1816,16 @@ test("v7 six-parent inheritance and immutable scoring", () => {
     preserveExperiment(hardDrift), /EXPERIMENT_CONTENT_CHANGED/
   );
 
-  for (let i = 1; i <= 6; i++) {
+  for (let i = 1; i <= 7; i++) {
     const missing = structuredClone(z);
 
     delete missing.code[
-      `../../fixtures/ablation-3d/v7/v${i}-abort.json`
+      `../../fixtures/ablation-3d/v8/v${i}-abort.json`
     ];
 
     assert.throws(
       () => preserveExperiment(missing),
-      /V7_CODE_SCOPE_DRIFT/
+      /V8_CODE_SCOPE_DRIFT/
     );
   }
 });
@@ -2183,7 +2229,7 @@ test("v5 Claude zero text never bypasses terminal or model checks", () => {
 
   assert.throws(
     () => patchResult({ num_turns: 2 }),
-    /CLAUDE_RESULT_TURNS_2/
+    /CLAUDE_CONTINUATION_MESSAGE_ID/
   );
 
   assert.throws(
@@ -2414,6 +2460,7 @@ test("v5 frozen gateway persists and exactly replays empty Claude output", async
     ...mockTiming("claude"),
     exitCode: 0,
     toolEvents: 0,
+    cli: decoded.cli,
 
     usage: decoded.usage,
     telemetry: decoded.telemetry,
@@ -2603,7 +2650,7 @@ function manualClock() {
 test("v6 frozen concurrency and timeout budgets", () => {
   const p = TRANSPORT_POLICY;
 
-  assert.equal(p.version, 7);
+  assert.equal(p.version, 8);
 
   assert.equal(p.globalLimit, 4);
   assert.equal(p.claudeLimit, 2);
@@ -4296,6 +4343,7 @@ test("v7 execution audit binds and validates recovered attempts", () => {
 
     exitCode: 0,
     toolEvents: 0,
+    cli: singleClaudeCli("end_turn", "{}", 1),
 
     usage: {
       input: 2,
@@ -4361,4 +4409,2682 @@ test("v7 execution audit binds and validates recovered attempts", () => {
     totals.discardedReasoningTokens,
     32000
   );
+});
+
+type SyntheticFrame = Record<string, unknown>;
+
+function roundMessage(
+  id: string,
+  text: string | null
+): SyntheticFrame {
+  return {
+    type: "assistant",
+
+    session_id: "s",
+
+    parent_tool_use_id: null,
+
+    message: {
+      id,
+      role: "assistant",
+      model: B,
+      stop_reason: null,
+
+      content: text === null
+        ? [{
+            type: "thinking",
+            thinking: "synthetic private reasoning",
+          }]
+        : [{
+            type: "text",
+            text,
+          }],
+    },
+  };
+}
+
+function continuationUser(): SyntheticFrame {
+  return {
+    type: "user",
+
+    isSynthetic: true,
+
+    session_id: "s",
+
+    parent_tool_use_id: null,
+
+    message: {
+      role: "user",
+
+      content: [{
+        type: "text",
+        text: "Output token limit hit. Resume directly.",
+      }],
+    },
+  };
+}
+
+function continuedStream(
+  parts: readonly (string | null)[],
+
+  options: {
+    syntheticUser?: boolean;
+
+    terminal?:
+      | "end_turn"
+      | "max_tokens"
+      | "max_output_tokens"
+      | "empty_completion";
+  } = {}
+): SyntheticFrame[] {
+  const terminal =
+    options.terminal ?? "end_turn";
+
+  const error =
+    terminal === "max_output_tokens" ||
+    terminal === "empty_completion";
+
+  const events: SyntheticFrame[] = [
+    claInit,
+  ];
+
+  for (const [i, part] of parts.entries()) {
+    if (i > 0 && options.syntheticUser !== false) {
+      events.push(continuationUser());
+    }
+
+    const id = "msg_" + i;
+
+    events.push(roundMessage(id, null));
+
+    if (part !== null) {
+      events.push(roundMessage(id, part));
+    }
+  }
+
+  const syntheticErrorText =
+    "synthetic output recovery failure";
+
+  if (error) {
+    events.push({
+      type: "assistant",
+
+      session_id: "s",
+      parent_tool_use_id: null,
+
+      is_api_error_message: true,
+
+      error: terminal,
+      api_error: terminal,
+
+      ...(terminal === "max_output_tokens"
+        ? {
+            api_error_params: {
+              cut: "output_limit",
+            },
+          }
+        : {}),
+
+      message: {
+        role: "assistant",
+        model: "<synthetic>",
+
+        content: [{
+          type: "text",
+          text: syntheticErrorText,
+        }],
+      },
+    });
+  }
+
+  const output =
+    terminal === "max_output_tokens"
+      ? 512000
+      : 128200;
+
+  const reasoning =
+    terminal === "max_output_tokens"
+      ? 512000
+      : 128180;
+
+  events.push({
+    ...claResult,
+
+    num_turns: parts.length,
+
+    is_error: error,
+
+    stop_reason: error
+      ? "stop_sequence"
+      : terminal,
+
+    safety_stops: 0,
+
+    api_error_status: null,
+
+    ...(error
+      ? {
+          api_error: terminal,
+          terminal_reason: "api_error",
+        }
+      : {}),
+
+    result: error
+      ? syntheticErrorText
+      : parts.at(-1) ?? "",
+
+    usage: {
+      ...claResult.usage,
+
+      output_tokens: output,
+
+      output_tokens_details: {
+        thinking_tokens: reasoning,
+      },
+    },
+
+    modelUsage: {
+      [B]: {
+        canonicalModel: B,
+
+        outputTokens: output,
+        thinkingTokens: reasoning,
+
+        webSearchRequests: 0,
+      },
+    },
+  });
+
+  return events;
+}
+
+function continuedTransportStream():
+  SyntheticFrame[] {
+  const failure = transportFailureStream({
+    status: null,
+
+    retries: 10,
+
+    synthetic: true,
+  });
+
+  const terminal = failure.at(-1)!;
+
+  return [
+    claInit,
+
+    roundMessage("msg_0", null),
+
+    roundMessage("msg_0", '{"d":'),
+
+    continuationUser(),
+
+    ...failure.slice(1, -1),
+
+    {
+      ...terminal,
+
+      num_turns: 2,
+
+      api_error: "unknown",
+
+      terminal_reason: "api_error",
+
+      usage: {
+        ...claResult.usage,
+
+        output_tokens: 128000,
+
+        output_tokens_details: {
+          thinking_tokens: 127995,
+        },
+      },
+
+      modelUsage: {
+        [B]: {
+          canonicalModel: B,
+
+          outputTokens: 128000,
+          thinkingTokens: 127995,
+
+          webSearchRequests: 0,
+        },
+      },
+    },
+  ];
+}
+
+test("v8 freezes rejection of CLI continuation answers", () => {
+  assert.equal(TRANSPORT_POLICY.version, 8);
+
+  assert.equal(
+    TRANSPORT_POLICY.continuationPolicy,
+    "reject"
+  );
+
+  assert.equal(
+    TRANSPORT_POLICY.claudeMaxReportedTurns,
+    4
+  );
+
+  assert.equal(
+    TRANSPORT_POLICY.claudeStoredTextPolicy,
+    "first_turn_only"
+  );
+
+  assert.equal(
+    TRANSPORT_POLICY.claudeContinuationDisposition,
+    "invalidate_first_turn_without_resampling"
+  );
+
+  assert.equal(
+    TRANSPORT_POLICY.gatewayTimeoutMs,
+    V7_TRANSPORT_POLICY.gatewayTimeoutMs
+  );
+
+  assert.deepEqual(
+    TRANSPORT_POLICY.retryDelaysMs,
+    V7_TRANSPORT_POLICY.retryDelaysMs
+  );
+});
+
+test("v8 pure thinking then valid continuation stores empty first turn", () => {
+  const events = continuedStream([
+    null,
+    '{"d":"MIGRATE"}',
+  ]);
+
+  const x = decodeEvents(
+    "claude",
+    0,
+    lines(events)
+  );
+
+  assert.equal(x.rawText, "");
+
+  assert.equal(x.finish, "max_tokens");
+
+  assert.equal(x.exitCode, 0);
+
+  assert.equal(
+    x.telemetry.zeroTextTruncations,
+    1
+  );
+
+  assert(x.cli);
+
+  assert.equal(x.cli.cliTurns, 2);
+
+  assert.equal(
+    x.cli.terminal,
+    "end_turn"
+  );
+
+  assert.equal(
+    x.cli.turns[0]!.textBlocks,
+    0
+  );
+
+  assert.equal(
+    x.cli.turns[1]!.boundary,
+    "synthetic_user"
+  );
+
+  assert.equal(x.usage.output, 128200);
+  assert.equal(x.usage.reasoning, 128180);
+
+  assert(
+    !JSON.stringify(x).includes("MIGRATE")
+  );
+});
+
+test("v8 split JSON is never stitched across CLI turns", () => {
+  const x = decodeEvents(
+    "claude",
+    0,
+
+    lines(continuedStream([
+      '{"d":',
+      '"MIGRATE"}',
+    ]))
+  );
+
+  assert.equal(
+    x.rawText,
+    '{"d":'
+  );
+
+  assert.equal(x.finish, "max_tokens");
+
+  assert(x.cli);
+
+  assert.equal(
+    x.cli.turns[0]!.utf8Bytes,
+    Buffer.byteLength('{"d":')
+  );
+
+  assert.equal(
+    x.cli.turns[1]!.utf8Bytes,
+    Buffer.byteLength('"MIGRATE"}')
+  );
+
+  assert.equal(
+    x.telemetry.zeroTextTruncations,
+    0
+  );
+
+  assert.throws(() => JSON.parse(x.rawText));
+
+  const events = continuedStream([
+    '{"d":',
+    '"MIGRATE"}',
+  ]);
+
+  events[events.length - 1] = {
+    ...events.at(-1)!,
+
+    result: '{"d":"MIGRATE"}',
+  };
+
+  assert.throws(
+    () => decodeEvents(
+      "claude",
+      0,
+      lines(events)
+    ),
+
+    /CLAUDE_CONTINUATION_RESULT_MISMATCH/
+  );
+});
+
+test("v8 message ID transition supports omitted synthetic user", () => {
+  const x = decodeEvents(
+    "claude",
+    0,
+
+    lines(continuedStream(
+      [
+        "first",
+        "second",
+        "third",
+      ],
+
+      {
+        syntheticUser: false,
+      }
+    ))
+  );
+
+  assert.equal(x.rawText, "first");
+
+  assert(x.cli);
+
+  assert.equal(x.cli.cliTurns, 3);
+
+  assert.deepEqual(
+    x.cli.turns.map(t => t.boundary),
+
+    [
+      "first",
+      "message_id",
+      "message_id",
+    ]
+  );
+
+  assert(
+    !JSON.stringify(x).includes("second")
+  );
+
+  assert(
+    !JSON.stringify(x).includes("third")
+  );
+});
+
+test("v8 same-ID first-turn fragments preserve exact UTF-8 text", () => {
+  const events = continuedStream([
+    "电源",
+    "ignored",
+  ]);
+
+  events.splice(
+    3,
+    0,
+    roundMessage("msg_0", "设计")
+  );
+
+  const x = decodeEvents(
+    "claude",
+    0,
+    lines(events)
+  );
+
+  assert.equal(x.rawText, "电源设计");
+
+  assert(x.cli);
+
+  assert.equal(
+    x.cli.turns[0]!.textBlocks,
+    2
+  );
+
+  assert.equal(
+    x.cli.turns[0]!.utf8Bytes,
+    12
+  );
+});
+
+test("v8 four-turn output exhaustion preserves exit code one", () => {
+  const x = decodeEvents(
+    "claude",
+    1,
+
+    lines(continuedStream(
+      [null, null, null, null],
+
+      {
+        terminal: "max_output_tokens",
+      }
+    ))
+  );
+
+  assert.equal(x.exitCode, 1);
+
+  assert.equal(x.finish, "max_tokens");
+
+  assert.equal(x.rawText, "");
+
+  assert(x.cli);
+
+  assert.equal(x.cli.cliTurns, 4);
+
+  assert.equal(
+    x.cli.terminal,
+    "max_output_tokens"
+  );
+
+  assert.equal(
+    x.cli.stopReason,
+    "stop_sequence"
+  );
+
+  assert.equal(x.cli.isError, true);
+
+  assert.equal(x.cli.syntheticErrors, 1);
+
+  assert.equal(x.usage.output, 512000);
+
+  assert.equal(
+    x.telemetry.zeroTextTruncations,
+    1
+  );
+
+  assert(
+    !JSON.stringify(x).includes(
+      "synthetic output recovery failure"
+    )
+  );
+});
+
+test("v8 empty completion exhaustion is separately classified", () => {
+  for (const n of [2, 3]) {
+    const events = continuedStream(
+      Array.from({ length: n }, () => null),
+
+      {
+        terminal: "empty_completion",
+      }
+    );
+
+    const x = decodeEvents(
+      "claude",
+      1,
+      lines(events)
+    );
+
+    assert(x.cli);
+
+    assert.equal(
+      x.cli.terminal,
+      "empty_completion"
+    );
+
+    assert.equal(x.exitCode, 1);
+    assert.equal(x.finish, "max_tokens");
+
+    assert.equal(x.rawText, "");
+
+    assert.equal(
+      x.telemetry.zeroTextTruncations,
+      1
+    );
+  }
+});
+
+test("v8 continuation ending in max_tokens remains invalid", () => {
+  const x = decodeEvents(
+    "claude",
+    0,
+
+    lines(continuedStream(
+      [
+        "first",
+        "second",
+        null,
+      ],
+
+      {
+        terminal: "max_tokens",
+      }
+    ))
+  );
+
+  assert.equal(x.rawText, "first");
+  assert.equal(x.finish, "max_tokens");
+
+  assert(x.cli);
+
+  assert.equal(
+    x.cli.terminal,
+    "max_tokens"
+  );
+
+  assert.equal(x.cli.cliTurns, 3);
+});
+
+test("v8 continuation transport exhaustion is never externally resampled", async () => {
+  const events = continuedTransportStream();
+
+  let attempts = 0;
+
+  const r = await boundedTransport(
+    async () => {
+      attempts++;
+
+      return decodeEvents(
+        "claude",
+        1,
+        lines(events)
+      );
+    },
+
+    () => false,
+
+    async () =>
+      assert.fail("CONTINUATION_RESAMPLED"),
+
+    "claude"
+  );
+
+  assert.equal(attempts, 1);
+
+  assert.equal(r.retries.length, 0);
+
+  assert.equal(r.value.rawText, '{"d":');
+
+  assert.equal(r.value.exitCode, 1);
+
+  assert(r.value.cli);
+
+  assert.equal(
+    r.value.cli.terminal,
+    "continuation_transport"
+  );
+
+  assert.equal(
+    r.value.cli.retryTail.length,
+    10
+  );
+
+  assert.equal(
+    r.value.cli.turns[1]!.messageIdSha256,
+    null
+  );
+
+  assert.equal(
+    classifyClaudeFailure(events, 1, B),
+    null
+  );
+});
+
+test("v8 incomplete continuation transport evidence fails closed", () => {
+  {
+    const events = continuedTransportStream();
+
+    events.splice(13, 1);
+
+    assert.throws(() =>
+      decodeEvents(
+        "claude",
+        1,
+        lines(events)
+      )
+    );
+  }
+
+  {
+    const events = continuedTransportStream();
+
+    events[6] = {
+      ...events[6],
+      error_status: 401,
+    };
+
+    assert.throws(() =>
+      decodeEvents(
+        "claude",
+        1,
+        lines(events)
+      )
+    );
+  }
+
+  {
+    const events = continuedTransportStream();
+
+    events.splice(
+      events.length - 2,
+      0,
+
+      {
+        type: "system",
+        subtype: "thinking_tokens",
+
+        estimated_tokens: 10,
+        estimated_tokens_delta: 1,
+
+        session_id: "s",
+      }
+    );
+
+    assert.throws(
+      () => decodeEvents(
+        "claude",
+        1,
+        lines(events)
+      ),
+
+      /CLAUDE_CONTINUATION_TRANSPORT_UNPROVEN/
+    );
+  }
+});
+
+test("v8 continuation rejects untrusted user frames", () => {
+  for (const patch of [
+    {
+      isSynthetic: false,
+    },
+
+    {
+      isSynthetic: undefined,
+    },
+
+    {
+      parent_tool_use_id: "x",
+    },
+
+    {
+      session_id: "other",
+    },
+
+    {
+      message: {
+        role: "assistant",
+
+        content: [{
+          type: "text",
+          text: "x",
+        }],
+      },
+    },
+
+    {
+      message: {
+        role: "user",
+
+        content: [{
+          type: "tool_result",
+          content: "x",
+        }],
+      },
+    },
+
+    {
+      message: {
+        role: "user",
+
+        content: [{
+          type: "text",
+          text: "x",
+          command: "unused",
+        }],
+      },
+    },
+  ]) {
+    const events = continuedStream([
+      null,
+      "{}",
+    ]);
+
+    events[2] = {
+      ...events[2],
+      ...patch,
+    };
+
+    assert.throws(() =>
+      decodeEvents(
+        "claude",
+        0,
+        lines(events)
+      )
+    );
+  }
+});
+
+test("v8 continuation rejects ID reuse and contradictory turn counts", () => {
+  {
+    const events = continuedStream([
+      null,
+      "{}",
+    ]);
+
+    events[3] = roundMessage(
+      "msg_0",
+      null
+    );
+
+    assert.throws(
+      () => decodeEvents(
+        "claude",
+        0,
+        lines(events)
+      ),
+
+      /CLAUDE_CONTINUATION_REUSED_ID/
+    );
+  }
+
+  {
+    const events = continuedStream([
+      null,
+      "{}",
+    ]);
+
+    events[events.length - 1] = {
+      ...events.at(-1)!,
+
+      num_turns: 3,
+    };
+
+    assert.throws(
+      () => decodeEvents(
+        "claude",
+        0,
+        lines(events)
+      ),
+
+      /CLAUDE_CONTINUATION_TURN_COUNT/
+    );
+  }
+
+  {
+    const events = continuedStream([
+      null,
+      null,
+      null,
+      null,
+      "{}",
+    ]);
+
+    assert.throws(
+      () => decodeEvents(
+        "claude",
+        0,
+        lines(events)
+      ),
+
+      /CLAUDE_CONTINUATION_TURNS/
+    );
+  }
+
+  {
+    const events = [
+      claInit,
+
+      roundMessage("id0", null),
+      roundMessage("id1", "{}"),
+
+      claResult,
+    ];
+
+    assert.throws(
+      () => decodeEvents(
+        "claude",
+        0,
+        lines(events)
+      ),
+
+      /CLAUDE_SINGLE_MULTIPLE_IDS/
+    );
+  }
+});
+
+test("v8 continuation cannot bypass model or zero-tool invariants", () => {
+  for (const patch of [
+    {
+      model: "wrong-model",
+    },
+
+    {
+      model: "<synthetic>",
+    },
+
+    {
+      content: [{
+        type: "tool_use",
+      }],
+    },
+
+    {
+      content: [{
+        type: "server_tool_use",
+      }],
+    },
+
+    {
+      content: [{
+        type: "text",
+        text: "{}",
+
+        nested: {
+          command: "unused",
+        },
+      }],
+    },
+
+    {
+      stop_reason: "tool_use",
+    },
+  ]) {
+    const events = continuedStream([
+      "initial",
+      "{}",
+    ]);
+
+    const frame = events[5]!;
+
+    events[5] = {
+      ...frame,
+
+      message: {
+        ...(frame.message as object),
+        ...patch,
+      },
+    };
+
+    assert.throws(() =>
+      decodeEvents(
+        "claude",
+        0,
+        lines(events)
+      )
+    );
+  }
+
+  for (const patch of [
+    { safety_stops: 1 },
+
+    { permission_denials: [{}] },
+
+    { subagent_stats: { spawned: 1 } },
+
+    { modelUsage: { other: {} } },
+
+    { is_error: true },
+
+    { stop_reason: "refusal" },
+  ]) {
+    const events = continuedStream([
+      null,
+      "{}",
+    ]);
+
+    events[events.length - 1] = {
+      ...events.at(-1)!,
+      ...patch,
+    };
+
+    assert.throws(() =>
+      decodeEvents(
+        "claude",
+        0,
+        lines(events)
+      )
+    );
+  }
+});
+
+test("v8 explicit output errors cannot qualify for transport retry", () => {
+  for (const api_error of [
+    "max_output_tokens",
+    "empty_completion",
+  ]) {
+    const events = replaceFailureTerminal(
+      transportFailureStream({
+        progress: true,
+      }),
+
+      {
+        api_error,
+      }
+    );
+
+    assert.equal(
+      classifyClaudeFailure(events, 1, B),
+      null
+    );
+
+    assert.throws(
+      () => decodeEvents(
+        "claude",
+        1,
+        lines(events)
+      ),
+
+      ClaudeResultError
+    );
+  }
+});
+
+test("v8 CLI outcome evidence rejects forged exit or round metadata", () => {
+  const x = decodeEvents(
+    "claude",
+    1,
+
+    lines(continuedStream(
+      [null, null, null, null],
+
+      {
+        terminal: "max_output_tokens",
+      }
+    ))
+  );
+
+  assert(x.cli);
+
+  const bad = (
+    patch: object
+  ) => {
+    assert.throws(() =>
+      assertCliOutcome(
+        "claude",
+        x.rawText,
+
+        {
+          ...x,
+
+          cli: {
+            ...x.cli!,
+            ...patch,
+          },
+        }
+      )
+    );
+  };
+
+  bad({ cliTurns: 3 });
+  bad({ isError: false });
+  bad({ syntheticErrors: 0 });
+  bad({ apiErrorStatus: 503 });
+  bad({ stopReason: "end_turn" });
+  bad({ terminal: "end_turn" });
+  bad({ resultBinding: "last_turn" });
+
+  const changed = structuredClone(
+    x.cli.turns
+  );
+
+  changed[0]!.utf8Bytes = 1;
+
+  bad({ turns: changed });
+
+  assert.throws(() =>
+    assertCliOutcome(
+      "claude",
+      "",
+
+      {
+        ...x,
+        exitCode: 0,
+      }
+    )
+  );
+
+  assert.throws(() =>
+    assertCliOutcome(
+      "codex",
+      "",
+
+      {
+        ...x,
+        finish: "turn_completed",
+      }
+    )
+  );
+});
+
+test("v8 independently accounts CLI turns and invalidation classes", () => {
+  const totals = emptyClaudeTurns();
+
+  const cases: {
+    exit: number;
+    events: unknown[];
+  }[] = [
+    {
+      exit: 0,
+
+      events: [
+        claInit,
+        claAssistant,
+        claResult,
+      ],
+    },
+
+    {
+      exit: 0,
+
+      events: zeroTextClaudeStream(null),
+    },
+
+    {
+      exit: 0,
+
+      events: continuedStream([
+        null,
+        "{}",
+      ]),
+    },
+
+    {
+      exit: 0,
+
+      events: continuedStream(
+        ["a", "b", "c"],
+
+        {
+          terminal: "max_tokens",
+          syntheticUser: false,
+        }
+      ),
+    },
+
+    {
+      exit: 1,
+
+      events: continuedStream(
+        [null, null, null, null],
+
+        {
+          terminal: "max_output_tokens",
+        }
+      ),
+    },
+
+    {
+      exit: 1,
+
+      events: continuedStream(
+        [null, null],
+
+        {
+          terminal: "empty_completion",
+        }
+      ),
+    },
+
+    {
+      exit: 1,
+
+      events: continuedTransportStream(),
+    },
+  ];
+
+  for (const c of cases) {
+    const x = decodeEvents(
+      "claude",
+      c.exit,
+      lines(c.events)
+    );
+
+    assert(x.cli);
+
+    mergeClaudeTurns(
+      totals,
+      x.cli,
+      x.usage
+    );
+  }
+
+  assertClaudeTurnTotals(
+    totals,
+    7
+  );
+
+  assert.equal(totals.singleEnd, 1);
+  assert.equal(totals.singleLimit, 1);
+
+  assert.equal(totals.continuedEnd, 1);
+  assert.equal(totals.continuedLimit, 1);
+
+  assert.equal(totals.outputExhausted, 1);
+  assert.equal(totals.emptyExhausted, 1);
+
+  assert.equal(
+    totals.continuationTransport,
+    1
+  );
+
+  assert.equal(totals.invalidated, 6);
+
+  assert.equal(totals.reportedTurns, 15);
+  assert.equal(totals.extraTurns, 8);
+
+  assert.equal(
+    totals.syntheticUserBoundaries,
+    6
+  );
+
+  assert.equal(
+    totals.messageIdBoundaries,
+    2
+  );
+
+  assert.equal(
+    totals.discardedVisibleBytes,
+    4
+  );
+
+  assert.throws(() =>
+    assertClaudeTurnTotals(
+      {
+        ...totals,
+        invalidated: 5,
+      },
+      7
+    )
+  );
+
+  assert.throws(() =>
+    assertClaudeTurnTotals(
+      {
+        ...totals,
+        extraTurns: 7,
+      },
+      7
+    )
+  );
+});
+
+test("v8 gateway replay and play reject every continued candidate", async () => {
+  const root = realpathSync(tmpdir());
+
+  const dir = mkdtempSync(
+    join(root, "vb3d-turns-")
+  );
+
+  const valid = JSON.stringify(
+    answer("HOLD")
+  );
+
+  const cases = [
+    {
+      first: null,
+      exit: 0,
+
+      events: continuedStream([
+        null,
+        valid,
+      ]),
+    },
+
+    {
+      first: '{"d":',
+      exit: 0,
+
+      events: continuedStream([
+        '{"d":',
+        '"HOLD"}',
+      ]),
+    },
+
+    {
+      first: valid,
+      exit: 0,
+
+      events: continuedStream([
+        valid,
+        '{"d":"KEEP"}',
+      ]),
+    },
+
+    {
+      first: null,
+      exit: 1,
+
+      events: continuedStream(
+        [null, null, null, null],
+
+        {
+          terminal: "max_output_tokens",
+        }
+      ),
+    },
+  ];
+
+  try {
+    for (const [i, c] of cases.entries()) {
+      const caseId = `F0${i + 1}`;
+
+      const decoded = decodeEvents(
+        "claude",
+        c.exit,
+        lines(c.events)
+      );
+
+      const expectedText =
+        c.first ?? "";
+
+      assert.equal(
+        decoded.rawText,
+        expectedText
+      );
+
+      assert.equal(
+        decoded.exitCode,
+        c.exit
+      );
+
+      const ledger = new TruncationLedger();
+
+      let calls = 0;
+
+      let observed:
+        | {
+            q: LlmRequest;
+            audit: Audit;
+            rawText: string;
+          }
+        | undefined;
+
+      const z = await play(
+        caseId,
+
+        {
+          k: "F",
+          text: "双层板 50×40mm",
+        },
+
+        "E",
+        1,
+
+        async q => {
+          if (q.providerId === "codex") {
+            return valid;
+          }
+
+          const audit = makeExecutionAudit(
+            q,
+
+            decoded,
+
+            mockTiming("claude").timing,
+
+            []
+          );
+
+          const call = await callLlm(q, {
+            mode: "live",
+
+            cacheDir: dir,
+
+            timeoutMs: GATEWAY_TIMEOUT_MS,
+
+            providerImpl: async () => {
+              calls++;
+
+              return {
+                rawText: decoded.rawText,
+                actualModel: B,
+                latencyMs: 1,
+              };
+            },
+          });
+
+          assert(call);
+
+          assert.equal(
+            call.fromCache,
+            false
+          );
+
+          assert.equal(
+            call.record.rawText,
+            expectedText
+          );
+
+          observed = {
+            q,
+            audit,
+            rawText: call.record.rawText,
+          };
+
+          return candidateForPlay(
+            q,
+
+            call.record.rawText,
+
+            audit,
+
+            ledger
+          );
+        }
+      );
+
+      const item = observed as
+        | {
+            q: LlmRequest;
+            audit: Audit;
+            rawText: string;
+          }
+        | undefined;
+
+      assert(item);
+
+      const h = computeRequestHash(item.q);
+
+      assert.equal(calls, 1);
+
+      assert.equal(z.drafts.length, 2);
+
+      assert.equal(
+        z.drafts[1],
+        null
+      );
+
+      assert.deepEqual(
+        ledger.restoreAccounting([z]),
+        [h]
+      );
+
+      assert.equal(
+        z.calls[1]!.outputChars,
+        [...expectedText].length
+      );
+
+      assert.equal(
+        z.calls[1]!.estTokens,
+
+        Math.ceil(
+          Buffer.byteLength(
+            item.q.prompt,
+            "utf8"
+          ) / 3
+        ) +
+
+        Math.ceil(
+          Buffer.byteLength(
+            expectedText,
+            "utf8"
+          ) / 3
+        )
+      );
+
+      const replay = await callLlm(
+        item.q,
+
+        {
+          mode: "replay",
+
+          cacheDir: dir,
+
+          timeoutMs: GATEWAY_TIMEOUT_MS,
+
+          providerImpl: async () =>
+            assert.fail("FORBIDDEN_REPLAY_PROVIDER"),
+        }
+      );
+
+      assert(replay);
+
+      assert.equal(replay.fromCache, true);
+
+      assert.equal(
+        replay.replayMatch,
+        "exact"
+      );
+
+      assert.equal(
+        replay.record.rawText,
+        expectedText
+      );
+
+      const restoredAudit = JSON.parse(
+        JSON.stringify(item.audit)
+      ) as Audit;
+
+      assert.equal(
+        restoredAudit.exitCode,
+        c.exit
+      );
+
+      const replayLedger =
+        new TruncationLedger();
+
+      assert.equal(
+        candidateForPlay(
+          item.q,
+
+          replay.record.rawText,
+
+          restoredAudit,
+
+          replayLedger
+        ),
+
+        ""
+      );
+
+      const copy = structuredClone(z);
+
+      assert.deepEqual(
+        replayLedger.restoreAccounting([copy]),
+        [h]
+      );
+
+      assert.deepEqual(copy, z);
+
+      assert.equal(calls, 1);
+    }
+  } finally {
+    assert(
+      dirname(dir) === root &&
+      basename(dir).startsWith("vb3d-turns-") &&
+      !lstatSync(dir).isSymbolicLink() &&
+      realpathSync(dir) === dir,
+      "TEMP_OWNERSHIP"
+    );
+
+    rmSync(dir, {
+      recursive: true,
+      force: false,
+      maxRetries: 3,
+    });
+  }
+});
+
+test("v8 binds all 537 files of the v7 aborted inventory", () => {
+  const bytes = readFileSync(
+    new URL(
+      "../../fixtures/ablation-3d/v8/v7-abort.json",
+      import.meta.url
+    )
+  );
+
+  assert.equal(
+    digest(bytes),
+
+    "582ea43bcd89345d8f0a2524beec4d4eb94ae827111f5470530215d8b0ea8b3a",
+
+    "V7_ABORT_RECEIPT_DRIFT"
+  );
+
+  const incident = JSON.parse(
+    bytes.toString("utf8")
+  );
+
+  assert.equal(
+    incident.runId,
+    V7.runId
+  );
+
+  assert.equal(
+    incident.registry,
+    V7.registry
+  );
+
+  assert.equal(
+    incident.protocol,
+    V7.protocol
+  );
+
+  assert.equal(
+    incident.observedFailure.requestHash,
+    V7_FAILED_REQUEST
+  );
+
+  assert.equal(
+    incident.observedFailure.persistedCallsAtFailure,
+    267
+  );
+
+  assert.equal(
+    incident.observedTerminal.reportedTurns,
+    2
+  );
+
+  assert.equal(
+    incident.observedTerminal.firstTurnStopReason,
+    "UNKNOWN"
+  );
+
+  assert.equal(
+    incident.persistedCodexRecords,
+    264
+  );
+
+  assert.equal(
+    incident.persistedClaudeRecords,
+    4
+  );
+
+  assert.equal(
+    incident.persistedTelemetry.claude.thinking,
+    5434
+  );
+
+  assert.equal(
+    incident.persistedTimingPeaks.codex.maxSilenceMs,
+    906568
+  );
+
+  assert.equal(
+    incident.persistedTimingPeaks.claude.maxSilenceMs,
+    602005
+  );
+
+  assert.equal(incident.scored, false);
+  assert.equal(incident.reusedByV8, false);
+
+  const files: Record<string, string> =
+    incident.files;
+
+  assert.equal(
+    Object.keys(files).length,
+    537
+  );
+
+  verifySeventhInventory(files);
+
+  for (const row of V7_CLAUDE_AUDITS) {
+    assert(
+      Object.hasOwn(
+        files,
+        `audit/${row.hash}.json`
+      )
+    );
+  }
+
+  const changed = {
+    ...files,
+  };
+
+  delete changed[
+    `audit/${V7_CLAUDE_AUDITS[0]!.hash}.json`
+  ];
+
+  assert.throws(() =>
+    verifySeventhInventory(changed)
+  );
+
+  const record = Object.keys(files).find(
+    k => k.startsWith("records/")
+  )!;
+
+  const originalHash =
+    record.split("/").at(-1)!
+      .replace(/\.json$/, "");
+
+  const injected = { ...files };
+
+  injected[
+    record.replace(
+      originalHash,
+      V7_FAILED_REQUEST
+    )
+  ] = files[record]!;
+
+  injected[`audit/${V7_FAILED_REQUEST}.json`] =
+    files[`audit/${originalHash}.json`]!;
+
+  delete injected[record];
+
+  delete injected[
+    `audit/${originalHash}.json`
+  ];
+
+  assert.throws(
+    () => verifySeventhInventory(injected),
+    /V7_FAILED_REQUEST_PRESENT/
+  );
+});
+
+test("v8 reconstructs S01 failure and four completed Claude identities", async () => {
+  const z = process.env.VB3D_REGISTRY_SHA256
+    ? load()
+    : generate(
+        process.env.VB3D_DEV_KEY!,
+        process.env.VB3D_DEV_RECEIPT!
+      );
+
+  const rows = [
+    {
+      purpose: "vb3d-S01-E-blind",
+      sampleId: 1,
+      hash: V7_FAILED_REQUEST,
+    },
+
+    ...V7_CLAUDE_AUDITS,
+  ];
+
+  for (const row of rows) {
+    const id = row.purpose.split("-")[1]!;
+
+    const c = z.cases.find(
+      c => c.id === id
+    );
+
+    assert(c);
+
+    const received: LlmRequest[] = [];
+
+    await play(
+      c.id,
+      c.x,
+      "E",
+      row.sampleId,
+
+      async q => {
+        received.push(q);
+
+        return JSON.stringify(
+          answer("HOLD")
+        );
+      }
+    );
+
+    assert.equal(
+      received.length,
+      2
+    );
+
+    const first = received[0]!;
+    const blind = received[1]!;
+
+    assert.equal(
+      first.prompt,
+      blind.prompt
+    );
+
+    assert.equal(
+      blind.providerId,
+      "claude"
+    );
+
+    assert.equal(
+      blind.purpose,
+      row.purpose
+    );
+
+    assert.equal(
+      blind.sampleId,
+      row.sampleId
+    );
+
+    assert.equal(
+      computeRequestHash(blind),
+      row.hash
+    );
+
+    if (id === "S01") {
+      assert.equal(
+        Buffer.byteLength(
+          blind.prompt,
+          "utf8"
+        ),
+
+        29646
+      );
+    }
+  }
+});
+
+function measuredConnectionFailure():
+  SyntheticFrame[] {
+  const events = continuedTransportStream();
+
+  const errorIndex = events.length - 2;
+
+  events[errorIndex] = {
+    ...events[errorIndex],
+
+    error: "server_error",
+
+    api_error: "connection_failed",
+  };
+
+  events[events.length - 1] = {
+    ...events.at(-1)!,
+
+    api_error: "connection_failed",
+
+    api_error_status: null,
+
+    terminal_reason: "api_error",
+  };
+
+  return events;
+}
+
+function thinkingOnlyEnd(
+  first: string | null = null
+): SyntheticFrame[] {
+  const events = continuedStream([
+    first,
+    null,
+  ]);
+
+  events[events.length - 1] = {
+    ...events.at(-1)!,
+
+    terminal_reason: "completed",
+
+    result: "",
+  };
+
+  return events;
+}
+
+function unemittedReply(
+  turns: 2 | 3,
+
+  failed = false
+): SyntheticFrame[] {
+  const base = continuedStream(
+    Array.from(
+      { length: turns },
+      () => null
+    ),
+
+    {
+      terminal: failed
+        ? "empty_completion"
+        : "end_turn",
+    }
+  );
+
+  const last = base.at(-1)!;
+
+  const result: SyntheticFrame = {
+    ...last,
+
+    terminal_reason: failed
+      ? "api_error"
+      : "completed",
+
+    usage: {
+      ...claResult.usage,
+
+      output_tokens: 0,
+
+      output_tokens_details: {
+        thinking_tokens: 0,
+      },
+    },
+
+    modelUsage: {
+      [B]: {
+        canonicalModel: B,
+
+        thinkingTokens: 0,
+        outputTokens: 0,
+
+        webSearchRequests: 0,
+      },
+    },
+  };
+
+  if (!failed) {
+    return [
+      claInit,
+
+      continuationUser(),
+
+      result,
+    ];
+  }
+
+  const synthetic = base.find(e =>
+    e.type === "assistant" &&
+    e.is_api_error_message === true
+  );
+
+  assert(synthetic);
+
+  return [
+    claInit,
+
+    continuationUser(),
+
+    synthetic,
+
+    result,
+  ];
+}
+
+test("v8 measured connection_failed continuation retains first turn", async () => {
+  const events = measuredConnectionFailure();
+
+  let attempts = 0;
+
+  const recovered = await boundedTransport(
+    async () => {
+      attempts++;
+
+      return decodeEvents(
+        "claude",
+        1,
+        lines(events)
+      );
+    },
+
+    () => false,
+
+    async () =>
+      assert.fail("CONNECTION_FAILURE_RESAMPLED"),
+
+    "claude"
+  );
+
+  const x = recovered.value;
+
+  assert.equal(attempts, 1);
+  assert.equal(recovered.retries.length, 0);
+
+  assert.equal(x.rawText, '{"d":');
+  assert.equal(x.exitCode, 1);
+  assert.equal(x.finish, "max_tokens");
+
+  assert(x.cli);
+
+  assert.equal(x.cli.cliTurns, 2);
+
+  assert.equal(
+    x.cli.terminal,
+    "continuation_transport"
+  );
+
+  assert.equal(
+    x.cli.retryTail.length,
+    10
+  );
+
+  assert.equal(
+    x.cli.resultBinding,
+    "synthetic_echo"
+  );
+
+  assert.equal(x.telemetry.apiRetry, 10);
+
+  assert.equal(
+    classifyClaudeFailure(events, 1, B),
+    null
+  );
+
+  assertCliOutcome(
+    "claude",
+    x.rawText,
+    x
+  );
+});
+
+test("v8 transport descriptors cannot bypass status or terminal checks", () => {
+  for (const patch of [
+    { api_error_status: 401 },
+
+    { api_error_status: 403 },
+
+    { api_error: "authentication_error" },
+
+    { api_error: "invalid_request_error" },
+
+    { api_error: "permission_denied" },
+
+    { api_error: "insufficient_quota" },
+
+    { api_error: "model_fallback" },
+
+    { terminal_reason: "completed" },
+
+    { result: "different synthetic error" },
+
+    { result: "" },
+  ]) {
+    const events = measuredConnectionFailure();
+
+    events[events.length - 1] = {
+      ...events.at(-1)!,
+      ...patch,
+    };
+
+    assert.throws(() =>
+      decodeEvents(
+        "claude",
+        1,
+        lines(events)
+      )
+    );
+  }
+});
+
+test("v8 connection_failed requires a matching synthetic error", () => {
+  for (const patch of [
+    {
+      api_error: "request_timeout",
+    },
+
+    {
+      api_error: "permission_denied",
+    },
+
+    {
+      api_error: undefined,
+    },
+
+    {
+      error: "authentication_error",
+    },
+
+    {
+      api_error_status: 401,
+    },
+
+    {
+      is_api_error_message: false,
+    },
+  ]) {
+    const events = measuredConnectionFailure();
+
+    const i = events.length - 2;
+
+    events[i] = {
+      ...events[i],
+      ...patch,
+    };
+
+    assert.throws(() =>
+      decodeEvents(
+        "claude",
+        1,
+        lines(events)
+      )
+    );
+  }
+});
+
+test("v8 final thinking-only end_turn is an invalidated continuation", () => {
+  const x = decodeEvents(
+    "claude",
+    0,
+    lines(thinkingOnlyEnd())
+  );
+
+  assert.equal(x.rawText, "");
+  assert.equal(x.exitCode, 0);
+  assert.equal(x.finish, "max_tokens");
+
+  assert(x.cli);
+
+  assert.equal(
+    x.cli.terminal,
+    "end_turn"
+  );
+
+  assert.equal(
+    x.cli.cliTurns,
+    2
+  );
+
+  assert.equal(
+    x.cli.turns[1]!.thinkingBlocks,
+    1
+  );
+
+  assert.equal(
+    x.cli.turns[1]!.textBlocks,
+    0
+  );
+
+  assert.equal(
+    x.telemetry.zeroTextTruncations,
+    1
+  );
+
+  assert.equal(
+    isUnemittedClaudeReply(x.cli),
+    false
+  );
+
+  assertCliOutcome(
+    "claude",
+    x.rawText,
+    x
+  );
+});
+
+test("v8 final thinking-only end_turn cannot erase genuine first-turn bytes", () => {
+  const first = '{"d":';
+
+  const x = decodeEvents(
+    "claude",
+    0,
+    lines(thinkingOnlyEnd(first))
+  );
+
+  assert.equal(x.rawText, first);
+
+  assert.equal(x.finish, "max_tokens");
+
+  assert.equal(
+    x.telemetry.zeroTextTruncations,
+    0
+  );
+
+  assert(x.cli);
+
+  assert.equal(
+    x.cli.turns[0]!.utf8Bytes,
+    5
+  );
+
+  assert.equal(
+    x.cli.turns[1]!.utf8Bytes,
+    0
+  );
+
+  const totals = emptyClaudeTurns();
+
+  mergeClaudeTurns(
+    totals,
+    x.cli,
+    x.usage
+  );
+
+  assertClaudeTurnTotals(totals, 1);
+
+  assert.equal(totals.continuedEnd, 1);
+
+  assert.equal(totals.zeroTextEndTurns, 1);
+
+  assert.equal(totals.invalidated, 1);
+
+  assert.equal(totals.unemittedRequests, 0);
+});
+
+test("v8 final thinking-only success rejects contradictory evidence", () => {
+  for (const patch of [
+    { result: "{}" },
+
+    { result: null },
+
+    { result: undefined },
+
+    { terminal_reason: "api_error" },
+
+    { stop_reason: "refusal" },
+
+    { permission_denials: [{}] },
+
+    { safety_stops: 1 },
+  ]) {
+    const events = thinkingOnlyEnd();
+
+    events[events.length - 1] = {
+      ...events.at(-1)!,
+      ...patch,
+    };
+
+    assert.throws(() =>
+      decodeEvents(
+        "claude",
+        0,
+        lines(events)
+      )
+    );
+  }
+
+  const events = thinkingOnlyEnd();
+
+  const assistant = events[3]!;
+
+  events[3] = {
+    ...assistant,
+
+    message: {
+      ...(assistant.message as object),
+
+      content: [],
+    },
+  };
+
+  assert.throws(
+    () => decodeEvents(
+      "claude",
+      0,
+      lines(events)
+    ),
+
+    /CLAUDE_CONTINUATION_FINAL_TEXT_MISSING/
+  );
+
+  // 单轮无可见文本仍不得通过。
+  assert.throws(
+    () => decodeEvents(
+      "claude",
+      0,
+
+      lines([
+        claInit,
+
+        roundMessage("single", null),
+
+        {
+          ...claResult,
+
+          result: "",
+          terminal_reason: "completed",
+        },
+      ])
+    ),
+
+    /CLAUDE_FINAL_TEXT_MISSING/
+  );
+});
+
+test("v8 two completely unemitted turns retain an invalid empty candidate", () => {
+  const events = unemittedReply(2);
+
+  assert.equal(events.length, 3);
+
+  const x = decodeEvents(
+    "claude",
+    0,
+    lines(events)
+  );
+
+  assert(x.cli);
+
+  assert.equal(x.exitCode, 0);
+  assert.equal(x.rawText, "");
+  assert.equal(x.finish, "max_tokens");
+
+  assert.equal(x.cli.cliTurns, 2);
+
+  assert.equal(x.cli.turns.length, 2);
+
+  assert.equal(
+    isUnemittedClaudeReply(x.cli),
+    true
+  );
+
+  assert.equal(
+    unobservedClaudeBoundaries(x.cli),
+    0
+  );
+
+  assert.deepEqual(
+    x.cli.turns.map(t => t.boundary),
+
+    ["first", "synthetic_user"]
+  );
+
+  assert(
+    x.cli.turns.every(t =>
+      t.messageIdSha256 === null &&
+      t.textBlocks === 0 &&
+      t.utf8Bytes === 0 &&
+      t.thinkingBlocks === 0
+    )
+  );
+
+  assert.equal(
+    x.telemetry.zeroTextTruncations,
+    1
+  );
+
+  assertCliOutcome(
+    "claude",
+    "",
+    x
+  );
+});
+
+test("v8 empty_completion preserves the missing resend boundary explicitly", () => {
+  for (const n of [2, 3] as const) {
+    const x = decodeEvents(
+      "claude",
+      1,
+
+      lines(unemittedReply(n, true))
+    );
+
+    assert(x.cli);
+
+    assert.equal(
+      x.cli.terminal,
+      "empty_completion"
+    );
+
+    assert.equal(x.exitCode, 1);
+    assert.equal(x.rawText, "");
+    assert.equal(x.finish, "max_tokens");
+
+    assert.equal(x.cli.cliTurns, n);
+
+    // JSONL 中只有一个真实合成 user 边界。
+    assert.equal(x.cli.turns.length, 2);
+
+    assert.equal(
+      unobservedClaudeBoundaries(x.cli),
+      n - 2
+    );
+
+    const totals = emptyClaudeTurns();
+
+    mergeClaudeTurns(
+      totals,
+      x.cli,
+      x.usage
+    );
+
+    assertClaudeTurnTotals(totals, 1);
+
+    assert.equal(totals.emptyExhausted, 1);
+
+    assert.equal(
+      totals.syntheticUserBoundaries,
+      1
+    );
+
+    assert.equal(
+      totals.unobservedBoundaries,
+      n - 2
+    );
+
+    assert.equal(
+      totals.unemittedRequests,
+      1
+    );
+
+    assert.equal(
+      totals.reportedTurns,
+      n
+    );
+
+    assert.equal(totals.invalidated, 1);
+  }
+});
+
+test("v8 unemitted replies reject forged or missing evidence", () => {
+  for (const patch of [
+    {
+      isSynthetic: false,
+    },
+
+    {
+      isSynthetic: undefined,
+    },
+
+    {
+      session_id: "foreign",
+    },
+
+    {
+      parent_tool_use_id: "tool",
+    },
+
+    {
+      message: {
+        role: "user",
+
+        content: [{
+          type: "tool_result",
+          content: "x",
+        }],
+      },
+    },
+  ]) {
+    const events = unemittedReply(2);
+
+    events[1] = {
+      ...events[1],
+      ...patch,
+    };
+
+    assert.throws(() =>
+      decodeEvents(
+        "claude",
+        0,
+        lines(events)
+      )
+    );
+  }
+
+  for (const patch of [
+    { num_turns: 3 },
+
+    { num_turns: 1 },
+
+    { result: "{}" },
+
+    { result: null },
+
+    { modelUsage: {} },
+
+    { safety_stops: 1 },
+
+    { permission_denials: [{}] },
+
+    { terminal_reason: "api_error" },
+  ]) {
+    const events = unemittedReply(2);
+
+    events[events.length - 1] = {
+      ...events.at(-1)!,
+      ...patch,
+    };
+
+    assert.throws(() =>
+      decodeEvents(
+        "claude",
+        0,
+        lines(events)
+      )
+    );
+  }
+
+  const missingUser = unemittedReply(3, true);
+
+  missingUser.splice(1, 1);
+
+  assert.throws(() =>
+    decodeEvents(
+      "claude",
+      1,
+      lines(missingUser)
+    )
+  );
+});
+
+test("v8 unobserved resend cannot conceal visible response tokens", () => {
+  const events = unemittedReply(3, true);
+
+  const terminal = events.at(-1)!;
+
+  events[events.length - 1] = {
+    ...terminal,
+
+    usage: {
+      ...(terminal.usage as object),
+
+      output_tokens: 10,
+
+      output_tokens_details: {
+        thinking_tokens: 9,
+      },
+    },
+
+    modelUsage: {
+      [B]: {
+        canonicalModel: B,
+
+        outputTokens: 10,
+        thinkingTokens: 9,
+
+        webSearchRequests: 0,
+      },
+    },
+  };
+
+  assert.throws(
+    () => decodeEvents(
+      "claude",
+      1,
+      lines(events)
+    ),
+
+    /CLAUDE_UNEMITTED_VISIBLE_OUTPUT_RISK/
+  );
+});
+
+test("v8 mixed empty reply accounting closes without fabricated message IDs", () => {
+  const totals = emptyClaudeTurns();
+
+  const cases = [
+    {
+      exit: 0,
+      events: thinkingOnlyEnd(),
+    },
+
+    {
+      exit: 0,
+      events: unemittedReply(2),
+    },
+
+    {
+      exit: 1,
+      events: unemittedReply(3, true),
+    },
+
+    {
+      exit: 1,
+      events: measuredConnectionFailure(),
+    },
+  ];
+
+  for (const item of cases) {
+    const decoded = decodeEvents(
+      "claude",
+      item.exit,
+      lines(item.events)
+    );
+
+    assert(decoded.cli);
+
+    assertCliOutcome(
+      "claude",
+      decoded.rawText,
+      decoded
+    );
+
+    mergeClaudeTurns(
+      totals,
+      decoded.cli,
+      decoded.usage
+    );
+  }
+
+  assertClaudeTurnTotals(
+    totals,
+    4
+  );
+
+  assert.equal(totals.reportedTurns, 9);
+
+  assert.equal(totals.extraTurns, 5);
+
+  assert.equal(
+    totals.syntheticUserBoundaries,
+    4
+  );
+
+  assert.equal(
+    totals.messageIdBoundaries,
+    0
+  );
+
+  assert.equal(
+    totals.unobservedBoundaries,
+    1
+  );
+
+  assert.equal(
+    totals.unemittedRequests,
+    2
+  );
+
+  assert.equal(
+    totals.zeroTextEndTurns,
+    2
+  );
+
+  assert.equal(totals.invalidated, 4);
+
+  assert.throws(() =>
+    assertClaudeTurnTotals(
+      {
+        ...totals,
+        unobservedBoundaries: 0,
+      },
+
+      4
+    )
+  );
+
+  assert.throws(() =>
+    assertClaudeTurnTotals(
+      {
+        ...totals,
+        unobservedBoundaries: 2,
+      },
+
+      4
+    )
+  );
+});
+
+test("v8 all corrected CLI shapes remain outside arbitration", async () => {
+  const cases = [
+    {
+      exit: 0,
+      events: thinkingOnlyEnd(),
+      expected: "",
+    },
+
+    {
+      exit: 0,
+      events: thinkingOnlyEnd('{"d":'),
+      expected: '{"d":',
+    },
+
+    {
+      exit: 0,
+      events: unemittedReply(2),
+      expected: "",
+    },
+
+    {
+      exit: 1,
+      events: unemittedReply(3, true),
+      expected: "",
+    },
+
+    {
+      exit: 1,
+      events: measuredConnectionFailure(),
+      expected: '{"d":',
+    },
+  ];
+
+  for (const [i, item] of cases.entries()) {
+    const decoded = decodeEvents(
+      "claude",
+      item.exit,
+      lines(item.events)
+    );
+
+    const ledger = new TruncationLedger();
+
+    let claudeCalls = 0;
+
+    let requestHash = "";
+
+    const z = await play(
+      `F0${i + 1}`,
+
+      {
+        k: "F",
+        text: "双层板 50×40mm",
+      },
+
+      "E",
+
+      1,
+
+      async q => {
+        if (q.providerId === "codex") {
+          return JSON.stringify(
+            answer("HOLD")
+          );
+        }
+
+        claudeCalls++;
+
+        requestHash = computeRequestHash(q);
+
+        const audit = makeExecutionAudit(
+          q,
+          decoded,
+          mockTiming("claude").timing,
+          []
+        );
+
+        assert.equal(
+          audit.exitCode,
+          item.exit
+        );
+
+        assert.equal(
+          audit.responseSha256,
+          digest(item.expected)
+        );
+
+        const persisted = JSON.parse(
+          JSON.stringify(audit)
+        ) as Audit;
+
+        return candidateForPlay(
+          q,
+
+          decoded.rawText,
+
+          persisted,
+
+          ledger
+        );
+      }
+    );
+
+    assert.equal(claudeCalls, 1);
+
+    assert.equal(z.drafts[1], null);
+
+    assert.deepEqual(
+      ledger.restoreAccounting([z]),
+      [requestHash]
+    );
+
+    assert.equal(
+      z.calls[1]!.outputChars,
+      [...item.expected].length
+    );
+  }
 });

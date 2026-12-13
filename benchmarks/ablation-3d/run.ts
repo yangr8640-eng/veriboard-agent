@@ -26,6 +26,9 @@ import {
   emptyTransport,
   mergeTransport,
   assertTransportTotals,
+  emptyClaudeTurns,
+  mergeClaudeTurns,
+  assertClaudeTurnTotals,
   type Study,
 } from "../../packages/eco-engine/src/measurement-3d.ts";
 import { checkFrozenCode } from "../../scripts/3c/frozen-code.ts";
@@ -96,13 +99,13 @@ function preflight(
     assert.notEqual(
       protocol,
       parent.protocol,
-      "V7_PROTOCOL_REQUIRED"
+      "V8_PROTOCOL_REQUIRED"
     );
 
     assert.notEqual(
       registry,
       parent.registry,
-      "V7_REGISTRY_REQUIRED"
+      "V8_REGISTRY_REQUIRED"
     );
 
     git("merge-base", "--is-ancestor", parent.protocol, protocol);
@@ -134,7 +137,7 @@ function preflight(
         fileURLToPath(new URL(k, import.meta.url))
       ).replaceAll("\\", "/")
     ),
-    ...Array.from({ length: 7 }, (_, i) => [
+    ...Array.from({ length: 8 }, (_, i) => [
       `fixtures/ablation-3d/v${i + 1}/registry.json`,
       `fixtures/ablation-3d/v${i + 1}/registry.sha256`,
     ]).flat(),
@@ -205,7 +208,7 @@ export class TruncationLedger {
     prompt: string,
     rawText: string
   ): void {
-    assert(!this.entries.has(hash), "V7_DUPLICATE_TRUNCATION");
+    assert(!this.entries.has(hash), "V8_DUPLICATE_TRUNCATION");
 
     this.entries.set(hash, {
       outputChars: [...rawText].length,
@@ -229,7 +232,7 @@ export class TruncationLedger {
           i === 1 &&
           result.drafts[i] === null &&
           !seen.has(call.hash),
-          "V7_TRUNCATION_BINDING"
+          "V8_TRUNCATION_BINDING"
         );
 
         call.outputChars = real.outputChars;
@@ -241,11 +244,64 @@ export class TruncationLedger {
     assert.equal(
       seen.size,
       this.entries.size,
-      "V7_TRUNCATION_UNACCOUNTED"
+      "V8_TRUNCATION_UNACCOUNTED"
     );
 
     return [...seen].sort();
   }
+}
+
+export function candidateForPlay(
+  q: Parameters<Ask>[0],
+
+  rawText: string,
+
+  audit: Audit,
+
+  ledger: TruncationLedger
+): string {
+  verifyExecution(
+    q,
+    rawText,
+    audit
+  );
+
+  if (audit.finish !== "max_tokens") {
+    return rawText;
+  }
+
+  assert(
+    q.providerId === "claude" &&
+    /^vb3d-[FRS]0[1-8]-E-blind$/.test(q.purpose),
+    "V8_INVALIDATED_SCOPE"
+  );
+
+  assert(
+    audit.cli &&
+    (
+      audit.cli.cliTurns > 1 ||
+      audit.cli.terminal === "max_tokens"
+    ),
+    "V8_INVALIDATED_EVIDENCE"
+  );
+
+  if (audit.telemetry.zeroTextTruncations === 1) {
+    assert.equal(
+      rawText,
+      "",
+      "V8_ZERO_TEXT_CACHE_DRIFT"
+    );
+  }
+
+  ledger.record(
+    audit.hash,
+    q.prompt,
+    rawText
+  );
+
+  // 包括首轮已经恰好构成合法 JSON 的情况。
+  // 预算按真实首轮正文恢复，仲裁始终收到失效草稿。
+  return "";
 }
 
 export async function batch(
@@ -274,6 +330,7 @@ export async function batch(
   const timingPeaks = emptyTimingPeaks();
 
   const transport = emptyTransport();
+  const claudeTurns = emptyClaudeTurns();
 
   const usage = {
     codex: { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 },
@@ -419,7 +476,25 @@ export async function batch(
 
       const audit = JSON.parse(ab.toString("utf8")) as Audit;
 
-      verifyExecution(q, r.rawText, audit);
+      const candidate = candidateForPlay(
+        q,
+        r.rawText,
+        audit,
+        truncations
+      );
+
+      if (p === "claude") {
+        assert(
+          audit.cli,
+          "V8_CLAUDE_CLI_MISSING"
+        );
+
+        mergeClaudeTurns(
+          claudeTurns,
+          audit.cli,
+          audit.usage
+        );
+      }
 
       mergeTiming(
         timingPeaks,
@@ -439,7 +514,7 @@ export async function batch(
         assert(
           Number.isSafeInteger(telemetry[p][k]) &&
           telemetry[p][k] >= 0,
-          "V7_TELEMETRY_OVERFLOW"
+          "V8_TELEMETRY_OVERFLOW"
         );
       }
 
@@ -484,6 +559,38 @@ export async function batch(
           stdoutChunks:
             audit.timing.stdoutChunks,
           finish: audit.finish,
+          exitCode: audit.exitCode,
+
+          ...(audit.cli
+            ? {
+                cliTurns:
+                  audit.cli.cliTurns,
+
+                cliTerminal:
+                  audit.cli.terminal,
+
+                cliStopReason:
+                  audit.cli.stopReason,
+
+                cliIsError:
+                  audit.cli.isError,
+
+                firstTurnTextBlocks:
+                  audit.cli.turns[0]!.textBlocks,
+
+                firstTurnBytes:
+                  audit.cli.turns[0]!.utf8Bytes,
+
+                discardedContinuationBytes:
+                  audit.cli.turns
+                    .slice(1)
+                    .reduce(
+                      (n, turn) =>
+                        n + turn.utf8Bytes,
+                      0
+                    ),
+              }
+            : {}),
           transportRetries: audit.transportRetries,
           streamLostRetries:
             audit.retries.filter(
@@ -520,33 +627,7 @@ export async function batch(
         }));
       }
 
-      if (audit.finish === "max_tokens") {
-        assert(
-          p === "claude" &&
-          /^vb3d-[FRS]0[1-8]-E-blind$/.test(q.purpose),
-          "V7_TRUNCATION_SCOPE"
-        );
-
-        if (audit.telemetry.zeroTextTruncations === 1) {
-          assert.equal(
-            r.rawText,
-            "",
-            "V7_ZERO_TEXT_CACHE_DRIFT"
-          );
-        }
-
-        truncations.record(
-          h,
-          q.prompt,
-          r.rawText
-        );
-
-        // 所有截断候选均失效，包括恰好构成合法 JSON 的前缀。
-        // 缓存、用量、输出字符数与预算仍绑定真实输出。
-        return "";
-      }
-
-      return r.rawText;
+      return candidate;
     } catch (e) {
       failFast(e);
       throw e;
@@ -573,6 +654,25 @@ export async function batch(
 
   const truncatedHashes = truncations.restoreAccounting(zs);
 
+  assertClaudeTurnTotals(
+    claudeTurns,
+    72
+  );
+
+  assert.equal(
+    claudeTurns.invalidated,
+    truncatedHashes.length,
+    "V8_INVALIDATED_LEDGER_DRIFT"
+  );
+
+  assert(
+    claudeTurns.multiTurnOutputTokens <=
+      usage.claude.output &&
+    claudeTurns.multiTurnReasoningTokens <=
+      usage.claude.reasoning,
+    "V8_MULTITURN_USAGE"
+  );
+
   assertTransportTotals(transport);
 
   assert(
@@ -596,20 +696,20 @@ export async function batch(
     telemetry.codex.thinking === 0 &&
     telemetry.codex.rateLimit === 0 &&
     telemetry.codex.zeroTextTruncations === 0,
-    "V7_CODEX_TELEMETRY_SCOPE"
+    "V8_CODEX_TELEMETRY_SCOPE"
   );
 
   assert(
     telemetry.claude.noticeErrors === 0 &&
     telemetry.claude.noticeWarnings === 0,
-    "V7_CLAUDE_TELEMETRY_SCOPE"
+    "V8_CLAUDE_TELEMETRY_SCOPE"
   );
 
   assert(
     telemetry.claude.zeroTextTruncations <=
       truncatedHashes.length &&
     truncatedHashes.length <= 72,
-    "V7_TRUNCATION_TOTAL"
+    "V8_TRUNCATION_TOTAL"
   );
 
   codexStreamUpdates(telemetry.codex);
@@ -617,12 +717,12 @@ export async function batch(
   for (const p of ["codex", "claude"] as const) {
     const peak = timingPeaks[p];
 
-    assert(peak.elapsedMs < TIMEOUT_MS, "V7_TIMING_PEAK_WALL");
+    assert(peak.elapsedMs < TIMEOUT_MS, "V8_TIMING_PEAK_WALL");
 
     assert(
       peak.maxSilenceMs <
         TRANSPORT_POLICY.idleTimeoutMs[p],
-      "V7_TIMING_PEAK_IDLE"
+      "V8_TIMING_PEAK_IDLE"
     );
   }
 
@@ -635,6 +735,7 @@ export async function batch(
     transport,
     truncatedHashes,
     timingPeaks,
+    claudeTurns,
   };
 }
 
@@ -690,7 +791,7 @@ async function main() {
     const runId = randomUUID();
     put(start, {
       version: 1,
-      batch: "v7",
+      batch: "v8",
 
       parentAbortedRuns:
         PARENTS.map(p => p.runId),
@@ -731,7 +832,7 @@ async function main() {
     typeof info.runId === "string" &&
     /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
       .test(info.runId),
-    "V7_START_IDENTITY"
+    "V8_START_IDENTITY"
   );
 
   const parentRuns: string[] =
@@ -741,7 +842,7 @@ async function main() {
     PARENTS.map(p => p.registry);
 
   assert(
-    info.batch === "v7" &&
+    info.batch === "v8" &&
     !parentRuns.includes(info.runId) &&
     !parentRegistries.includes(registry) &&
     info.timeoutMs === TIMEOUT_MS &&
@@ -756,7 +857,7 @@ async function main() {
   assert.deepEqual(
     info.idleTimeoutMs,
     TRANSPORT_POLICY.idleTimeoutMs,
-    "V7_IDLE_TIMEOUT_DRIFT"
+    "V8_IDLE_TIMEOUT_DRIFT"
   );
 
   assert.deepEqual(
@@ -815,6 +916,11 @@ async function main() {
       first.timingPeaks,
       "LIVE_REPLAY_TIMING_DRIFT"
     );
+    assert.deepEqual(
+      check.claudeTurns,
+      first.claudeTurns,
+      "LIVE_REPLAY_CLAUDE_TURNS_DRIFT"
+    );
   }
   const { ledger: trials, stats } = await summarize(cs, first.zs);
   if (live) put(ledger, trials);
@@ -831,7 +937,7 @@ async function main() {
     registry,
     files,
     recording: {
-      batch: "v7",
+      batch: "v8",
 
       effort: EFFORT,
 
@@ -847,6 +953,7 @@ async function main() {
       telemetry: first.telemetry,
       usage: first.usage,
       transport: first.transport,
+      claudeTurns: first.claudeTurns,
 
       truncatedHashes: first.truncatedHashes,
 
@@ -871,7 +978,7 @@ async function main() {
   writeFileSync(join(out, "report.md"), md + "\n");
   console.log(JSON.stringify({
     verified: true,
-    batch: "v7",
+    batch: "v8",
     runId: info.runId,
     ...first.counts,
     effort: EFFORT,
@@ -885,6 +992,7 @@ async function main() {
     telemetry: first.telemetry,
     usage: first.usage,
     transport: first.transport,
+    claudeTurns: first.claudeTurns,
     logicalRequests: 336,
     outerAttempts: 336 + first.transport.retries,
     streamAffectedRequests:
@@ -903,7 +1011,19 @@ async function main() {
       first.transport.discardedAttemptMs,
 
     resumeCount: 0,
-    truncatedClaudeCandidates: first.truncatedHashes.length,
+    invalidatedClaudeCandidates:
+      first.claudeTurns.invalidated,
+
+    additionalClaudeCliTurns:
+      first.claudeTurns.extraTurns,
+
+    normalizedTruncationEntries:
+      first.truncatedHashes.length,
+
+    confirmedOutputLimitTerminals:
+      first.claudeTurns.singleLimit +
+      first.claudeTurns.continuedLimit +
+      first.claudeTurns.outputExhausted,
     zeroTextClaudeCandidates:
       first.telemetry.claude.zeroTextTruncations,
 
@@ -932,7 +1052,7 @@ if (
   await main().catch(e => {
     console.error(JSON.stringify({
       verified: false,
-      batch: "v7",
+      batch: "v8",
       code: publicErrorCode(e),
     }));
 

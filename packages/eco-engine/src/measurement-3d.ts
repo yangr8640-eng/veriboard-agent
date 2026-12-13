@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 export const repo = fileURLToPath(
     new URL("../../../", import.meta.url)
   ),
-  cache = resolve(repo, "fixtures/ablation-3d-llm-cache/v7"),
+  cache = resolve(repo, "fixtures/ablation-3d-llm-cache/v8"),
   hash = (b: Uint8Array | string) =>
     createHash("sha256").update(b).digest("hex");
 
@@ -226,6 +226,37 @@ export const V7_TRANSPORT_POLICY = Object.freeze({
     "separate_discarded_native_usage",
 
   resumePolicy: "forbidden",
+} as const);
+
+export const V8_TRANSPORT_POLICY = Object.freeze({
+  ...V7_TRANSPORT_POLICY,
+
+  version: 8,
+
+  continuationPolicy: "reject",
+
+  claudeContinuationDisposition:
+    "invalidate_first_turn_without_resampling",
+
+  claudeMaxReportedTurns: 4,
+
+  claudeBoundaryPolicy:
+    "contiguous_message_id_or_synthetic_user",
+
+  claudeStoredTextPolicy:
+    "first_turn_only",
+
+  claudeNativeUsagePolicy:
+    "all_reported_cli_turns",
+
+  claudeContinuationFailurePolicy:
+    "verified_terminal_only",
+
+  claudeContinuationTransportPolicy:
+    "invalidate_after_verified_exhaustion",
+
+  claudeNormalizedFinish:
+    "max_tokens_for_invalidated_candidate",
 } as const);
 
 export type RetryStatus =
@@ -714,8 +745,9 @@ export function assertTimingAudit(
   a: TimingAudit,
   policy:
     | typeof V6_TRANSPORT_POLICY
-    | typeof V7_TRANSPORT_POLICY =
-      V7_TRANSPORT_POLICY
+    | typeof V7_TRANSPORT_POLICY
+    | typeof V8_TRANSPORT_POLICY =
+      V8_TRANSPORT_POLICY
 ): void {
 
   assert(
@@ -803,8 +835,699 @@ export function mergeTiming(
   );
 }
 
-export interface RecordingV7 {
-  batch: "v7";
+export type ClaudeTerminal =
+  | "end_turn"
+  | "max_tokens"
+  | "max_output_tokens"
+  | "empty_completion"
+  | "continuation_transport";
+
+export type ClaudeBoundary =
+  | "first"
+  | "synthetic_user"
+  | "message_id";
+
+export interface ClaudeTurnEvidence {
+  boundary: ClaudeBoundary;
+
+  messageIdSha256: string | null;
+
+  textBlocks: number;
+  utf8Bytes: number;
+
+  // 多轮执行必须提供。
+  // 单轮沿用原先的审计格式。
+  thinkingBlocks?: number;
+}
+
+export interface ClaudeCliEvidence {
+  cliTurns: number;
+
+  terminal: ClaudeTerminal;
+
+  stopReason:
+    | "end_turn"
+    | "max_tokens"
+    | "stop_sequence";
+
+  isError: boolean;
+
+  apiErrorStatus: RetryStatus;
+
+  syntheticErrors: number;
+
+  resultBinding:
+    | "last_turn"
+    | "empty"
+    | "synthetic_echo";
+
+  turns: ClaudeTurnEvidence[];
+
+  // 仅用于续写阶段的网络失败证明。
+  retryTail: RetryPulse[];
+}
+
+export interface CliOutcomeAudit {
+  exitCode: number;
+
+  finish:
+    | "turn_completed"
+    | "end_turn"
+    | "max_tokens";
+
+  telemetry: TelemetryCounts;
+
+  usage: Record<string, number>;
+
+  cli: ClaudeCliEvidence | null;
+}
+
+export function singleClaudeCli(
+  finish: "end_turn" | "max_tokens",
+  text: string,
+  textBlocks: number
+): ClaudeCliEvidence {
+  return {
+    cliTurns: 1,
+
+    terminal: finish,
+    stopReason: finish,
+
+    isError: false,
+
+    apiErrorStatus: null,
+
+    syntheticErrors: 0,
+
+    resultBinding:
+      textBlocks === 0
+        ? "empty"
+        : "last_turn",
+
+    turns: [{
+      boundary: "first",
+      messageIdSha256: null,
+      textBlocks,
+      utf8Bytes: Buffer.byteLength(text, "utf8"),
+    }],
+
+    retryTail: [],
+  };
+}
+
+export function isUnemittedClaudeReply(
+  cli: ClaudeCliEvidence
+): boolean {
+  return (
+    cli.cliTurns >= 2 &&
+    cli.turns.length === 2 &&
+
+    cli.turns[0]?.boundary === "first" &&
+
+    cli.turns[1]?.boundary ===
+      "synthetic_user" &&
+
+    cli.turns.every(t =>
+      t.messageIdSha256 === null &&
+      t.textBlocks === 0 &&
+      t.utf8Bytes === 0 &&
+      t.thinkingBlocks === 0
+    )
+  );
+}
+
+export function unobservedClaudeBoundaries(
+  cli: ClaudeCliEvidence
+): number {
+  const missing = cli.cliTurns - cli.turns.length;
+
+  if (missing === 0) return 0;
+
+  assert(
+    missing === 1 &&
+    cli.cliTurns === 3 &&
+    cli.terminal === "empty_completion" &&
+    cli.isError === true &&
+    isUnemittedClaudeReply(cli),
+    "V8_UNOBSERVED_BOUNDARY_UNPROVEN"
+  );
+
+  return 1;
+}
+
+export function assertCliOutcome(
+  provider: Provider3D,
+  rawText: string,
+  a: CliOutcomeAudit
+): void {
+  assert.equal(
+    typeof rawText,
+    "string",
+    "V8_RESPONSE_TYPE"
+  );
+
+  if (provider === "codex") {
+    assert(
+      a.cli === null &&
+      a.exitCode === 0 &&
+      a.finish === "turn_completed",
+      "V8_CODEX_CLI_BINDING"
+    );
+
+    return;
+  }
+
+  const c = a.cli;
+
+  assert(
+    c &&
+    typeof c === "object" &&
+    !Array.isArray(c),
+    "V8_CLAUDE_CLI_MISSING"
+  );
+
+  exactFields(c, [
+    "cliTurns",
+    "terminal",
+    "stopReason",
+    "isError",
+    "apiErrorStatus",
+    "syntheticErrors",
+    "resultBinding",
+    "turns",
+    "retryTail",
+  ]);
+
+  assert(
+    validCount(c.cliTurns) &&
+    c.cliTurns >= 1 &&
+    c.cliTurns <=
+      V8_TRANSPORT_POLICY.claudeMaxReportedTurns &&
+
+    Array.isArray(c.turns) &&
+    c.turns.length >= 1 &&
+    c.turns.length <= c.cliTurns &&
+
+    Array.isArray(c.retryTail) &&
+    typeof c.isError === "boolean" &&
+
+    validCount(c.syntheticErrors) &&
+    c.syntheticErrors <= 1 &&
+
+    isRetryStatus(c.apiErrorStatus),
+
+    "V8_CLAUDE_CLI_SCHEMA"
+  );
+
+  const missingBoundaries =
+    unobservedClaudeBoundaries(c);
+
+  assert.equal(
+    c.turns.length + missingBoundaries,
+    c.cliTurns,
+    "V8_TURN_COUNT_BINDING"
+  );
+
+  const unemitted =
+    isUnemittedClaudeReply(c);
+
+  if (unemitted) {
+    const emptySuccess =
+      c.cliTurns === 2 &&
+      c.terminal === "end_turn" &&
+      c.isError === false &&
+      c.syntheticErrors === 0 &&
+      c.resultBinding === "empty" &&
+      a.exitCode === 0;
+
+    const emptyFailure =
+      (c.cliTurns === 2 || c.cliTurns === 3) &&
+      c.terminal === "empty_completion" &&
+      c.isError === true &&
+      c.syntheticErrors === 1 &&
+      a.exitCode === 1;
+
+    assert(
+      (emptySuccess || emptyFailure) &&
+      c.apiErrorStatus === null &&
+      c.retryTail.length === 0 &&
+      a.telemetry.thinking === 0 &&
+      a.telemetry.apiRetry === 0 &&
+      rawText === "" &&
+      a.finish === "max_tokens",
+
+      "V8_UNEMITTED_REPLY_BINDING"
+    );
+
+    // 没有任何真实 assistant 帧时，
+    // 拒绝无法由思考用量解释的输出。
+    assert(
+      validCount(a.usage.output) &&
+      validCount(a.usage.reasoning) &&
+      a.usage.output === a.usage.reasoning,
+
+      "V8_UNEMITTED_VISIBLE_OUTPUT_RISK"
+    );
+  }
+
+  const ids = new Set<string>();
+
+  for (const [i, turn] of c.turns.entries()) {
+    assert(
+      turn &&
+      typeof turn === "object" &&
+      !Array.isArray(turn),
+      "V8_TURN_SCHEMA"
+    );
+
+    exactFields(turn, [
+      "boundary",
+      "messageIdSha256",
+      "textBlocks",
+      "utf8Bytes",
+
+      ...(c.cliTurns > 1
+        ? ["thinkingBlocks"]
+        : []),
+    ]);
+
+    assert(
+      validCount(turn.textBlocks) &&
+      validCount(turn.utf8Bytes) &&
+
+      (
+        turn.textBlocks > 0 ||
+        turn.utf8Bytes === 0
+      ) &&
+
+      (
+        c.cliTurns === 1 ||
+        validCount(turn.thinkingBlocks)
+      ),
+
+      "V8_TURN_COUNTERS"
+    );
+
+    if (
+      c.cliTurns > 1 &&
+      turn.messageIdSha256 === null
+    ) {
+      assert(
+        turn.thinkingBlocks === 0 &&
+        turn.textBlocks === 0 &&
+        turn.utf8Bytes === 0,
+
+        "V8_UNBOUND_ASSISTANT_CONTENT"
+      );
+    }
+
+    assert(
+      i === 0
+        ? turn.boundary === "first"
+        : (
+            turn.boundary === "synthetic_user" ||
+            turn.boundary === "message_id"
+          ),
+      "V8_TURN_BOUNDARY"
+    );
+
+    if (turn.messageIdSha256 === null) {
+      const missingFinalMessage =
+        i === c.cliTurns - 1 &&
+        i > 0 &&
+        turn.boundary === "synthetic_user" &&
+        turn.textBlocks === 0 &&
+        turn.utf8Bytes === 0 &&
+        (
+          c.terminal === "continuation_transport" ||
+          c.terminal === "empty_completion"
+        );
+
+      assert(
+        c.cliTurns === 1 ||
+        missingFinalMessage ||
+        unemitted,
+
+        "V8_TURN_ID_MISSING"
+      );
+    } else {
+      assert(
+        typeof turn.messageIdSha256 === "string" &&
+        /^[a-f0-9]{64}$/.test(turn.messageIdSha256) &&
+        !ids.has(turn.messageIdSha256),
+        "V8_TURN_ID_DRIFT"
+      );
+
+      ids.add(turn.messageIdSha256);
+    }
+  }
+
+  const first = c.turns[0]!;
+  const last = c.turns.at(-1)!;
+
+  assert.equal(
+    first.utf8Bytes,
+    Buffer.byteLength(rawText, "utf8"),
+    "V8_FIRST_TURN_BYTES"
+  );
+
+  if (first.textBlocks === 0) {
+    assert.equal(
+      rawText,
+      "",
+      "V8_FIRST_TURN_EMPTY"
+    );
+  }
+
+  const invalid =
+    c.cliTurns > 1 ||
+    c.terminal !== "end_turn";
+
+  assert.equal(
+    a.finish,
+    invalid ? "max_tokens" : "end_turn",
+    "V8_NORMALIZED_FINISH"
+  );
+
+  assert.equal(
+    a.telemetry.zeroTextTruncations,
+    Number(invalid && first.textBlocks === 0),
+    "V8_ZERO_TEXT_BINDING"
+  );
+
+  if (c.cliTurns === 1) {
+    assert(
+      c.terminal === "end_turn" ||
+      c.terminal === "max_tokens",
+      "V8_SINGLE_TURN_TERMINAL"
+    );
+  }
+
+  if (
+    c.terminal === "end_turn" ||
+    c.terminal === "max_tokens"
+  ) {
+    assert(
+      a.exitCode === 0 &&
+      c.isError === false &&
+      c.stopReason === c.terminal &&
+      c.syntheticErrors === 0 &&
+      c.apiErrorStatus === null &&
+      c.retryTail.length === 0,
+      "V8_CLAUDE_SUCCESS_BINDING"
+    );
+
+    assert.equal(
+      c.resultBinding,
+      last.textBlocks === 0
+        ? "empty"
+        : "last_turn",
+      "V8_LAST_TURN_BINDING"
+    );
+
+    if (c.terminal === "end_turn") {
+      const thinkingOnlyFinal =
+        c.cliTurns >= 2 &&
+        last.messageIdSha256 !== null &&
+        validCount(last.thinkingBlocks) &&
+        last.thinkingBlocks > 0 &&
+        last.textBlocks === 0 &&
+        last.utf8Bytes === 0 &&
+        c.resultBinding === "empty";
+
+      assert(
+        last.textBlocks > 0 ||
+        thinkingOnlyFinal ||
+        unemitted,
+
+        "V8_END_TURN_NO_TEXT"
+      );
+    }
+
+    return;
+  }
+
+  assert(
+    c.cliTurns >= 2 &&
+    a.exitCode === 1 &&
+    c.isError === true &&
+    c.stopReason === "stop_sequence" &&
+    (
+      c.resultBinding === "empty" ||
+      (
+        c.resultBinding === "synthetic_echo" &&
+        c.syntheticErrors === 1
+      )
+    ),
+    "V8_CLAUDE_ERROR_BINDING"
+  );
+
+  if (c.terminal === "max_output_tokens") {
+    assert(
+      c.cliTurns === 4 &&
+      c.syntheticErrors === 1 &&
+      c.apiErrorStatus === null &&
+      c.retryTail.length === 0,
+      "V8_OUTPUT_EXHAUSTION_BINDING"
+    );
+
+    return;
+  }
+
+  if (c.terminal === "empty_completion") {
+    assert(
+      (c.cliTurns === 2 || c.cliTurns === 3) &&
+      c.apiErrorStatus === null &&
+      c.retryTail.length === 0,
+      "V8_EMPTY_EXHAUSTION_BINDING"
+    );
+
+    return;
+  }
+
+  assert.equal(
+    c.terminal,
+    "continuation_transport",
+    "V8_UNKNOWN_CLAUDE_TERMINAL"
+  );
+
+  const n =
+    V8_TRANSPORT_POLICY.claudeExhaustionRetries;
+
+  assert(
+    c.retryTail.length === n &&
+    a.telemetry.apiRetry >= n &&
+    hasExhaustedRetries(c.retryTail, n),
+    "V8_CONTINUATION_TRANSPORT_PROOF"
+  );
+
+  for (const pulse of c.retryTail) {
+    exactFields(pulse, [
+      "attempt",
+      "maxRetries",
+      "status",
+    ]);
+  }
+}
+
+export function emptyClaudeTurns() {
+  return {
+    singleEnd: 0,
+    singleLimit: 0,
+
+    continuedEnd: 0,
+    continuedLimit: 0,
+
+    outputExhausted: 0,
+    emptyExhausted: 0,
+    continuationTransport: 0,
+
+    reportedTurns: 0,
+    extraTurns: 0,
+
+    syntheticUserBoundaries: 0,
+    messageIdBoundaries: 0,
+
+    unobservedBoundaries: 0,
+
+    unemittedRequests: 0,
+
+    zeroTextEndTurns: 0,
+
+    discardedTextBlocks: 0,
+    discardedVisibleBytes: 0,
+
+    multiTurnOutputTokens: 0,
+    multiTurnReasoningTokens: 0,
+
+    invalidated: 0,
+  };
+}
+
+export type ClaudeTurnTotals =
+  ReturnType<typeof emptyClaudeTurns>;
+
+export function assertClaudeTurnTotals(
+  t: ClaudeTurnTotals,
+  expectedRequests: number
+): void {
+  exactFields(t, Object.keys(emptyClaudeTurns()));
+
+  assert(
+    Object.values(t).every(validCount),
+    "V8_TURN_TOTAL_VALUES"
+  );
+
+  const multi =
+    t.continuedEnd +
+    t.continuedLimit +
+    t.outputExhausted +
+    t.emptyExhausted +
+    t.continuationTransport;
+
+  assert.equal(
+    t.singleEnd + t.singleLimit + multi,
+    expectedRequests,
+    "V8_TURN_REQUEST_TOTAL"
+  );
+
+  assert.equal(
+    t.invalidated,
+    t.singleLimit + multi,
+    "V8_INVALIDATED_TOTAL"
+  );
+
+  assert.equal(
+    t.reportedTurns,
+    expectedRequests + t.extraTurns,
+    "V8_REPORTED_TURNS"
+  );
+
+  assert.equal(
+    t.syntheticUserBoundaries +
+      t.messageIdBoundaries +
+      t.unobservedBoundaries,
+
+    t.extraTurns,
+
+    "V8_BOUNDARY_TOTAL"
+  );
+
+  assert(
+    t.unobservedBoundaries <=
+      t.emptyExhausted &&
+
+    t.unobservedBoundaries <=
+      t.unemittedRequests &&
+
+    t.zeroTextEndTurns <=
+      t.continuedEnd &&
+
+    t.unemittedRequests <=
+      t.emptyExhausted +
+      t.zeroTextEndTurns,
+
+    "V8_EMPTY_REPLY_TOTAL"
+  );
+
+  assert(
+    multi <= t.extraTurns &&
+    t.extraTurns <= multi * 3,
+    "V8_EXTRA_TURN_BOUND"
+  );
+
+  assert(
+    t.extraTurns >=
+      3 * t.outputExhausted +
+      multi - t.outputExhausted,
+    "V8_EXHAUSTION_TURN_BOUND"
+  );
+}
+
+export function mergeClaudeTurns(
+  totals: ClaudeTurnTotals,
+  cli: ClaudeCliEvidence,
+  usage: Record<string, number>
+): void {
+  const n = cli.cliTurns;
+
+  totals.reportedTurns += n;
+  totals.extraTurns += n - 1;
+
+  if (n === 1) {
+    if (cli.terminal === "end_turn") {
+      totals.singleEnd++;
+    } else {
+      totals.singleLimit++;
+      totals.invalidated++;
+    }
+
+    return;
+  }
+
+  totals.invalidated++;
+
+  totals.unobservedBoundaries +=
+    unobservedClaudeBoundaries(cli);
+
+  if (isUnemittedClaudeReply(cli)) {
+    totals.unemittedRequests++;
+  }
+
+  if (
+    cli.terminal === "end_turn" &&
+    cli.turns.at(-1)!.textBlocks === 0
+  ) {
+    totals.zeroTextEndTurns++;
+  }
+
+  switch (cli.terminal) {
+    case "end_turn":
+      totals.continuedEnd++;
+      break;
+
+    case "max_tokens":
+      totals.continuedLimit++;
+      break;
+
+    case "max_output_tokens":
+      totals.outputExhausted++;
+      break;
+
+    case "empty_completion":
+      totals.emptyExhausted++;
+      break;
+
+    case "continuation_transport":
+      totals.continuationTransport++;
+      break;
+
+    default:
+      throw Error("V8_UNKNOWN_CLAUDE_TERMINAL");
+  }
+
+  for (const turn of cli.turns.slice(1)) {
+    if (turn.boundary === "synthetic_user") {
+      totals.syntheticUserBoundaries++;
+    } else {
+      totals.messageIdBoundaries++;
+    }
+
+    totals.discardedTextBlocks += turn.textBlocks;
+    totals.discardedVisibleBytes += turn.utf8Bytes;
+  }
+
+  totals.multiTurnOutputTokens += usage.output!;
+  totals.multiTurnReasoningTokens += usage.reasoning!;
+
+  assert(
+    Object.values(totals).every(validCount),
+    "V8_TURN_TOTAL_OVERFLOW"
+  );
+}
+
+export interface RecordingV8 {
+  batch: "v8";
 
   effort: {
     codex: "ultra";
@@ -826,6 +1549,7 @@ export interface RecordingV7 {
   >;
 
   transport: TransportTotals;
+  claudeTurns: ClaudeTurnTotals;
 
   truncatedHashes: string[];
 
@@ -841,7 +1565,7 @@ export interface RecordingV7 {
 
 export type Study = {
   version: 1;
-  recording?: RecordingV7;
+  recording?: RecordingV8;
   protocol: string;
   registry: string;
   files: Record<string, string>;
@@ -886,9 +1610,10 @@ export function inventory(dir: string) {
 export function verifyRecordedTelemetry(
   dir: string,
   files: Record<string, string>,
-  rec: RecordingV7
+  rec: RecordingV8
 ): void {
   const timingPeaks = emptyTimingPeaks();
+  const claudeTurns = emptyClaudeTurns();
 
   const total = {
     codex: emptyTelemetry(),
@@ -980,7 +1705,6 @@ export function verifyRecordedTelemetry(
     const a = JSON.parse(raw.toString("utf8"));
 
     assert.equal(a.hash, h);
-    assert.equal(a.exitCode, 0);
     assert.equal(a.toolEvents, 0);
     assert.equal(a.timeoutMs, rec.timeoutMs);
 
@@ -1060,6 +1784,20 @@ export function verifyRecordedTelemetry(
       a.finish,
       a.responseSha256
     );
+
+    assertCliOutcome(
+      p,
+      r.rawText,
+      a
+    );
+
+    if (p === "claude") {
+      mergeClaudeTurns(
+        claudeTurns,
+        a.cli,
+        a.usage
+      );
+    }
 
     for (const k of TELEMETRY_FIELDS) {
       total[p][k] += a.telemetry[k];
@@ -1178,14 +1916,39 @@ export function verifyRecordedTelemetry(
 
   assert.deepEqual(
     rec.idleTimeoutMs,
-    V7_TRANSPORT_POLICY.idleTimeoutMs,
+    V8_TRANSPORT_POLICY.idleTimeoutMs,
     "PUBLISHED_IDLE_POLICY"
   );
 
   assert.equal(
     rec.gatewayTimeoutMs,
-    V7_TRANSPORT_POLICY.gatewayTimeoutMs,
+    V8_TRANSPORT_POLICY.gatewayTimeoutMs,
     "PUBLISHED_GATEWAY_TIMEOUT"
+  );
+
+  assertClaudeTurnTotals(
+    claudeTurns,
+    72
+  );
+
+  assert.deepEqual(
+    claudeTurns,
+    rec.claudeTurns,
+    "PUBLISHED_CLAUDE_TURNS_DRIFT"
+  );
+
+  assert.equal(
+    claudeTurns.invalidated,
+    truncated.length,
+    "PUBLISHED_INVALIDATED_COUNT"
+  );
+
+  assert(
+    claudeTurns.multiTurnOutputTokens <=
+      usage.claude.output &&
+    claudeTurns.multiTurnReasoningTokens <=
+      usage.claude.reasoning,
+    "PUBLISHED_MULTITURN_USAGE"
   );
 
   codexStreamUpdates(total.codex);
@@ -1196,7 +1959,7 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
   if (!existsSync(lock) && !existsSync(dir) && !pin) return null;
   const expected =
     pin ??
-    execFileSync("git", ["--no-replace-objects", "show", "HEAD:fixtures/ablation-3d-llm-cache/v7.sha256"], {
+    execFileSync("git", ["--no-replace-objects", "show", "HEAD:fixtures/ablation-3d-llm-cache/v8.sha256"], {
       cwd: repo,
       windowsHide: true,
       encoding: "utf8",
@@ -1222,25 +1985,25 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
 
   assert(
     rec &&
-    rec.batch === "v7" &&
-    rec.timeoutMs === V7_TRANSPORT_POLICY.timeoutMs &&
+    rec.batch === "v8" &&
+    rec.timeoutMs === V8_TRANSPORT_POLICY.timeoutMs &&
     rec.gatewayTimeoutMs ===
-      V7_TRANSPORT_POLICY.gatewayTimeoutMs &&
-    rec.claudeLimit === V7_TRANSPORT_POLICY.claudeLimit &&
+      V8_TRANSPORT_POLICY.gatewayTimeoutMs &&
+    rec.claudeLimit === V8_TRANSPORT_POLICY.claudeLimit &&
     rec.logicalRequests === 336,
-    "V7_RECORDING_REQUIRED"
+    "V8_RECORDING_REQUIRED"
   );
 
   assert.deepEqual(
     rec.effort,
     { codex: "ultra", claude: "max" },
-    "V7_EFFORT_REQUIRED"
+    "V8_EFFORT_REQUIRED"
   );
 
   assert.deepEqual(
     rec.idleTimeoutMs,
-    V7_TRANSPORT_POLICY.idleTimeoutMs,
-    "V7_IDLE_POLICY_REQUIRED"
+    V8_TRANSPORT_POLICY.idleTimeoutMs,
+    "V8_IDLE_POLICY_REQUIRED"
   );
 
   const start = JSON.parse(
@@ -1254,6 +2017,7 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
     "6f8e01c9-5deb-40b2-b08b-baa0c0f28c09",
     "914d734f-f45f-4aea-ac7c-fd63f52a815c",
     "f54b5ef3-8e6b-48c8-a849-66ca86d2402f",
+    "d9e6fefe-99e6-4a45-a250-40171d5626f4",
   ];
 
   const parentRegistries = [
@@ -1263,11 +2027,12 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
     "128725baa3f04f5c5dde2eb84fc1b8be319472f05bae664abd381a142f033433",
     "90e95995ed0adac703a07c46f8c4d743c5e5664c446e2310187552332bf11888",
     "fc4fb1f4497875310f04e4211ebdf0a870574ac7d0f04e631f540d814e412575",
+    "a77465b4227ad0655956c57172e6f5fa3eb8c124c139830e77464e642477e38a",
   ];
 
   assert(
     start.version === 1 &&
-    start.batch === "v7" &&
+    start.batch === "v8" &&
     start.protocol === s.protocol &&
     start.registry === s.registry &&
     start.timeoutMs === rec.timeoutMs &&
@@ -1279,14 +2044,14 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
     !parentRegistries.includes(start.registry) &&
     Number.isInteger(start.concurrency) &&
     start.concurrency >= 1 &&
-    start.concurrency <= V7_TRANSPORT_POLICY.globalLimit &&
+    start.concurrency <= V8_TRANSPORT_POLICY.globalLimit &&
     Number.isFinite(Date.parse(start.startedAt)),
     "PUBLISHED_START_MISMATCH"
   );
 
   assert.deepEqual(
     start.transportPolicy,
-    V7_TRANSPORT_POLICY,
+    V8_TRANSPORT_POLICY,
     "PUBLISHED_TRANSPORT_POLICY"
   );
 
@@ -1331,6 +2096,11 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
   }
 
   assertTransportTotals(rec.transport);
+
+  assertClaudeTurnTotals(
+    rec.claudeTurns,
+    72
+  );
 
   assert(
     Array.isArray(rec.truncatedHashes) &&
@@ -1397,7 +2167,7 @@ export function render3D(s: Study | null) {
     "冻结真实 JLCEDA Pro 快照上的结构化决策、诊断与 ECO 提案评测，不是实际执行后的成板率。",
     "24 个预登记场景，三个业务域各 8 例；模型组每例三次独立调用试次。按业务域分层、场景级配对 Bootstrap 100000 次，95% 百分位区间；NA 表示不适用或分母为零。共享母板的场景不代表独立实物。",
     "A 仅评价原生门禁；C 为生产 off 路径；C_rules 为补充规则提取器。R/S 契约组采用确定性候选一致性仲裁，不自动补入答案。",
-    "v7 推理配置为 Codex gpt-6.3-astra (ultra) × Claude claude-opus-5-5 (max)。两端档位均通过 CLI 参数显式指定，并绑定请求 SHA-256 和审计记录。事件流不回显推理档位。Codex 型号采用 CLI 指定值，Claude 型号经 init、assistant、modelUsage 三处运行时核验。",
+    "v8 推理配置为 Codex gpt-6.3-astra (ultra) × Claude claude-opus-5-5 (max)。两端档位均通过 CLI 参数显式指定，并绑定请求 SHA-256 和审计记录。事件流不回显推理档位。Codex 型号采用 CLI 指定值，Claude 型号经 init、modelUsage 及实际出现的真实 assistant 帧核验。无真实 assistant 帧的登记空回复只能作为失效候选保留。",
     `Hard-8 估算预算达标 ${met}/24，E=${total("E")}，D_self=${total("D_self")}。${met === 24 ? "全部配对达到预登记估算预算。" : "存在预算不足的配对，不作全组等预算结论。"}估算为各次输入输出 UTF-8 字节数分别除以 3 向上取整，不是计费 Token。`,
     `E-D_self 表示异构独立盲审与单模型双轮自审的架构联合效应。协议 ${s.protocol}，注册表 ${s.registry}。`,
   ];
@@ -1456,20 +2226,42 @@ export function render3D(s: Study | null) {
     );
 
     notes.push(
-      "六次中断批次累计保留 1490 个现场文件和 742 份历史回答，" +
-      "其中 Codex 721 份、Claude 21 份。" +
-      "上述回答全部排除于正式统计。" +
-      "v7 使用独立空缓存重新执行 336 次逻辑请求，不支持断点续录。" +
-      "24 个场景、Hard-8、真值、提示词、仲裁及评分算法保持不变。" +
-      "v2 至 v7 延续 ultra × max 配置。"
+      "第七次 v7 录制因 CLAUDE_RESULT_TURNS_2 中断。" +
+      "失败请求对应 S01、E 组盲审、样本 1。" +
+      "首次失败时已有 267 份回答落盘，" +
+      "在飞请求收尾后共保留 264 份 Codex 和 4 份 Claude 回答。" +
+      "该进程成功退出且报告两轮执行。" +
+      "独立 SSE 探针复现了输出上限恢复与空回复恢复等 CLI 内部行为。" +
+      "失败请求的首轮具体停止原因未保存。" +
+      "该批次未汇总计分。"
     );
 
     notes.push(
-      "v7 全局并发上限为 4，Claude 并发上限为 2。" +
-      "每个 CLI 进程总时限为 120 分钟，" +
+      "七次中断批次累计保留 2027 个现场文件和 1010 份历史回答，" +
+      "其中 Codex 985 份、Claude 25 份。" +
+      "全部历史回答排除于正式统计。" +
+      "v8 使用独立空缓存执行全部 336 次逻辑请求，" +
+      "不支持断点续录。" +
+      "24 个场景、Hard-8、真值、提示词、仲裁及评分算法保持不变。" +
+      "v2 至 v8 延续 ultra × max。"
+    );
+
+    notes.push(
+      "v8 全局并发上限为 4，Claude 并发上限为 2。" +
+      "每个 CLI 进程总时限为 120 分钟。" +
       "Codex 静默时限为 20 分钟，Claude 静默时限为 30 分钟。" +
       "仅非空 stdout 数据刷新静默计时器。" +
       "任一超时均禁止外层重新采样。"
+    );
+
+    notes.push(
+      "v8 在正式采样前修订单轮契约失败处置规则。" +
+      "经验证的 CLI 自动续写不再导致整个批次中止。" +
+      "任何进入第二轮及后续轮次的 Claude 候选均失效。" +
+      "只保留第一轮实际可见文本，" +
+      "第二轮及后续文本不参与解析、仲裁或可见输出预算。" +
+      "完整 CLI 累计用量单独报告。" +
+      "无法确认首轮边界或存在安全、权限、模型异常时仍安全停机。"
     );
 
     notes.push(
@@ -1487,7 +2279,7 @@ export function render3D(s: Study | null) {
       const peak = rec.timingPeaks[p];
 
       notes.push(
-        `${p} 最终成功 CLI 进程中，` +
+        `${p} 最终已录制 CLI 进程中，` +
         `最长执行时间 ${peak.elapsedMs} ms，` +
         `最长连续 stdout 静默间隔 ${peak.maxSilenceMs} ms。` +
         "时间统计采用单调时钟，" +
@@ -1550,7 +2342,7 @@ export function render3D(s: Study | null) {
     notes.push(
       "逻辑样本数量保持不变，传输恢复可能产生额外模型计算，" +
       "且较长请求可能具有更高的中断暴露概率。" +
-      "正式结果保留所有符合预登记恢复条件的首次成功回答。" +
+      "正式结果保留首次达到预登记录制条件的终态，包括失效候选。" +
       "Hard-8 原有可见输入输出估算预算不包含失败尝试的隐藏计算，" +
       "因此不能据此宣称实际计算资源严格相等。"
     );
@@ -1583,26 +2375,83 @@ export function render3D(s: Study | null) {
       `${rec.transport.retryApiEvents} 条。`
     );
 
-    const truncated = rec.truncatedHashes.length;
+    const turns = rec.claudeTurns;
+
     const zeroText =
       rec.telemetry.claude.zeroTextTruncations;
 
+    const multi =
+      turns.continuedEnd +
+      turns.continuedLimit +
+      turns.outputExhausted +
+      turns.emptyExhausted +
+      turns.continuationTransport;
+
     notes.push(
-      `Claude 单轮输出上限截断 ${truncated}/72，` +
-      `其中零文本块截断 ${zeroText}/72，` +
-      `具有文本块的截断 ${truncated - zeroText}/72。` +
-      `正常 end_turn 结束 ${72 - truncated}/72。` +
-      "截断候选保留实际可见输出及原生用量，" +
-      "零文本块的空结果规范化为空字符串。" +
-      "截断候选按失效草稿计入解析失败指标，" +
-      "不参与仲裁，不重新采样。"
+      `Claude 72 个逻辑请求中，` +
+      `单轮正常结束 ${turns.singleEnd} 个，` +
+      `单轮上限截断 ${turns.singleLimit} 个，` +
+      `进入 CLI 内置续写 ${multi} 个。` +
+      `CLI 累计报告 ${turns.reportedTurns} 轮，` +
+      `其中额外轮次 ${turns.extraTurns} 轮。`
+    );
+
+    notes.push(
+      `续写终态分类。` +
+      `续写后正常结束 ${turns.continuedEnd} 个，` +
+      `续写后仍返回 max_tokens ${turns.continuedLimit} 个，` +
+      `输出上限恢复耗尽 ${turns.outputExhausted} 个，` +
+      `空回复恢复耗尽 ${turns.emptyExhausted} 个，` +
+      `续写阶段传输恢复耗尽 ` +
+      `${turns.continuationTransport} 个。`
+    );
+
+    notes.push(
+      `单轮契约失效候选 ${turns.invalidated}/72，` +
+      `其中首轮零文本块 ${zeroText}/72。` +
+      "所有失效候选保留原始首轮可见文本及完整累计用量，" +
+      "按失效草稿计入解析失败指标，不参与仲裁，不重新采样。" +
+      "正常单轮结束的候选仍须通过原有 JSON 和硬件契约校验。"
+    );
+
+    notes.push(
+      `额外轮次中，合成 user 边界 ` +
+      `${turns.syntheticUserBoundaries} 次，` +
+      `无合成 user 的消息 ID 边界 ` +
+      `${turns.messageIdBoundaries} 次。` +
+      `未采纳的续写文本共 ${turns.discardedTextBlocks} 个文本块，` +
+      `${turns.discardedVisibleBytes} 个 UTF-8 字节。`
+    );
+
+    notes.push(
+      `CLI 报告但 JSONL 未显示的额外轮次边界 ` +
+      `${turns.unobservedBoundaries} 次。` +
+
+      `所有轮次均无真实 assistant 帧的空回复 ` +
+      `${turns.unemittedRequests}/72。` +
+
+      `多轮末轮以 end_turn 结束且没有文本块的请求 ` +
+      `${turns.zeroTextEndTurns}/72。` +
+
+      "这些请求均按单轮契约失效处理。" +
+      "未观察到的轮次仅依据登记的空回复耗尽终态计数，" +
+      "不补造消息 ID、文本或原生用量。"
+    );
+
+    notes.push(
+      `发生多轮执行的 CLI 进程累计报告 ` +
+      `output=${turns.multiTurnOutputTokens}，` +
+      `reasoning=${turns.multiTurnReasoningTokens}。` +
+      "该统计包含第一轮，且已经包含在 Claude 原生总用量中。" +
+      "现有事件证据不足以独立还原每轮原生用量。" +
+      "CLI 轮次、内部网络重试和外层传输恢复分别计数。"
     );
 
     for (const provider of ["codex", "claude"] as const) {
       const u = rec.usage[provider];
 
       notes.push(
-        `${provider} 最终成功 CLI 进程的原生用量字段合计。` +
+        `${provider} 最终已录制 CLI 进程的原生用量字段合计。` +
         `input=${u.input}，output=${u.output}，` +
         `reasoning=${u.reasoning}，cacheRead=${u.cacheRead}，` +
         `cacheWrite=${u.cacheWrite}。`

@@ -5,7 +5,9 @@ import type { LlmRequest } from "../../packages/llm-gateway/src/index.ts";
 
 import {
   emptyTelemetry,
-  V7_TRANSPORT_POLICY,
+  V8_TRANSPORT_POLICY,
+  assertCliOutcome,
+  hasExhaustedRetries,
 
   assertRetryProof,
   validateRetries,
@@ -18,6 +20,10 @@ import {
   type RetryEvidence,
   type RetryPulse,
   type ClaudeRetryProof,
+  type ClaudeCliEvidence,
+  type ClaudeTurnEvidence,
+  type ClaudeTerminal,
+  type RetryStatus,
 } from "../../packages/eco-engine/src/measurement-3d.ts";
 
 export {
@@ -29,7 +35,7 @@ export {
 };
 
 export const TRANSPORT_POLICY =
-  V7_TRANSPORT_POLICY;
+  V8_TRANSPORT_POLICY;
 
 export type CliTimeoutCode =
   | "CLI_TIMEOUT"
@@ -404,6 +410,9 @@ const knownTags = new Set([
   "error_message",
   "todo_list",
   "warning",
+  "max_output_tokens",
+  "empty_completion",
+  "api_error",
 ]);
 
 export function safeTag(value: unknown): string {
@@ -435,7 +444,7 @@ export function publicErrorCode(e: unknown): string {
   const first = e.message.split(/\r?\n/, 1)[0] ?? "";
 
   if (
-    /^(?:CLAUDE|CODEX|CLI|V3|V4|V5|V6|V7|AUDIT|CACHE|BATCH|MODEL|REPLAY|TRANSPORT|PROTOCOL|REGISTRY|LIVE|USAGE|REQUEST|INVALID|FORBIDDEN|UNSAFE|MISSING|SECRET|SIGNED|EFFORT|TIMEOUT|TEMP|DUPLICATE|PUBLISHED|PUSH|HEAD|STATISTICAL|EXPERIMENT|UNCHANGED|ARMS|INCIDENT|TRIAL|BUNDLE|SEAL|INDEX|RECORD|REPOSITORY|PINS|PATH|V1|V2)_[A-Z0-9_]{1,150}$/.test(first)
+    /^(?:CLAUDE|CODEX|CLI|V3|V4|V5|V6|V7|V8|AUDIT|CACHE|BATCH|MODEL|REPLAY|TRANSPORT|PROTOCOL|REGISTRY|LIVE|USAGE|REQUEST|INVALID|FORBIDDEN|UNSAFE|MISSING|SECRET|SIGNED|EFFORT|TIMEOUT|TEMP|DUPLICATE|PUBLISHED|PUSH|HEAD|STATISTICAL|EXPERIMENT|UNCHANGED|ARMS|INCIDENT|TRIAL|BUNDLE|SEAL|INDEX|RECORD|REPOSITORY|PINS|PATH|V1|V2)_[A-Z0-9_]{1,150}$/.test(first)
   ) {
     return first;
   }
@@ -1364,6 +1373,1175 @@ function validRetryDescriptor(
   ].includes(tag);
 }
 
+const CONTINUATION_TRANSPORT_TAGS = new Set([
+  "connection_failed",
+  "request_timeout",
+  "stream_idle_timeout",
+  "no_response",
+  "timed_out",
+  "rate_limited",
+  "overloaded",
+  "server_error",
+  "response_ended",
+]);
+
+function validContinuationDescriptor(
+  value: unknown
+): boolean {
+  if (validRetryDescriptor(value)) {
+    return true;
+  }
+
+  const tag = isObject(value)
+    ? value.type
+    : value;
+
+  return (
+    typeof tag === "string" &&
+    CONTINUATION_TRANSPORT_TAGS.has(tag)
+  );
+}
+
+function continuationDescriptorTag(
+  value: unknown
+): string | undefined {
+  const tag = isObject(value)
+    ? value.type
+    : value;
+
+  return typeof tag === "string"
+    ? tag
+    : undefined;
+}
+
+interface ClaudeRoundBuffer {
+  boundary: ClaudeTurnEvidence["boundary"];
+
+  id: string | null;
+
+  texts: string[];
+
+  thinkingBlocks: number;
+}
+
+interface ContinuationDecoded {
+  rawText: string;
+
+  usage: Record<string, number>;
+
+  telemetry: TelemetryCounts;
+
+  cli: ClaudeCliEvidence;
+
+  exitCode: 0 | 1;
+
+  finish: "max_tokens";
+}
+
+function messageIdDigest(id: string): string {
+  return createHash("sha256")
+    .update(id, "utf8")
+    .digest("hex");
+}
+
+/**
+ * 续写路径额外限制结构化工具、命令、权限及模型漂移字段。
+ * 不检查自然语言中的工具名称。
+ */
+function assertContinuationMetadata(
+  value: unknown,
+  depth = 0
+): void {
+  assert(
+    depth <= 32,
+    "CLAUDE_CONTINUATION_DEPTH"
+  );
+
+  if (value === null || typeof value !== "object") {
+    return;
+  }
+
+  if (Array.isArray(value)) {
+    for (const child of value) {
+      assertContinuationMetadata(child, depth + 1);
+    }
+
+    return;
+  }
+
+  for (const [key, child] of Object.entries(value)) {
+    const k = normalized(key);
+
+    if (
+      [
+        "command",
+        "commands",
+        "commandexecution",
+        "tool",
+        "toolcalls",
+        "functioncall",
+        "functioncalls",
+        "filechanges",
+        "websearch",
+        "webfetch",
+        "subagents",
+        "collabtoolcall",
+        "dynamictoolcall",
+      ].includes(k)
+    ) {
+      throw Error("CLAUDE_CONTINUATION_TOOL_PAYLOAD");
+    }
+
+    if (k === "permissiondenials") {
+      assert(
+        Array.isArray(child) &&
+        child.length === 0,
+        "CLAUDE_PERMISSION_DENIAL"
+      );
+    }
+
+    if (k === "safetystops") {
+      assert.equal(
+        child,
+        0,
+        "CLAUDE_SAFETY_STOP"
+      );
+    }
+
+    if (
+      [
+        "type",
+        "subtype",
+        "kind",
+        "event",
+        "code",
+        "errorcode",
+      ].includes(k) &&
+      typeof child === "string"
+    ) {
+      const tag = normalized(child);
+
+      assert(
+        !/(?:commandexecution|toolcall|tooluse|toolresult|functioncall|filechange|websearch|webfetch|subagent|computeruse|imagegeneration|modelfallback|modelmismatch|permissiondenied|safetystop)/
+          .test(tag),
+        "CLAUDE_CONTINUATION_TOOL_EVENT"
+      );
+    }
+
+    assertContinuationMetadata(
+      child,
+      depth + 1
+    );
+  }
+}
+
+function assertSyntheticUser(
+  e: EventObject
+): void {
+  assert(
+    e.isSynthetic === true &&
+    e.parent_tool_use_id === null &&
+    isObject(e.message) &&
+    e.message.role === "user",
+    "CLAUDE_CONTINUATION_USER"
+  );
+
+  const content = e.message.content;
+
+  assert(
+    Array.isArray(content) &&
+    content.length > 0 &&
+    content.every(c =>
+      isObject(c) &&
+      c.type === "text" &&
+      typeof c.text === "string" &&
+      c.text.trim().length > 0 &&
+      Object.keys(c).every(
+        key => key === "type" || key === "text"
+      )
+    ),
+    "CLAUDE_CONTINUATION_USER_CONTENT"
+  );
+}
+
+function readContinuationUsage(
+  last: EventObject,
+  model: string
+): Record<string, number> {
+  const map = last.modelUsage;
+  const u = last.usage;
+
+  assert(
+    isObject(map) &&
+    Object.keys(map).length === 1 &&
+    Object.hasOwn(map, model),
+    "CLAUDE_MODEL"
+  );
+
+  const m = map[model];
+
+  assert(
+    isObject(m) &&
+    m.canonicalModel === model,
+    "CLAUDE_MODEL"
+  );
+
+  assert(isObject(u), "CLAUDE_USAGE");
+
+  if (u.server_tool_use !== undefined) {
+    assert(
+      isObject(u.server_tool_use) &&
+      allZero(u.server_tool_use),
+      "CLAUDE_SERVER_TOOL"
+    );
+  }
+
+  assert(
+    (m.webSearchRequests ?? 0) === 0 &&
+    (m.webFetchRequests ?? 0) === 0,
+    "CLAUDE_SERVER_TOOL"
+  );
+
+  const input = u.input_tokens;
+  const output = u.output_tokens;
+  const cacheRead = u.cache_read_input_tokens;
+  const cacheWrite = u.cache_creation_input_tokens;
+  const reasoning = m.thinkingTokens;
+
+  assert(
+    isCount(input) &&
+    isCount(output) &&
+    isCount(cacheRead) &&
+    isCount(cacheWrite) &&
+    isCount(reasoning),
+    "CLAUDE_CONTINUATION_USAGE"
+  );
+
+  if (u.output_tokens_details !== undefined) {
+    assert(
+      isObject(u.output_tokens_details),
+      "CLAUDE_USAGE_DETAILS"
+    );
+
+    const n =
+      u.output_tokens_details.thinking_tokens;
+
+    if (n !== undefined) {
+      assert.equal(
+        n,
+        reasoning,
+        "CLAUDE_THINKING_USAGE_MISMATCH"
+      );
+    }
+  }
+
+  if (m.outputTokens !== undefined) {
+    assert.equal(
+      m.outputTokens,
+      output,
+      "CLAUDE_OUTPUT_USAGE_MISMATCH"
+    );
+  }
+
+  return {
+    input,
+    output,
+    cacheRead,
+    cacheWrite,
+    reasoning,
+  };
+}
+
+/**
+ * 仅识别两个已有依据的全空形态。
+ *
+ * 1. 两轮均没有真实 assistant，
+ *    一个合成 user，正常空结果结束。
+ *
+ * 2. 两至三轮均没有真实 assistant，
+ *    一个合成 user，随后显式 empty_completion。
+ *
+ * 返回 true 仍须经过完整会话、模型、工具、
+ * 用户帧结构、原生用量与错误消息绑定检查。
+ */
+function isUnemittedContinuationShape(
+  events: readonly EventObject[],
+
+  init: EventObject,
+
+  last: EventObject,
+
+  terminal: ClaudeTerminal,
+
+  reportedTurns: number
+): boolean {
+  const body = events.filter(e => {
+    if (e === init || e === last) {
+      return false;
+    }
+
+    if (
+      e.type === "system" &&
+      (
+        e.subtype === "hook_started" ||
+        e.subtype === "hook_response" ||
+        e.subtype === "status" ||
+        e.subtype === "ui_invalidate"
+      )
+    ) {
+      return false;
+    }
+
+    return true;
+  });
+
+  const user = body[0];
+
+  if (
+    !user ||
+    user.type !== "user" ||
+    user.isSynthetic !== true ||
+    user.parent_tool_use_id !== null
+  ) {
+    return false;
+  }
+
+  if (terminal === "end_turn") {
+    return (
+      reportedTurns === 2 &&
+
+      body.length === 1 &&
+
+      last.is_error === false &&
+      last.stop_reason === "end_turn" &&
+
+      last.result === "" &&
+
+      last.api_error == null &&
+      last.api_error_status == null &&
+
+      (
+        last.terminal_reason === undefined ||
+        last.terminal_reason === "completed"
+      )
+    );
+  }
+
+  if (terminal !== "empty_completion") {
+    return false;
+  }
+
+  const synthetic = body[1];
+
+  if (
+    body.length !== 2 ||
+
+    !synthetic ||
+
+    synthetic.type !== "assistant" ||
+
+    synthetic.is_api_error_message !== true ||
+
+    synthetic.api_error !== "empty_completion" ||
+
+    !isObject(synthetic.message) ||
+
+    synthetic.message.model !== "<synthetic>"
+  ) {
+    return false;
+  }
+
+  return (
+    (
+      reportedTurns === 2 ||
+      reportedTurns === 3
+    ) &&
+
+    last.is_error === true &&
+
+    last.api_error === "empty_completion" &&
+
+    last.stop_reason === "stop_sequence" &&
+
+    last.api_error_status == null
+  );
+}
+
+/**
+ * 严格隔离 CLI 的自动续写。
+ *
+ * 返回值只能作为首轮失效候选存档。
+ * 不拼接不同 message.id 的文本。
+ * 不保存续写正文、合成 user 正文或合成 API 错误正文。
+ */
+export function decodeClaudeContinuation(
+  events: readonly EventObject[],
+  exit: number | null,
+  model: string
+): ContinuationDecoded {
+  const last = events.at(-1);
+
+  assert(
+    last &&
+    last.type === "result" &&
+    last.subtype === "success" &&
+    events.filter(e => e.type === "result").length === 1,
+    "CLAUDE_CONTINUATION_RESULT"
+  );
+
+  const n = last.num_turns;
+
+  assert(
+    isCount(n) &&
+    n >= 2 &&
+    n <= TRANSPORT_POLICY.claudeMaxReportedTurns,
+    "CLAUDE_CONTINUATION_TURNS"
+  );
+
+  assert(
+    Array.isArray(last.permission_denials) &&
+    last.permission_denials.length === 0,
+    "CLAUDE_PERMISSION_DENIAL"
+  );
+
+  assert.equal(
+    last.safety_stops ?? 0,
+    0,
+    "CLAUDE_SAFETY_STOP"
+  );
+
+  const error = last.is_error;
+
+  assert(
+    error === true || error === false,
+    "CLAUDE_RESULT_ERROR_FLAG"
+  );
+
+  assert(
+    error ? exit === 1 : exit === 0,
+    "CLAUDE_CONTINUATION_EXIT"
+  );
+
+  let terminal: ClaudeTerminal;
+
+  let stopReason:
+    ClaudeCliEvidence["stopReason"];
+
+  let status: RetryStatus = null;
+
+  if (!error) {
+    assert(
+      last.stop_reason === "end_turn" ||
+      last.stop_reason === "max_tokens",
+      "CLAUDE_CONTINUATION_STOP"
+    );
+
+    assert(
+      last.api_error == null &&
+      last.api_error_status == null &&
+      last.terminal_reason !== "api_error",
+      "CLAUDE_CONTINUATION_SUCCESS_CONFLICT"
+    );
+
+    terminal = last.stop_reason;
+    stopReason = last.stop_reason;
+  } else {
+    assert.equal(
+      last.stop_reason,
+      "stop_sequence",
+      "CLAUDE_CONTINUATION_ERROR_STOP"
+    );
+
+    stopReason = "stop_sequence";
+
+    if (last.api_error === "max_output_tokens") {
+      assert(
+        n === 4 &&
+        last.api_error_status === null &&
+        last.terminal_reason === "api_error",
+        "CLAUDE_OUTPUT_EXHAUSTION"
+      );
+
+      terminal = "max_output_tokens";
+    } else if (last.api_error === "empty_completion") {
+      assert(
+        (n === 2 || n === 3) &&
+        last.api_error_status == null &&
+        (
+          last.terminal_reason == null ||
+          last.terminal_reason === "api_error"
+        ),
+        "CLAUDE_EMPTY_EXHAUSTION"
+      );
+
+      terminal = "empty_completion";
+    } else {
+      assert(
+        Object.hasOwn(last, "api_error_status") &&
+        isRetryStatus(last.api_error_status) &&
+        validContinuationDescriptor(last.api_error) &&
+        (
+          last.terminal_reason == null ||
+          last.terminal_reason === "api_error"
+        ),
+        "CLAUDE_CONTINUATION_UNKNOWN_FAILURE"
+      );
+
+      terminal = "continuation_transport";
+
+      status = last.api_error_status;
+
+      if (
+        continuationDescriptorTag(
+          last.api_error
+        ) === "connection_failed"
+      ) {
+        assert(
+          status === null &&
+          last.terminal_reason === "api_error",
+
+          "CLAUDE_CONNECTION_TERMINAL_BINDING"
+        );
+      }
+    }
+  }
+
+  const initializers = events.filter(e =>
+    e.type === "system" &&
+    e.subtype === "init"
+  );
+
+  assert.equal(
+    initializers.length,
+    1,
+    "CLAUDE_INIT_COUNT"
+  );
+
+  const init = initializers[0]!;
+
+  assert(
+    init.model === model &&
+    Array.isArray(init.tools) &&
+    init.tools.length === 0 &&
+    Array.isArray(init.mcp_servers) &&
+    init.mcp_servers.length === 0,
+    "CLAUDE_CONFIGURATION"
+  );
+
+  assert(
+    typeof init.session_id === "string" &&
+    init.session_id.length > 0 &&
+    events.every(e =>
+      e.session_id === init.session_id
+    ),
+    "CLAUDE_SESSION"
+  );
+
+  const usage = readContinuationUsage(
+    last,
+    model
+  );
+
+  const unemitted =
+    isUnemittedContinuationShape(
+      events,
+      init,
+      last,
+      terminal,
+      n
+    );
+
+  if (unemitted) {
+    assert(
+      isCount(usage.output) &&
+      isCount(usage.reasoning) &&
+      usage.output === usage.reasoning,
+
+      "CLAUDE_UNEMITTED_VISIBLE_OUTPUT_RISK"
+    );
+  }
+
+  const telemetry = emptyTelemetry();
+
+  const rounds: ClaudeRoundBuffer[] = [];
+
+  const seenIds = new Set<string>();
+
+  let initialized = false;
+
+  let syntheticErrors = 0;
+
+  let syntheticText = "";
+
+  let retryTail: RetryPulse[] = [];
+
+  function beginRound(
+    boundary: ClaudeTurnEvidence["boundary"],
+    id: string | null
+  ): ClaudeRoundBuffer {
+    assert(
+      rounds.length < n,
+      "CLAUDE_CONTINUATION_EXTRA_TURN"
+    );
+
+    if (id !== null) {
+      assert(
+        !seenIds.has(id),
+        "CLAUDE_CONTINUATION_REUSED_ID"
+      );
+
+      seenIds.add(id);
+    }
+
+    const round: ClaudeRoundBuffer = {
+      boundary,
+      id,
+
+      texts: [],
+
+      thinkingBlocks: 0,
+    };
+
+    rounds.push(round);
+
+    retryTail = [];
+
+    return round;
+  }
+
+  for (const [i, e] of events.entries()) {
+    assertNoExecution(e);
+
+    assertContinuationMetadata(e);
+
+    if (terminal === "continuation_transport") {
+      assertRetryMetadata(e);
+    }
+
+    if (e === init) {
+      initialized = true;
+      continue;
+    }
+
+    if (e === last) continue;
+
+    if (e.type === "user") {
+      if (unemitted) {
+        assert(
+          initialized &&
+          syntheticErrors === 0 &&
+          rounds.length === 0,
+
+          "CLAUDE_UNEMITTED_USER_ORDER"
+        );
+
+        assertSyntheticUser(e);
+
+        // 第一轮没有 emitted assistant。
+        // 保留“无消息 ID”的事实，禁止生成虚构 ID。
+        beginRound("first", null);
+
+        // 唯一真实观察到的合成 user 切换。
+        beginRound("synthetic_user", null);
+
+        continue;
+      }
+
+      assert(
+        initialized &&
+        syntheticErrors === 0 &&
+        rounds.length > 0 &&
+        rounds.at(-1)!.id !== null,
+
+        "CLAUDE_CONTINUATION_USER_ORDER"
+      );
+
+      assertSyntheticUser(e);
+
+      beginRound("synthetic_user", null);
+
+      continue;
+    }
+
+    if (
+      e.type === "system" &&
+      e.subtype === "thinking_tokens"
+    ) {
+      assert(
+        initialized &&
+        syntheticErrors === 0,
+        "CLAUDE_CONTINUATION_PROGRESS_ORDER"
+      );
+
+      retryTail = [];
+    }
+
+    if (
+      e.type === "system" &&
+      e.subtype === "api_retry"
+    ) {
+      assert(
+        initialized &&
+        syntheticErrors === 0,
+        "CLAUDE_CONTINUATION_RETRY_ORDER"
+      );
+
+      if (terminal === "continuation_transport") {
+        assert(
+          Object.hasOwn(e, "error_status") &&
+          isRetryStatus(e.error_status) &&
+          isCount(e.attempt) &&
+          e.attempt >= 1 &&
+          e.attempt <=
+            TRANSPORT_POLICY.claudeExhaustionRetries &&
+          e.max_retries ===
+            TRANSPORT_POLICY.claudeExhaustionRetries &&
+          validRetryDescriptor(e.error),
+          "CLAUDE_CONTINUATION_RETRY_METADATA"
+        );
+
+        if (e.attempt === 1) {
+          retryTail = [];
+        }
+
+        assert.equal(
+          e.attempt,
+          retryTail.length + 1,
+          "CLAUDE_CONTINUATION_RETRY_SEQUENCE"
+        );
+
+        retryTail.push({
+          attempt: e.attempt,
+          maxRetries: e.max_retries,
+          status: e.error_status,
+        });
+      }
+    }
+
+    if (acceptTelemetry(e, telemetry)) {
+      continue;
+    }
+
+    if (e.type !== "assistant") {
+      throw eventError(e, i);
+    }
+
+    assert(
+      initialized &&
+      e.parent_tool_use_id == null,
+      "CLAUDE_CONTINUATION_ASSISTANT_ORDER"
+    );
+
+    const m = e.message;
+
+    assert(
+      isObject(m) &&
+      Array.isArray(m.content) &&
+      (
+        m.role === undefined ||
+        m.role === "assistant"
+      ),
+      "CLAUDE_CONTENT_SCHEMA"
+    );
+
+    if (e.is_api_error_message === true) {
+      assert(
+        error &&
+        syntheticErrors === 0 &&
+        rounds.length >= 1 &&
+        m.model === "<synthetic>" &&
+        m.content.length > 0 &&
+        m.content.every(c =>
+          isObject(c) &&
+          c.type === "text" &&
+          typeof c.text === "string"
+        ),
+        "CLAUDE_CONTINUATION_SYNTHETIC"
+      );
+
+      if (terminal === "max_output_tokens") {
+        assert(
+          e.error === "max_output_tokens" &&
+          e.api_error === "max_output_tokens" &&
+          isObject(e.api_error_params) &&
+          e.api_error_params.cut === "output_limit",
+          "CLAUDE_OUTPUT_ERROR_EVIDENCE"
+        );
+      } else if (terminal === "empty_completion") {
+        assert(
+          (
+            e.error === undefined ||
+            e.error === "empty_completion"
+          ) &&
+          (
+            e.api_error === undefined ||
+            e.api_error === "empty_completion"
+          ),
+          "CLAUDE_EMPTY_ERROR_EVIDENCE"
+        );
+      } else {
+        assert(
+          validContinuationDescriptor(e.error) &&
+          validContinuationDescriptor(e.api_error),
+
+          "CLAUDE_CONTINUATION_ERROR_DESCRIPTOR"
+        );
+
+        const terminalTag =
+          continuationDescriptorTag(last.api_error);
+
+        const frameTag =
+          continuationDescriptorTag(e.api_error);
+
+        if (
+          terminalTag !== undefined &&
+          frameTag !== undefined
+        ) {
+          assert.equal(
+            frameTag,
+            terminalTag,
+
+            "CLAUDE_CONTINUATION_ERROR_MISMATCH"
+          );
+        }
+
+        if (terminalTag === "connection_failed") {
+          assert(
+            e.error === "server_error" &&
+            e.api_error === "connection_failed" &&
+
+            (
+              e.api_error_status === undefined ||
+              e.api_error_status === null
+            ),
+
+            "CLAUDE_CONNECTION_FRAME_BINDING"
+          );
+        }
+      }
+
+      syntheticText = m.content
+        .map(c => String(c.text))
+        .join("");
+
+      syntheticErrors++;
+
+      continue;
+    }
+
+    assert(
+      syntheticErrors === 0 &&
+      e.isSynthetic !== true &&
+      m.model === model,
+      "CLAUDE_MODEL_ASSISTANT"
+    );
+
+    assert(
+      m.stop_reason == null ||
+      m.stop_reason === "end_turn" ||
+      m.stop_reason === "max_tokens",
+      "CLAUDE_CONTINUATION_ASSISTANT_STOP"
+    );
+
+    const id = m.id;
+
+    assert(
+      typeof id === "string" &&
+      id.trim().length > 0,
+      "CLAUDE_CONTINUATION_MESSAGE_ID"
+    );
+
+    let current = rounds.at(-1);
+
+    if (!current) {
+      current = beginRound("first", id);
+    } else if (current.id === null) {
+      assert(
+        !seenIds.has(id),
+        "CLAUDE_CONTINUATION_REUSED_ID"
+      );
+
+      current.id = id;
+
+      seenIds.add(id);
+    } else if (current.id !== id) {
+      current = beginRound("message_id", id);
+    }
+
+    // 已观测到模型活动，之前的重试不再是末段耗尽证据。
+    retryTail = [];
+
+    for (const block of m.content) {
+      assert(
+        isObject(block),
+        "CLAUDE_CONTENT_BLOCK"
+      );
+
+      if (
+        block.type === "thinking" ||
+        block.type === "redacted_thinking"
+      ) {
+        current.thinkingBlocks++;
+
+        assert(
+          Number.isSafeInteger(
+            current.thinkingBlocks
+          ),
+
+          "CLAUDE_THINKING_BLOCK_OVERFLOW"
+        );
+
+        continue;
+      }
+
+      if (block.type !== "text") {
+        throw Error(
+          "CLAUDE_TOOL_OR_BLOCK_" +
+          safeTag(block.type)
+        );
+      }
+
+      assert(
+        typeof block.text === "string",
+        "CLAUDE_TEXT_TYPE"
+      );
+
+      current.texts.push(block.text);
+    }
+  }
+
+  if (unemitted) {
+    assert(
+      initialized &&
+
+      rounds.length === 2 &&
+
+      rounds.every(round =>
+        round.id === null &&
+        round.texts.length === 0 &&
+        round.thinkingBlocks === 0
+      ) &&
+
+      telemetry.thinking === 0 &&
+      telemetry.apiRetry === 0 &&
+
+      (
+        (
+          terminal === "end_turn" &&
+          n === 2 &&
+          syntheticErrors === 0
+        ) ||
+
+        (
+          terminal === "empty_completion" &&
+          (n === 2 || n === 3) &&
+          syntheticErrors === 1
+        )
+      ),
+
+      "CLAUDE_UNEMITTED_TURN_COUNT"
+    );
+  } else {
+    assert(
+      initialized &&
+      rounds.length === n &&
+      rounds[0]!.id !== null,
+
+      "CLAUDE_CONTINUATION_TURN_COUNT"
+    );
+  }
+
+  const firstRound = rounds[0]!;
+  const finalRound = rounds.at(-1)!;
+
+  const rawText = firstRound.texts.join("");
+
+  const finalText = finalRound.texts.join("");
+
+  let resultBinding:
+    ClaudeCliEvidence["resultBinding"];
+
+  if (!error) {
+    assert(
+      syntheticErrors === 0 &&
+      (
+        finalRound.id !== null ||
+        unemitted
+      ),
+
+      "CLAUDE_CONTINUATION_FINAL_MESSAGE"
+    );
+
+    if (finalRound.texts.length === 0) {
+      const truncatedEmpty =
+        terminal === "max_tokens" &&
+
+        (
+          last.result === "" ||
+          last.result === null ||
+          last.result === undefined
+        );
+
+      const thinkingOnlyEnd =
+        terminal === "end_turn" &&
+        n >= 2 &&
+
+        finalRound.id !== null &&
+
+        finalRound.thinkingBlocks > 0 &&
+
+        last.result === "" &&
+
+        last.terminal_reason === "completed";
+
+      const unemittedEnd =
+        unemitted &&
+
+        terminal === "end_turn" &&
+
+        n === 2 &&
+
+        last.result === "";
+
+      assert(
+        truncatedEmpty ||
+        thinkingOnlyEnd ||
+        unemittedEnd,
+
+        "CLAUDE_CONTINUATION_FINAL_TEXT_MISSING"
+      );
+
+      resultBinding = "empty";
+    } else {
+      assert(
+        typeof last.result === "string" &&
+        last.result.trim() === finalText.trim(),
+
+        "CLAUDE_CONTINUATION_RESULT_MISMATCH"
+      );
+
+      resultBinding = "last_turn";
+    }
+  } else {
+    if (terminal === "max_output_tokens") {
+      assert.equal(
+        syntheticErrors,
+        1,
+        "CLAUDE_OUTPUT_ERROR_COUNT"
+      );
+    }
+
+    if (
+      last.result === "" ||
+      last.result === null ||
+      last.result === undefined
+    ) {
+      resultBinding = "empty";
+    } else {
+      assert(
+        syntheticErrors === 1 &&
+        syntheticText.length > 0 &&
+        typeof last.result === "string" &&
+        last.result === syntheticText,
+        "CLAUDE_CONTINUATION_UNBOUND_ERROR_TEXT"
+      );
+
+      resultBinding = "synthetic_echo";
+    }
+  }
+
+  if (terminal === "continuation_transport") {
+    const tag =
+      continuationDescriptorTag(last.api_error);
+
+    if (
+      tag !== undefined &&
+      CONTINUATION_TRANSPORT_TAGS.has(tag)
+    ) {
+      assert(
+        syntheticErrors === 1 &&
+        resultBinding === "synthetic_echo",
+
+        "CLAUDE_CONTINUATION_TRANSPORT_ECHO"
+      );
+    }
+
+    const required =
+      TRANSPORT_POLICY.claudeExhaustionRetries;
+
+    assert(
+      retryTail.length === required &&
+      hasExhaustedRetries(retryTail, required) &&
+      (
+        finalRound.id !== null ||
+        finalRound.boundary === "synthetic_user"
+      ),
+      "CLAUDE_CONTINUATION_TRANSPORT_UNPROVEN"
+    );
+  }
+
+  if (firstRound.texts.length === 0) {
+    telemetry.zeroTextTruncations = 1;
+  }
+
+  const cli: ClaudeCliEvidence = {
+    cliTurns: n,
+
+    terminal,
+    stopReason,
+
+    isError: error,
+
+    apiErrorStatus: status,
+
+    syntheticErrors,
+
+    resultBinding,
+
+    retryTail:
+      terminal === "continuation_transport"
+        ? retryTail
+        : [],
+
+    turns: rounds.map(round => ({
+      boundary: round.boundary,
+
+      messageIdSha256:
+        round.id === null
+          ? null
+          : messageIdDigest(round.id),
+
+      textBlocks: round.texts.length,
+      thinkingBlocks: round.thinkingBlocks,
+
+      utf8Bytes: Buffer.byteLength(
+        round.texts.join(""),
+        "utf8"
+      ),
+    })),
+  };
+
+  const decoded: ContinuationDecoded = {
+    rawText,
+    usage,
+    telemetry,
+    cli,
+
+    exitCode: error ? 1 : 0,
+
+    // 兼容旧账本的失效标记。
+    finish: "max_tokens",
+  };
+
+  assertCliOutcome(
+    "claude",
+    rawText,
+    decoded
+  );
+
+  return decoded;
+}
+
 export function classifyClaudeFailure(
   events: readonly EventObject[],
   exit: number | null,
@@ -1374,6 +2552,28 @@ export function classifyClaudeFailure(
   | null {
   try {
     const last = events.at(-1);
+
+    // 明确的模型输出上限、空回复及续写不能进入外层恢复。
+    // 即使同时存在完整内部 api_retry 序列也不得重新采样。
+    if (events.some(e => {
+      const tag = e.api_error;
+      const error = e.error;
+
+      const params = isObject(e.api_error_params)
+        ? e.api_error_params
+        : undefined;
+
+      return (
+        e.type === "user" ||
+        tag === "max_output_tokens" ||
+        tag === "empty_completion" ||
+        error === "max_output_tokens" ||
+        error === "empty_completion" ||
+        params?.cut === "output_limit"
+      );
+    })) {
+      return null;
+    }
 
     if (
       exit !== 1 ||

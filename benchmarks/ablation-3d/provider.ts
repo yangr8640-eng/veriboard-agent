@@ -13,8 +13,11 @@ import {
 import {
   assertTelemetryRow,
   assertTimingAudit,
+  assertCliOutcome,
+  singleClaudeCli,
   type TimingAudit,
   type CliTiming,
+  type ClaudeCliEvidence,
 } from "../../packages/eco-engine/src/measurement-3d.ts";
 import {
   TRANSPORT_POLICY,
@@ -29,6 +32,8 @@ import {
   eventError,
   safeTag,
   decodeCodexTurn,
+  decodeClaudeContinuation,
+  isObject,
   watchCli,
   monotonicMs,
   type TelemetryCounts,
@@ -73,8 +78,10 @@ export type Audit = TimingAudit & {
 
   argvSha256: string;
 
-  exitCode: number;
+  exitCode: 0 | 1;
   toolEvents: number;
+
+  cli: ClaudeCliEvidence | null;
 
   usage: Record<string, number>;
 
@@ -189,6 +196,9 @@ export function decodeEvents(
   let text: string;
   let usage: Record<string, number>;
   let finish: Audit["finish"];
+  let cli: ClaudeCliEvidence | null = null;
+
+  let exitCode: 0 | 1 = 0;
 
   if (p === "codex") {
     const decoded = decodeCodexTurn(ev, exit, telemetry);
@@ -196,8 +206,31 @@ export function decodeEvents(
     text = decoded.text;
     usage = decoded.usage;
     finish = "turn_completed";
+  } else if (
+    last.type === "result" &&
+    Number.isSafeInteger(last.num_turns) &&
+    last.num_turns > 1
+  ) {
+    const decoded = decodeClaudeContinuation(
+      ev,
+      exit,
+      B
+    );
+
+    text = decoded.rawText;
+    usage = decoded.usage;
+
+    Object.assign(
+      telemetry,
+      decoded.telemetry
+    );
+
+    finish = decoded.finish;
+
+    cli = decoded.cli;
+    exitCode = decoded.exitCode;
   } else {
-    // 先判断终态，防止错误消息、自动续写被误诊为普通 assistant 错误。
+    // 单轮成功及 v7 已登记的单轮传输恢复。
     assert.equal(last.type, "result", "CLAUDE_RESULT_MISSING");
 
     assert.equal(
@@ -321,6 +354,7 @@ export function decodeEvents(
     const chunks: string[] = [];
     let initialized = false;
     let assistantCount = 0;
+    let singleMessageId: string | undefined;
 
     for (let i = 0; i < ev.length; i++) {
       const a = ev[i]!;
@@ -353,6 +387,29 @@ export function decodeEvents(
         B,
         "CLAUDE_MODEL_ASSISTANT"
       );
+
+      if (
+        isObject(a.message) &&
+        Object.hasOwn(a.message, "id")
+      ) {
+        const id = a.message.id;
+
+        assert(
+          typeof id === "string" &&
+          id.trim().length > 0,
+          "CLAUDE_SINGLE_MESSAGE_ID"
+        );
+
+        if (singleMessageId === undefined) {
+          singleMessageId = id;
+        } else {
+          assert.equal(
+            id,
+            singleMessageId,
+            "CLAUDE_SINGLE_MULTIPLE_IDS"
+          );
+        }
+      }
 
       assert(
         a.parent_tool_use_id == null,
@@ -450,6 +507,16 @@ export function decodeEvents(
       cacheWrite: u.cache_creation_input_tokens,
       reasoning: m.thinkingTokens,
     };
+
+    cli = singleClaudeCli(
+      finish === "max_tokens"
+        ? "max_tokens"
+        : "end_turn",
+
+      text,
+
+      chunks.length
+    );
   }
 
   assert(
@@ -462,16 +529,30 @@ export function decodeEvents(
 
   clean(text);
 
-  return {
+  const decoded = {
     rawText: text,
+
     usage,
     telemetry,
+
     finish,
+    cli,
+    exitCode,
+
     actualModel: p === "codex" ? A : B,
+
     identity: p === "codex"
       ? "explicit_cli_model_not_echoed"
       : "init_assistant_modelUsage",
   };
+
+  assertCliOutcome(
+    p,
+    text,
+    decoded
+  );
+
+  return decoded;
 }
 
 export function verifyExecution(
@@ -489,7 +570,6 @@ export function verifyExecution(
     audit.effortSource === "explicit_cli_argument_not_echoed" &&
     audit.argvSha256 === cfg.argvSha256 &&
     audit.timeoutMs === TIMEOUT_MS &&
-    audit.exitCode === 0 &&
     audit.toolEvents === 0 &&
     audit.identity === (
       cfg.provider === "codex"
@@ -497,6 +577,12 @@ export function verifyExecution(
         : "init_assistant_modelUsage"
     ),
     "AUDIT_BINDING"
+  );
+
+  assertCliOutcome(
+    cfg.provider,
+    rawText,
+    audit
   );
 
   assertTimingAudit(
@@ -582,6 +668,69 @@ export function verifyExecution(
       );
     }
   }
+}
+
+export function makeExecutionAudit(
+  q: LlmRequest,
+
+  decoded: ReturnType<typeof decodeEvents>,
+
+  timing: CliTiming,
+
+  retries: RetryEvidence[]
+): Audit {
+  const cfg = invocation(q);
+
+  const audit: Audit = {
+    hash: computeRequestHash(q),
+
+    responseSha256: digest(decoded.rawText),
+
+    model: decoded.actualModel,
+    identity: decoded.identity,
+
+    reasoningEffort: cfg.effort,
+
+    effortSource:
+      "explicit_cli_argument_not_echoed",
+
+    argvSha256: cfg.argvSha256,
+
+    timeoutMs: TIMEOUT_MS,
+
+    idleTimeoutMs:
+      TRANSPORT_POLICY.idleTimeoutMs[cfg.provider],
+
+    gatewayTimeoutMs:
+      GATEWAY_TIMEOUT_MS,
+
+    timing,
+
+    // 保留实际进程退出状态。
+    exitCode: decoded.exitCode,
+
+    toolEvents: 0,
+
+    cli: decoded.cli,
+
+    usage: decoded.usage,
+
+    telemetry: decoded.telemetry,
+
+    finish: decoded.finish,
+
+    transportRetries: retries.length,
+
+    retries,
+  };
+
+  verifyExecution(
+    q,
+    decoded.rawText,
+    audit
+  );
+
+  return audit;
 }
 
 interface Collected {
@@ -999,39 +1148,21 @@ export function strictProvider(
       }
     );
 
-    const audit: Audit = {
-      hash: requestHash,
-      responseSha256: digest(x.rawText),
+    const audit = makeExecutionAudit(
+      q,
+      x,
+      x.timing,
+      retries
+    );
 
-      model: x.actualModel,
-      identity: x.identity,
+    assert.equal(
+      audit.hash,
+      requestHash,
+      "AUDIT_REQUEST_HASH"
+    );
 
-      reasoningEffort: cfg.effort,
-      effortSource:
-        "explicit_cli_argument_not_echoed",
-
-      argvSha256: cfg.argvSha256,
-
-      timeoutMs: TIMEOUT_MS,
-      idleTimeoutMs: idleMs,
-      gatewayTimeoutMs: GATEWAY_TIMEOUT_MS,
-
-      timing: x.timing,
-
-      exitCode: 0,
-      toolEvents: 0,
-
-      usage: x.usage,
-      telemetry: x.telemetry,
-      finish: x.finish,
-
-      transportRetries: retries.length,
-      retries,
-    };
-
-    verifyExecution(q, x.rawText, audit);
-
-    // 只有模型终态、审计、超时与隐私校验全部通过后写盘。
+    // 已通过核验的多轮失效候选允许实际退出码为 1。
+    // 不以 exitCode=0 覆盖真实进程状态。
     receipt(audit);
 
     return {
