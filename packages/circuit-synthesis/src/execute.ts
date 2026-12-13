@@ -290,7 +290,7 @@ async function readStableNative() {
   return stable ? last : { ...last, passed: false };
 }
 
-async function runDualEngineProfileLoop(pcbDoc, lineApi, viaApi, routingProfile, routeClasses, requiredPowerWidthsMil) {
+async function runDualEngineProfileLoop(pcbDoc, lineApi, viaApi, routingProfile, routeClasses, requiredPowerWidthsMil, strictEdit = false) {
   function buildEngineProps(profile) {
     if (profile === 'completion') {
       return {
@@ -316,7 +316,7 @@ async function runDualEngineProfileLoop(pcbDoc, lineApi, viaApi, routingProfile,
 
   const profilesToRun = routingProfile === 'completion'
     ? ['completion', 'completion', 'completion']
-    : ['ultra_fast', 'completion'];
+    : (strictEdit ? ['ultra_fast', 'completion', 'completion'] : ['ultra_fast', 'completion']);
   let engineUsed = profilesToRun[0];
   let routeAttempts = 0;
   let routeStatus = null;
@@ -356,6 +356,20 @@ async function runDualEngineProfileLoop(pcbDoc, lineApi, viaApi, routingProfile,
     await waitMs(1200);
 
     nativePcb = await readStableNative();
+    if (strictEdit && routeStatus?.state === 'completed' && nativePcb.passed) {
+      try {
+        for (const [net, minimumMil] of Object.entries(requiredPowerWidthsMil)) {
+          await applyRailPolicy({ net, minimumMil, targetMil: minimumMil });
+        }
+        nativePcb = await readStableNative();
+      } catch (err) {
+        const reason = String(err?.message || err);
+        const retryable = /^(RAIL_HARD_WIDTH_FAILED|RAIL_GEOMETRY_INCOMPLETE|EMPTY_POWER_RAIL):/.test(reason);
+        if (!retryable || pIdx + 1 >= profilesToRun.length) throw err;
+        console.warn('STRICT_RAIL_RETRY:' + prof + ':' + reason);
+        continue;
+      }
+    }
     const rawLines = await lineApi.getAll();
     if (!Array.isArray(rawLines)) {
       throw new Error('PCB_LINES_UNAVAILABLE');
@@ -813,7 +827,7 @@ return {
 };
 `;
 
-const PHASE2B_ROUTE_DRC_AND_PERSIST_JS = `
+const PHASE2B_ROUTE_DRC_AND_PERSIST_JS = (eco?: string) => `
 const {
   pageUuid,
   pcbUuid,
@@ -829,9 +843,7 @@ function waitMs(ms) {
   });
 }
 
-${READ_NATIVE_PCB_CHECK_JS_FN}
-${HEADLESS_PHASE2_HELPERS_JS}
-${BARRIER_HELPERS_JS}
+${eco ?? [READ_NATIVE_PCB_CHECK_JS_FN, HEADLESS_PHASE2_HELPERS_JS, BARRIER_HELPERS_JS].join("\n")}
 
 const pcbTab = await eda.dmt_EditorControl.openDocument(pcbUuid);
 if (pcbTab) {
@@ -844,7 +856,8 @@ const loopRes = await runDualEngineProfileLoop(
   eda.pcb_PrimitiveVia,
   routingProfile,
   routeClasses,
-  requiredPowerWidthsMil
+  requiredPowerWidthsMil,
+  ${Boolean(eco)}
 );
 
 await eda.pcb_Document.save();
@@ -887,6 +900,13 @@ if (loopRes.routeStatus?.state === 'completed' && loopRes.nativePcb.passed) {
     }));
   }
   loopRes.nativePcb = persisted;
+  if (${Boolean(eco)}) {
+    const raw = await eda.pcb_PrimitiveLine.getAll();
+    if (!Array.isArray(raw)) throw new Error('PERSISTED_LINES_UNAVAILABLE');
+    const check = checkPowerTraceWidthsInJs(raw, requiredPowerWidthsMil);
+    if (!check.passed) throw new Error('PERSISTED_POWER_WIDTH_FAILED');
+    loopRes.postRoutePowerTraces = check.postRoutePowerTraces;
+  }
 }
 
 return {
@@ -1306,11 +1326,14 @@ async function runSingleTwoPhaseSession(
     }
 
     // Phase 2b: Dual-engine auto-routing, native DRC, active-tab SCH DRC, and persist barrier
-    const phase2bTimeoutMs =
-      plan.routingProfile === "completion" ? 900_000 : 540_000;
+    const eco = plan.strictRailEdit
+      ? await import("./completion-eco.ts")
+      : undefined;
+    const phase2bTimeoutMs = eco?.ECO_INVOKE_TIMEOUT_MS ??
+      (plan.routingProfile === "completion" ? 900_000 : 540_000);
     const phase2b = await adapter.invokeCode<Phase2bRouteOutput>(
       sid,
-      PHASE2B_ROUTE_DRC_AND_PERSIST_JS,
+      PHASE2B_ROUTE_DRC_AND_PERSIST_JS(eco?.COMPLETION_ECO_HELPERS_JS),
       {
         args: {
           pageUuid,

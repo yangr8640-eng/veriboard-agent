@@ -6,8 +6,11 @@
  * 3. Zero private local path/user leaks (local drive paths, home directories, OS username)
  */
 
-import { readdir, readFile } from "node:fs/promises";
-import { basename, dirname, join, resolve } from "node:path";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
+import { readdir, readFile, writeFile } from "node:fs/promises";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   computeRequestHash,
@@ -81,6 +84,29 @@ async function verifyDirectory(
       continue;
     }
 
+    if (
+      typeof rec.rawText !== "string" ||
+      !rec.rawText.trim() ||
+      typeof rec.prompt !== "string" ||
+      findPrivacyViolation(rec.rawText) ||
+      findPrivacyViolation(rec.prompt)
+    ) {
+      console.error(`[verify-llm-cache] INVALID_CONTENT: ${basename(file)}`);
+      failures++;
+      continue;
+    }
+    if (
+      label === "planner-3c" &&
+      (rec.providerId !== "codex" ||
+        rec.purpose !== "board-plan-v1" ||
+        rec.params?.reasoningEffort !== "ultra" ||
+        rec.requestedModel !== "gpt-6.3-astra" ||
+        relative(rootDir, file).replaceAll("\\", "/") !== `board-plan-v1/${rec.requestHash}.json`)
+    ) {
+      failures++;
+      continue;
+    }
+
     const expectedFilename = `${rec.requestHash}.json`;
     if (basename(file) !== expectedFilename) {
       console.error(
@@ -114,19 +140,29 @@ async function verifyDirectory(
 }
 
 async function main(): Promise<void> {
+  const dir = resolve(REPO_ROOT, "fixtures", "stress-3c-planner-cache", "v1");
+  const lock = dir + ".sha256";
+  const seal = process.argv.includes("--seal-3c");
+  const required = process.argv.includes("--require-3c");
   const critic = await verifyDirectory(CACHE_ROOT, "critic", true);
   const planner = await verifyDirectory(PLANNER_CACHE_ROOT, "planner", false);
-  const totalCount = critic.count + planner.count;
-  const totalFailures = critic.failures + planner.failures;
-
-  if (totalFailures > 0) {
-    console.error(`[verify-llm-cache] FAILED (${totalFailures}/${totalCount} files invalid)`);
-    process.exitCode = 1;
-    return;
+  const stress = await verifyDirectory(dir, "planner-3c", false);
+  assert.equal(critic.failures + planner.failures + stress.failures, 0, "CACHE_INVALID");
+  assert.equal(critic.count, 6, "LEGACY_CRITIC_COUNT");
+  assert.equal(planner.count, 20, "LEGACY_PLANNER_COUNT");
+  if (seal || required || existsSync(lock)) {
+    assert(stress.count >= 16, "INCOMPLETE_3C_CACHE");
+    const hash = createHash("sha256");
+    for (const file of await walkJsonFiles(dir)) {
+      const name = relative(dir, file).replaceAll("\\", "/");
+      const digest = createHash("sha256").update(await readFile(file)).digest("hex");
+      hash.update(name + "\0" + digest + "\n");
+    }
+    const digest = hash.digest("hex") + "\n";
+    if (seal) await writeFile(lock, digest, { flag: "wx" });
+    assert.equal(await readFile(lock, "utf8"), digest, "CACHE_RESPONSE_DRIFT");
   }
-  console.log(
-    `[verify-llm-cache] ALL ${totalCount} LLM CACHE FIXTURES VERIFIED (critic=${critic.count}, planner=${planner.count}, HASH + PRIVACY OK)`
-  );
+  console.log(`CACHE_OK legacy=${critic.count + planner.count} planner3c=${stress.count} sealed=${existsSync(lock)}`);
 }
 
 main().catch((err: unknown) => {

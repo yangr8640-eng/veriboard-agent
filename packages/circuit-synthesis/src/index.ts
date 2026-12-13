@@ -103,6 +103,7 @@ export interface CompiledSynthesisPlan {
   requiredPowerWidthsMil: Record<string, number>;
   footprintEnvelopeByDesignator: Record<string, FootprintEnvelopeMil>;
   nativeCapValueByDesignator?: Record<string, string>;
+  strictRailEdit?: boolean;
   warnings: string[];
 }
 

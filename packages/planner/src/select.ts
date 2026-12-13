@@ -72,7 +72,8 @@ function estimateBlockInputWindow(
 export function selectCandidatesForPlan(
   plan: BoardPlan,
   admitted: AdmittedCatalog,
-  locks: RequirementLock
+  locks: RequirementLock,
+  excludedLcscIds: readonly LcscPartId[] = []
 ): CandidateSelectionResult {
   const selectedLcscByBlockId: Record<string, LcscPartId> = {};
   const excludedCandidates: ExcludedCandidateRecord[] = [];
@@ -104,6 +105,15 @@ export function selectCandidatesForPlan(
 
     for (const entry of admittedPool) {
       const cand = entry.candidate;
+      if (excludedLcscIds.includes(entry.lcsc)) {
+        excludedCandidates.push({
+          blockId: pb.id,
+          lcsc: entry.lcsc,
+          mpn: cand.mpn,
+          reason: "Excluded by active engineering qualification policy",
+        });
+        continue;
+      }
 
       // Capability filtering
       if (pb.kind === "i2c_sensor" && pb.params.requiresHumidity === true) {

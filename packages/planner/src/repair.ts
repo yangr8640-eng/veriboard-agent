@@ -39,7 +39,17 @@ export function getDefaultPlannerCacheDir(): string {
   return resolve(here, "../../..", "fixtures", "planner-llm-cache", "v1");
 }
 
-export interface PlanBoardOptions {
+export interface PlanningPolicy {
+  excludedLcscIds?: readonly `C${number}`[];
+  guidance?: string;
+  extraPlanValidator?: (
+    p: BoardPlan,
+    l: RequirementLock,
+    c: import("../../contract-ir/src/index.ts").HardwareContractDocument
+  ) => string[];
+}
+
+export interface PlanBoardOptions extends PlanningPolicy {
   mode: LlmMode;
   cacheDir?: string;
   snapshotDir?: string;
@@ -50,7 +60,7 @@ export interface PlanBoardOptions {
   reasoningEffort?: string;
 }
 
-export interface PlanStructuredOptions {
+export interface PlanStructuredOptions extends PlanningPolicy {
   snapshotDir?: string;
   projectName?: string;
   locks?: RequirementLock;
@@ -72,7 +82,8 @@ function evaluateStructuredPlan(
   plan: BoardPlan,
   locks: RequirementLock,
   catalogCtx: PlannerCatalogContext,
-  projectName?: string
+  projectName?: string,
+  policy: PlanningPolicy = {}
 ):
   | {
       ok: true;
@@ -96,7 +107,7 @@ function evaluateStructuredPlan(
     return { ok: false, feedback: semErrors };
   }
 
-  const sel = selectCandidatesForPlan(plan, catalogCtx.admitted, locks);
+  const sel = selectCandidatesForPlan(plan, catalogCtx.admitted, locks, policy.excludedLcscIds);
   if (!sel.ok) {
     return { ok: false, feedback: sel.reasons };
   }
@@ -112,6 +123,9 @@ function evaluateStructuredPlan(
       feedback: [`Expand failed (${expanded.errorCode} on ${expanded.blockId}): ${expanded.detail}`],
     };
   }
+
+  const violations = policy.extraPlanValidator?.(plan, locks, expanded.contract) ?? [];
+  if (violations.length) return { ok: false, feedback: violations };
 
   const i2cSpeedHz =
     locks.i2cSpeedHz?.value ??
@@ -183,7 +197,7 @@ export async function planFromStructured(
     totalLatencyMs: 0,
   };
 
-  const evaluated = evaluateStructuredPlan(plan, locks, catalogCtx, options.projectName);
+  const evaluated = evaluateStructuredPlan(plan, locks, catalogCtx, options.projectName, options);
   if (!evaluated.ok) {
     return {
       status: "SEARCH_EXHAUSTED",
@@ -259,7 +273,7 @@ export async function planBoard(
       locks,
       catalogCtx,
       attempt,
-      feedback,
+      feedback: options.guidance ? [options.guidance, ...feedback] : feedback,
     });
 
     let callRes;
@@ -388,7 +402,8 @@ export async function planBoard(
       parsed.plan,
       locks,
       catalogCtx,
-      options.projectName
+      options.projectName,
+      options
     );
     if (evaluated.ok) {
       return {

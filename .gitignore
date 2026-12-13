@@ -8,3 +8,4 @@ evidence-pack/
 project.md
 *.eprj2-shm
 *.eprj2-wal
+/.cache/
