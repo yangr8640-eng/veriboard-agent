@@ -1,7 +1,544 @@
-import test from "node:test";import assert from "node:assert/strict";import {join} from "node:path";import {tmpdir} from "node:os";import {mkdtempSync,writeFileSync,unlinkSync,rmdirSync} from "node:fs";import {decodeEvents,B,clean} from "./provider.ts";import {pool} from "./run.ts";import {inventory} from "../../packages/eco-engine/src/measurement-3d.ts";
-const lines=(xs:unknown[])=>xs.map(x=>JSON.stringify(x)).join("\n");const cod=[{type:"thread.started",thread_id:"t"},{type:"turn.started"},{type:"item.completed",item:{type:"agent_message",text:"{}"}},{type:"turn.completed",usage:{input_tokens:12,output_tokens:4,cached_input_tokens:0,cache_write_input_tokens:0,reasoning_output_tokens:1}}];
-test("Codex strict lifecycle, exit, tools, duplicate final and truncation",()=>{assert.equal(decodeEvents("codex",0,lines(cod)).rawText,"{}");assert.throws(()=>decodeEvents("codex",1,lines(cod)));for(const t of ["command_execution","web_search","mcp_tool_call","file_change"])assert.throws(()=>decodeEvents("codex",0,lines([...cod.slice(0,2),{type:"item.started",item:{type:t}},...cod.slice(2)])));assert.throws(()=>decodeEvents("codex",0,lines(cod.slice(0,-1))));assert.throws(()=>decodeEvents("codex",0,lines([...cod.slice(0,3),...cod.slice(2)])));assert.throws(()=>decodeEvents("codex",0,"bad\n"+lines(cod)))});
-const cla=[{type:"system",subtype:"init",session_id:"s",tools:[],mcp_servers:[],model:B},{type:"assistant",session_id:"s",message:{model:B,content:[{type:"text",text:"{}"}]}},{type:"result",session_id:"s",subtype:"success",stop_reason:"end_turn",num_turns:1,is_error:false,permission_denials:[],result:"{}",usage:{input_tokens:2,output_tokens:9,cache_read_input_tokens:0,cache_creation_input_tokens:20,server_tool_use:{web_search_requests:0,web_fetch_requests:0}},modelUsage:{[B]:{canonicalModel:B,thinkingTokens:0,webSearchRequests:0}}}];
-test("Claude model, tool and result enforcement",()=>{assert.equal(decodeEvents("claude",0,lines(cla)).actualModel,B);const bad=(i:number,patch:object)=>assert.throws(()=>decodeEvents("claude",0,lines(cla.map((x,j)=>j===i?{...x,...patch}:x))));bad(0,{model:"other"});bad(0,{tools:["x"]});bad(0,{mcp_servers:["x"]});bad(1,{message:{model:B,content:[{type:"tool_use"}]}});bad(1,{message:{model:"other",content:[]}});bad(2,{is_error:true});bad(2,{modelUsage:{other:{}}});bad(2,{result:"different"});bad(2,{permission_denials:[{}]});bad(2,{usage:{server_tool_use:{web_search_requests:1}}});assert.throws(()=>decodeEvents("claude",2,lines(cla)))});
-test("bounded pool and fail-stop",async()=>{let running=0,peak=0;const x=await pool(Array.from({length:20},(_,i)=>i),4,async i=>{peak=Math.max(peak,++running);await new Promise(r=>setTimeout(r,2));running--;return i});assert.equal(peak,4);assert.equal(x.length,20);await assert.rejects(pool([1],5,async i=>i));await assert.rejects(pool([1,2,3],1,async()=>{throw Error("STOP")}))});
-test("content, membership and privacy guards",()=>{const d=mkdtempSync(join(tmpdir(),"vb3dt-")),a=join(d,"a.json"),b=join(d,"b.json");try{writeFileSync(a,"{}");const initial=inventory(d);writeFileSync(a,'{"rawText":"changed"}');assert.notDeepEqual(inventory(d),initial);writeFileSync(a,"{}");writeFileSync(b,"{}");assert.notDeepEqual(inventory(d),initial);unlinkSync(b);assert.deepEqual(inventory(d),initial);assert.throws(()=>clean("C:"+"/Users/example/example"));assert.throws(()=>clean("sk-"+"a".repeat(32)))}finally{unlinkSync(a);rmdirSync(d)}});
+import test from "node:test";
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { mkdtempSync, writeFileSync, unlinkSync, rmdirSync } from "node:fs";
+import {
+  decodeEvents,
+  A,
+  B,
+  clean,
+  EFFORT,
+  TIMEOUT_MS,
+  digest,
+  invocation,
+  verifyExecution,
+  strictProvider,
+  type Audit,
+} from "./provider.ts";
+import { pool } from "./run.ts";
+import { inventory } from "../../packages/eco-engine/src/measurement-3d.ts";
+import {
+  computeRequestHash,
+  type LlmRequest,
+} from "../../packages/llm-gateway/src/index.ts";
+import {
+  generate,
+  load,
+  assertArmsDelta,
+  preserveExperiment,
+} from "./registry.ts";
+import { play, answer } from "./arms.ts";
+
+const lines = (xs: unknown[]) => xs.map(x => JSON.stringify(x)).join("\n");
+const cod = [
+  { type: "thread.started", thread_id: "t" },
+  { type: "turn.started" },
+  { type: "item.completed", item: { type: "agent_message", text: "{}" } },
+  {
+    type: "turn.completed",
+    usage: {
+      input_tokens: 12,
+      output_tokens: 4,
+      cached_input_tokens: 0,
+      cache_write_input_tokens: 0,
+      reasoning_output_tokens: 1,
+    },
+  },
+];
+
+test("Codex strict lifecycle, exit, tools, duplicate final and truncation", () => {
+  assert.equal(decodeEvents("codex", 0, lines(cod)).rawText, "{}");
+  assert.throws(() => decodeEvents("codex", 1, lines(cod)));
+  for (const t of ["command_execution", "web_search", "mcp_tool_call", "file_change"])
+    assert.throws(() =>
+      decodeEvents("codex", 0, lines([...cod.slice(0, 2), { type: "item.started", item: { type: t } }, ...cod.slice(2)]))
+    );
+  assert.throws(() => decodeEvents("codex", 0, lines(cod.slice(0, -1))));
+  assert.throws(() => decodeEvents("codex", 0, lines([...cod.slice(0, 3), ...cod.slice(2)])));
+  assert.throws(() => decodeEvents("codex", 0, "bad\n" + lines(cod)));
+});
+
+const claInit = { type: "system", subtype: "init", session_id: "s", tools: [] as string[], mcp_servers: [] as string[], model: B };
+const claAssistant = { type: "assistant", session_id: "s", message: { model: B, content: [{ type: "text", text: "{}" }] } };
+const claResult = {
+  type: "result",
+  session_id: "s",
+  subtype: "success",
+  stop_reason: "end_turn",
+  num_turns: 1,
+  is_error: false,
+  permission_denials: [] as unknown[],
+  result: "{}",
+  usage: {
+    input_tokens: 2,
+    output_tokens: 9,
+    cache_read_input_tokens: 0,
+    cache_creation_input_tokens: 20,
+    server_tool_use: { web_search_requests: 0, web_fetch_requests: 0 },
+  },
+  modelUsage: { [B]: { canonicalModel: B, thinkingTokens: 0, webSearchRequests: 0 } },
+};
+const cla = [claInit, claAssistant, claResult] as const;
+
+test("Claude model, tool and result enforcement", () => {
+  assert.equal(decodeEvents("claude", 0, lines([...cla])).actualModel, B);
+  const bad = (i: number, patch: object) =>
+    assert.throws(() => decodeEvents("claude", 0, lines(cla.map((x, j) => (j === i ? { ...x, ...patch } : x)))));
+  bad(0, { model: "other" });
+  bad(0, { tools: ["x"] });
+  bad(0, { mcp_servers: ["x"] });
+  bad(1, { message: { model: B, content: [{ type: "tool_use" }] } });
+  bad(1, { message: { model: "other", content: [] } });
+  bad(2, { is_error: true });
+  bad(2, { modelUsage: { other: {} } });
+  bad(2, { result: "different" });
+  bad(2, { permission_denials: [{}] });
+  bad(2, { usage: { server_tool_use: { web_search_requests: 1 } } });
+  assert.throws(() => decodeEvents("claude", 2, lines([...cla])));
+});
+
+test("bounded pool and fail-stop", async () => {
+  let running = 0, peak = 0;
+  const x = await pool(Array.from({ length: 20 }, (_, i) => i), 4, async i => {
+    peak = Math.max(peak, ++running);
+    await new Promise(r => setTimeout(r, 2));
+    running--;
+    return i;
+  });
+  assert.equal(peak, 4);
+  assert.equal(x.length, 20);
+  await assert.rejects(pool([1], 5, async i => i));
+  await assert.rejects(pool([1, 2, 3], 1, async () => { throw Error("STOP"); }));
+});
+
+test("content, membership and privacy guards", () => {
+  const d = mkdtempSync(join(tmpdir(), "vb3dt-")), a = join(d, "a.json"), b = join(d, "b.json");
+  try {
+    writeFileSync(a, "{}");
+    const initial = inventory(d);
+    writeFileSync(a, '{"rawText":"changed"}');
+    assert.notDeepEqual(inventory(d), initial);
+    writeFileSync(a, "{}");
+    writeFileSync(b, "{}");
+    assert.notDeepEqual(inventory(d), initial);
+    unlinkSync(b);
+    assert.deepEqual(inventory(d), initial);
+    assert.throws(() => clean("C:" + "/U" + "sers/example/example"));
+    assert.throws(() => clean("sk-" + "a".repeat(32)));
+  } finally {
+    unlinkSync(a);
+    rmdirSync(d);
+  }
+});
+
+function thinkingStream(count: number) {
+  const prefix = [
+    {
+      type: "system",
+      subtype: "hook_started",
+      hook_id: "hook",
+      hook_event: "SessionStart",
+      session_id: "s",
+    },
+    {
+      type: "system",
+      subtype: "hook_response",
+      hook_id: "hook",
+      exit_code: 0,
+      outcome: "success",
+      output: "{}\r\n",
+      stdout: "{}\r\n",
+      stderr: "",
+      session_id: "s",
+    },
+    cla[0],
+  ];
+
+  const pulses = Array.from({ length: count }, (_, i) => ({
+    type: "system",
+    subtype: "thinking_tokens",
+    estimated_tokens: (i + 1) * 32,
+    estimated_tokens_delta: 32,
+    session_id: "s",
+    uuid: "pulse-" + i,
+  }));
+
+  const thought = {
+    type: "assistant",
+    session_id: "s",
+    parent_tool_use_id: null,
+    message: {
+      model: B,
+      content: [{
+        type: "thinking",
+        thinking: "synthetic",
+      }],
+    },
+  };
+
+  const result = {
+    ...cla[2],
+    usage: {
+      ...cla[2].usage,
+      output_tokens: 33633,
+      output_tokens_details: {
+        thinking_tokens: 33608,
+      },
+    },
+    modelUsage: {
+      [B]: {
+        canonicalModel: B,
+        thinkingTokens: 33608,
+        webSearchRequests: 0,
+      },
+    },
+  };
+
+  return [
+    ...prefix,
+    ...pulses,
+    thought,
+    cla[1],
+    result,
+  ];
+}
+
+test("Claude original 23-event heartbeat regression", () => {
+  const events = thinkingStream(17);
+
+  assert.equal(events.length, 23);
+
+  const r = decodeEvents("claude", 0, lines(events));
+
+  assert.equal(r.rawText, "{}");
+  assert.equal(r.actualModel, B);
+
+  assert.deepEqual(r.telemetry, {
+    thinking: 17,
+    rateLimit: 0,
+    apiRetry: 0,
+  });
+});
+
+test("Claude max 217-event regression with 211 heartbeats", () => {
+  const events = thinkingStream(211);
+
+  assert.equal(events.length, 217);
+
+  const r = decodeEvents("claude", 0, lines(events));
+
+  assert.equal(r.telemetry.thinking, 211);
+  assert.equal(r.usage.output, 33633);
+  assert.equal(r.usage.reasoning, 33608);
+  assert.equal(r.rawText, "{}");
+
+  assert(!JSON.stringify(r).includes("synthetic"));
+});
+
+test("Claude telemetry whitelist and negative controls", () => {
+  const extra = [
+    {
+      type: "rate_limit_event",
+      session_id: "s",
+      rate_limit_info: { status: "allowed" },
+    },
+    {
+      type: "system",
+      subtype: "api_retry",
+      session_id: "s",
+      attempt: 1,
+    },
+  ];
+
+  const r = decodeEvents(
+    "claude", 0,
+    lines([cla[0], ...extra, cla[1], cla[2]])
+  );
+
+  assert.deepEqual(r.telemetry, {
+    thinking: 0,
+    rateLimit: 1,
+    apiRetry: 1,
+  });
+
+  const reject = (event: object) => assert.throws(() =>
+    decodeEvents("claude", 0, lines([
+      cla[0], event, cla[1], cla[2],
+    ]))
+  );
+
+  const pulse = {
+    type: "system",
+    subtype: "thinking_tokens",
+    session_id: "s",
+    estimated_tokens: 32,
+    estimated_tokens_delta: 32,
+  };
+
+  reject({ ...pulse, session_id: "foreign" });
+  reject({ ...pulse, estimated_tokens: -1 });
+  reject({ ...pulse, estimated_tokens_delta: "32" });
+  reject({ ...pulse, subtype: "unknown_progress" });
+  reject({ ...pulse, content: [{ type: "tool_use" }] });
+  reject({ ...pulse, tool_result: {} });
+  reject({ ...pulse, parent_tool_use_id: "tool" });
+  reject({ ...extra[0], data: { type: "server_tool_use" } });
+  reject({ type: "error", session_id: "s" });
+  reject({ type: "user", session_id: "s" });
+});
+
+test("Claude thinking cannot replace text or carry tools", () => {
+  const events = thinkingStream(211);
+
+  assert.throws(
+    () => decodeEvents(
+      "claude", 0,
+      lines(events.filter((_, i) => i !== 215))
+    ),
+    /CLAUDE_FINAL_TEXT_MISSING/
+  );
+
+  for (const type of [
+    "tool_use",
+    "tool_result",
+    "server_tool_use",
+  ]) {
+    const bad = {
+      type: "assistant",
+      session_id: "s",
+      parent_tool_use_id: null,
+      message: {
+        model: B,
+        content: [{ type }],
+      },
+    };
+
+    assert.throws(
+      () => decodeEvents("claude", 0, lines([
+        cla[0], bad, cla[1], cla[2],
+      ])),
+      /CLAUDE_TOOL/
+    );
+  }
+});
+
+test("Claude telemetry cannot bypass model and terminal checks", () => {
+  const events = thinkingStream(211);
+
+  const bad = (i: number, patch: object) =>
+    assert.throws(() => decodeEvents(
+      "claude",
+      0,
+      lines(events.map((x, j) =>
+        i === j ? { ...x, ...patch } : x
+      ))
+    ));
+
+  bad(2, { model: "other" });
+
+  bad(214, {
+    message: {
+      model: "other",
+      content: [{ type: "thinking" }],
+    },
+  });
+
+  bad(215, { parent_tool_use_id: "other" });
+  bad(216, { num_turns: 2 });
+  bad(216, { is_error: true });
+  bad(216, { result: "different" });
+  bad(216, { modelUsage: { other: {} } });
+
+  bad(216, {
+    usage: {
+      ...cla[2].usage,
+      output_tokens_details: { thinking_tokens: 1 },
+    },
+  });
+
+  assert.throws(() =>
+    decodeEvents("claude", 1, lines(events))
+  );
+});
+
+function request(
+  providerId: "codex" | "claude"
+): LlmRequest {
+  return {
+    providerId,
+    model: providerId === "codex" ? A : B,
+    purpose: "vb3d-synthetic-policy-test",
+    prompt: "synthetic offline request",
+    sampleId: 1,
+    params: {
+      reasoningEffort: EFFORT[providerId],
+    },
+  };
+}
+
+test("Explicit ultra/max CLI and request identity", async () => {
+  assert.equal(TIMEOUT_MS, 1_800_000);
+
+  const ca = invocation(request("codex"));
+  const cb = invocation(request("claude"));
+
+  assert(ca.argv.includes("model_reasoning_effort=ultra"));
+  assert.equal(ca.argv[ca.argv.indexOf("-m") + 1], A);
+  assert.equal(cb.argv[cb.argv.indexOf("--effort") + 1], "max");
+  assert.equal(cb.argv[cb.argv.indexOf("--model") + 1], B);
+  assert.equal(cb.argv[cb.argv.indexOf("--tools") + 1], "");
+
+  for (const p of ["codex", "claude"] as const) {
+    const q = request(p);
+
+    for (const effort of ["low", "medium", "high", "xhigh", "max", "ultra"]) {
+      if (effort === EFFORT[p]) continue;
+
+      const changed = {
+        ...q,
+        params: { reasoningEffort: effort },
+      };
+
+      assert.notEqual(
+        computeRequestHash(q),
+        computeRequestHash(changed)
+      );
+
+      assert.throws(() =>
+        invocation(changed), /MODEL_POLICY/
+      );
+    }
+
+    const absent = { ...q, params: undefined };
+
+    assert.notEqual(
+      computeRequestHash(q),
+      computeRequestHash(absent)
+    );
+
+    assert.throws(() => invocation(absent), /MODEL_POLICY/);
+
+    // 必须在启动 CLI 前拒绝，不能触发真实 provider。
+    await assert.rejects(
+      strictProvider(() => assert.fail("UNEXPECTED_RECEIPT"))(
+        absent,
+        TIMEOUT_MS
+      ),
+      /MODEL_POLICY/
+    );
+  }
+
+  const received: LlmRequest[] = [];
+
+  await play(
+    "SYNTHETIC",
+    { k: "F", text: "双层板 50×40mm" },
+    "E",
+    1,
+    async q => {
+      received.push(q);
+      return JSON.stringify(answer("HOLD"));
+    }
+  );
+
+  assert.equal(received.length, 2);
+
+  assert.deepEqual(
+    received.map(q => q.params?.reasoningEffort),
+    ["ultra", "max"]
+  );
+
+  assert.equal(received[0]!.prompt, received[1]!.prompt);
+});
+
+test("Audit binds effort, argv, timeout and telemetry", () => {
+  const q = request("claude");
+  const cfg = invocation(q);
+
+  const audit: Audit = {
+    hash: computeRequestHash(q),
+    responseSha256: digest("{}"),
+    model: B,
+    identity: "init_assistant_modelUsage",
+    reasoningEffort: "max",
+    effortSource: "explicit_cli_argument_not_echoed",
+    argvSha256: cfg.argvSha256,
+    timeoutMs: TIMEOUT_MS,
+    exitCode: 0,
+    toolEvents: 0,
+    usage: {
+      input: 2,
+      output: 33633,
+      cacheRead: 0,
+      cacheWrite: 2490,
+      reasoning: 33608,
+    },
+    telemetry: {
+      thinking: 211,
+      rateLimit: 0,
+      apiRetry: 0,
+    },
+  };
+
+  verifyExecution(q, "{}", audit);
+
+  for (const patch of [
+    { reasoningEffort: "ultra" },
+    { argvSha256: "0".repeat(64) },
+    { timeoutMs: 540000 },
+    { exitCode: 1 },
+    { toolEvents: 1 },
+    { telemetry: undefined },
+    { telemetry: { ...audit.telemetry, thinking: -1 } },
+  ]) {
+    assert.throws(() =>
+      verifyExecution(q, "{}", { ...audit, ...patch } as Audit)
+    );
+  }
+
+  assert.throws(() => verifyExecution(q, "changed", audit));
+});
+
+test("v1 inheritance and effort-only source delta", () => {
+  const z = process.env.VB3D_REGISTRY_SHA256
+    ? load()
+    : generate(
+        process.env.VB3D_DEV_KEY!,
+        process.env.VB3D_DEV_RECEIPT!
+      );
+
+  preserveExperiment(z);
+
+  assert.throws(
+    () => preserveExperiment({ ...z, seed: 0 }),
+    /EXPERIMENT_CONTENT_CHANGED/
+  );
+
+  const changed = structuredClone(z);
+
+  changed.cases[0]!.gold.d = "HOLD";
+
+  assert.throws(
+    () => preserveExperiment(changed),
+    /EXPERIMENT_CONTENT_CHANGED/
+  );
+
+  const previous =
+    '...(provider==="codex"?{params:{reasoningEffort:"high"}}:{})';
+
+  const current =
+    'params:{reasoningEffort:provider==="codex"?"ultra":"max"}';
+
+  assertArmsDelta(current, digest(previous));
+
+  assert.throws(
+    () => assertArmsDelta(current + "changed", digest(previous)),
+    /ARMS_NON_EFFORT_CHANGE/
+  );
+
+  assert.throws(
+    () => assertArmsDelta(current + current, digest(previous)),
+    /EFFORT_EXPRESSION_CARDINALITY/
+  );
+});

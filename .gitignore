@@ -13,3 +13,7 @@ project.md
 # Sprint 3C official holdout cache, distributed via evidence bundle
 /fixtures/stress-3c-planner-cache/holdout-v1/
 /fixtures/stress-3c-planner-cache/holdout-v1.sha256
+
+# Sprint 3D v1 interrupted before scoring.
+# The original records remain local; their hashes are pinned by v2.
+/fixtures/ablation-3d-llm-cache/v1/
