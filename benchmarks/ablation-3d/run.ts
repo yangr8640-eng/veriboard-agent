@@ -21,6 +21,8 @@ import {
   render3D,
   TELEMETRY_FIELDS,
   codexStreamUpdates,
+  emptyTimingPeaks,
+  mergeTiming,
   type Study,
 } from "../../packages/eco-engine/src/measurement-3d.ts";
 import { checkFrozenCode } from "../../scripts/3c/frozen-code.ts";
@@ -28,10 +30,7 @@ import { play, playRules, type Ask, type Result } from "./arms.ts";
 import {
   generate,
   load,
-  V1,
-  V2,
-  V3,
-  V4,
+  PARENTS,
   pinInterruption,
   type Case,
 } from "./registry.ts";
@@ -43,6 +42,7 @@ import {
   verifyExecution,
   EFFORT,
   TIMEOUT_MS,
+  GATEWAY_TIMEOUT_MS,
   type Audit,
 } from "./provider.ts";
 import {
@@ -50,6 +50,7 @@ import {
   TRANSPORT_POLICY,
   emptyTelemetry,
   publicErrorCode,
+  CliTimeoutError,
 } from "./transport-v3.ts";
 
 const encoded = (v: unknown) => json(v) + "\n";
@@ -88,17 +89,17 @@ function preflight(
 
   checkFrozenCode(false, "verify");
 
-  for (const parent of [V1, V2, V3, V4]) {
+  for (const parent of PARENTS) {
     assert.notEqual(
       protocol,
       parent.protocol,
-      "V5_PROTOCOL_REQUIRED"
+      "V6_PROTOCOL_REQUIRED"
     );
 
     assert.notEqual(
       registry,
       parent.registry,
-      "V5_REGISTRY_REQUIRED"
+      "V6_REGISTRY_REQUIRED"
     );
 
     git("merge-base", "--is-ancestor", parent.protocol, protocol);
@@ -130,16 +131,10 @@ function preflight(
         fileURLToPath(new URL(k, import.meta.url))
       ).replaceAll("\\", "/")
     ),
-    "fixtures/ablation-3d/v1/registry.json",
-    "fixtures/ablation-3d/v1/registry.sha256",
-    "fixtures/ablation-3d/v2/registry.json",
-    "fixtures/ablation-3d/v2/registry.sha256",
-    "fixtures/ablation-3d/v3/registry.json",
-    "fixtures/ablation-3d/v3/registry.sha256",
-    "fixtures/ablation-3d/v4/registry.json",
-    "fixtures/ablation-3d/v4/registry.sha256",
-    "fixtures/ablation-3d/v5/registry.json",
-    "fixtures/ablation-3d/v5/registry.sha256",
+    ...Array.from({ length: 6 }, (_, i) => [
+      `fixtures/ablation-3d/v${i + 1}/registry.json`,
+      `fixtures/ablation-3d/v${i + 1}/registry.sha256`,
+    ]).flat(),
   ];
 
   for (const p of paths) {
@@ -207,7 +202,7 @@ export class TruncationLedger {
     prompt: string,
     rawText: string
   ): void {
-    assert(!this.entries.has(hash), "V5_DUPLICATE_TRUNCATION");
+    assert(!this.entries.has(hash), "V6_DUPLICATE_TRUNCATION");
 
     this.entries.set(hash, {
       outputChars: [...rawText].length,
@@ -231,7 +226,7 @@ export class TruncationLedger {
           i === 1 &&
           result.drafts[i] === null &&
           !seen.has(call.hash),
-          "V5_TRUNCATION_BINDING"
+          "V6_TRUNCATION_BINDING"
         );
 
         call.outputChars = real.outputChars;
@@ -243,7 +238,7 @@ export class TruncationLedger {
     assert.equal(
       seen.size,
       this.entries.size,
-      "V5_TRUNCATION_UNACCOUNTED"
+      "V6_TRUNCATION_UNACCOUNTED"
     );
 
     return [...seen].sort();
@@ -273,6 +268,8 @@ export async function batch(
 
   const truncations = new TruncationLedger();
 
+  const timingPeaks = emptyTimingPeaks();
+
   const transport = {
     retries: 0,
     retryApiEvents: 0,
@@ -290,7 +287,10 @@ export async function batch(
   const rec = join(dir, "records");
   const meta = join(dir, "audit");
 
-  const ask: Ask = async q => {
+  const ask = async (
+    q: Parameters<Ask>[0],
+    signalStop: (reason: unknown) => void
+  ): Promise<string> => {
     assert(!stopped, "BATCH_ABORTED");
 
     const cfg = invocation(q);
@@ -317,15 +317,48 @@ export async function batch(
 
     clean(q.prompt);
 
+    const failFast = (e: unknown): void => {
+      if (!stopped) {
+        stopped = true;
+
+        console.error(JSON.stringify({
+          event: "REQUEST_FAILURE",
+          provider: p,
+          requestHash: h,
+          code: publicErrorCode(e),
+          persistedCalls: counts.live,
+
+          ...(e instanceof CliTimeoutError
+            ? {
+                timing: e.timing,
+
+                wallTimeoutMs: TIMEOUT_MS,
+
+                idleTimeoutMs:
+                  TRANSPORT_POLICY.idleTimeoutMs[p],
+
+                timeoutRetryPolicy: "forbidden",
+              }
+            : {}),
+        }));
+      }
+
+      signalStop(e);
+    };
+
     try {
       const call = await callLlm(q, {
         mode,
+
         cacheDir: rec,
-        timeoutMs: TIMEOUT_MS,
+
+        timeoutMs: GATEWAY_TIMEOUT_MS,
+
         providerImpl: mode === "live"
           ? strictProvider(
               a => put(ap, a),
-              () => stopped
+              () => stopped,
+              failFast
             )
           : async () => {
               throw Error("FORBIDDEN_REPLAY_PROVIDER");
@@ -390,6 +423,12 @@ export async function batch(
 
       verifyExecution(q, r.rawText, audit);
 
+      mergeTiming(
+        timingPeaks,
+        p,
+        audit.timing
+      );
+
       transport.retries += audit.transportRetries;
 
       transport.retryApiEvents += audit.retries.reduce(
@@ -416,7 +455,7 @@ export async function batch(
         assert(
           Number.isSafeInteger(telemetry[p][k]) &&
           telemetry[p][k] >= 0,
-          "V5_TELEMETRY_OVERFLOW"
+          "V6_TELEMETRY_OVERFLOW"
         );
       }
 
@@ -446,6 +485,20 @@ export async function batch(
           provider: p,
           reasoningEffort: cfg.effort,
           latencyMs: r.latencyMs,
+          processElapsedMs:
+            audit.timing.elapsedMs,
+
+          maxSilenceMs:
+            audit.timing.maxSilenceMs,
+
+          lastSilenceMs:
+            audit.timing.lastSilenceMs,
+
+          stdoutBytes:
+            audit.timing.stdoutBytes,
+
+          stdoutChunks:
+            audit.timing.stdoutChunks,
           finish: audit.finish,
           transportRetries: audit.transportRetries,
 
@@ -470,14 +523,14 @@ export async function batch(
         assert(
           p === "claude" &&
           /^vb3d-[FRS]0[1-8]-E-blind$/.test(q.purpose),
-          "V5_TRUNCATION_SCOPE"
+          "V6_TRUNCATION_SCOPE"
         );
 
         if (audit.telemetry.zeroTextTruncations === 1) {
           assert.equal(
             r.rawText,
             "",
-            "V5_ZERO_TEXT_CACHE_DRIFT"
+            "V6_ZERO_TEXT_CACHE_DRIFT"
           );
         }
 
@@ -494,17 +547,7 @@ export async function batch(
 
       return r.rawText;
     } catch (e) {
-      if (!stopped) {
-        console.error(JSON.stringify({
-          event: "REQUEST_FAILURE",
-          provider: p,
-          requestHash: h,
-          code: publicErrorCode(e),
-          persistedCalls: counts.live,
-        }));
-      }
-
-      stopped = true;
+      failFast(e);
       throw e;
     }
   };
@@ -555,23 +598,35 @@ export async function batch(
     telemetry.codex.thinking === 0 &&
     telemetry.codex.rateLimit === 0 &&
     telemetry.codex.zeroTextTruncations === 0,
-    "V5_CODEX_TELEMETRY_SCOPE"
+    "V6_CODEX_TELEMETRY_SCOPE"
   );
 
   assert(
     telemetry.claude.noticeErrors === 0 &&
     telemetry.claude.noticeWarnings === 0,
-    "V5_CLAUDE_TELEMETRY_SCOPE"
+    "V6_CLAUDE_TELEMETRY_SCOPE"
   );
 
   assert(
     telemetry.claude.zeroTextTruncations <=
       truncatedHashes.length &&
     truncatedHashes.length <= 72,
-    "V5_TRUNCATION_TOTAL"
+    "V6_TRUNCATION_TOTAL"
   );
 
   codexStreamUpdates(telemetry.codex);
+
+  for (const p of ["codex", "claude"] as const) {
+    const peak = timingPeaks[p];
+
+    assert(peak.elapsedMs < TIMEOUT_MS, "V6_TIMING_PEAK_WALL");
+
+    assert(
+      peak.maxSilenceMs <
+        TRANSPORT_POLICY.idleTimeoutMs[p],
+      "V6_TIMING_PEAK_IDLE"
+    );
+  }
 
   return {
     zs,
@@ -581,6 +636,7 @@ export async function batch(
     usage,
     transport,
     truncatedHashes,
+    timingPeaks,
   };
 }
 
@@ -636,30 +692,31 @@ async function main() {
     const runId = randomUUID();
     put(start, {
       version: 1,
-      batch: "v5",
+      batch: "v6",
 
-      parentAbortedRuns: [
-        V1.runId,
-        V2.runId,
-        V3.runId,
-        V4.runId,
-      ],
+      parentAbortedRuns:
+        PARENTS.map(p => p.runId),
 
-      parentRegistries: [
-        V1.registry,
-        V2.registry,
-        V3.registry,
-        V4.registry,
-      ],
+      parentRegistries:
+        PARENTS.map(p => p.registry),
 
       reasoningEffort: EFFORT,
+
       transportPolicy: TRANSPORT_POLICY,
+
       timeoutMs: TIMEOUT_MS,
+
+      idleTimeoutMs:
+        TRANSPORT_POLICY.idleTimeoutMs,
+
+      gatewayTimeoutMs: GATEWAY_TIMEOUT_MS,
 
       runId,
       registry,
       protocol,
+
       concurrency: n,
+
       startedAt: new Date().toISOString(),
     });
     console.log(JSON.stringify({ runId, registry, protocol, plannedCalls: 336 }));
@@ -676,33 +733,32 @@ async function main() {
     typeof info.runId === "string" &&
     /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
       .test(info.runId),
-    "V5_START_IDENTITY"
+    "V6_START_IDENTITY"
   );
 
-  const parentRuns: string[] = [
-    V1.runId,
-    V2.runId,
-    V3.runId,
-    V4.runId,
-  ];
+  const parentRuns: string[] =
+    PARENTS.map(p => p.runId);
 
-  const parentRegistries: string[] = [
-    V1.registry,
-    V2.registry,
-    V3.registry,
-    V4.registry,
-  ];
+  const parentRegistries: string[] =
+    PARENTS.map(p => p.registry);
 
   assert(
-    info.batch === "v5" &&
+    info.batch === "v6" &&
     !parentRuns.includes(info.runId) &&
     !parentRegistries.includes(registry) &&
     info.timeoutMs === TIMEOUT_MS &&
+    info.gatewayTimeoutMs === GATEWAY_TIMEOUT_MS &&
     Number.isInteger(info.concurrency) &&
     info.concurrency >= 1 &&
     info.concurrency <= TRANSPORT_POLICY.globalLimit &&
     Number.isFinite(Date.parse(info.startedAt)),
     "BATCH_LINEAGE_MISMATCH"
+  );
+
+  assert.deepEqual(
+    info.idleTimeoutMs,
+    TRANSPORT_POLICY.idleTimeoutMs,
+    "V6_IDLE_TIMEOUT_DRIFT"
   );
 
   assert.deepEqual(
@@ -756,6 +812,11 @@ async function main() {
       first.truncatedHashes,
       "LIVE_REPLAY_TRUNCATION_DRIFT"
     );
+    assert.deepEqual(
+      check.timingPeaks,
+      first.timingPeaks,
+      "LIVE_REPLAY_TIMING_DRIFT"
+    );
   }
   const { ledger: trials, stats } = await summarize(cs, first.zs);
   if (live) put(ledger, trials);
@@ -772,13 +833,25 @@ async function main() {
     registry,
     files,
     recording: {
-      batch: "v5",
+      batch: "v6",
+
       effort: EFFORT,
+
       timeoutMs: TIMEOUT_MS,
+
+      idleTimeoutMs:
+        TRANSPORT_POLICY.idleTimeoutMs,
+
+      gatewayTimeoutMs: GATEWAY_TIMEOUT_MS,
+
+      timingPeaks: first.timingPeaks,
+
       telemetry: first.telemetry,
       usage: first.usage,
       transport: first.transport,
+
       truncatedHashes: first.truncatedHashes,
+
       claudeLimit: TRANSPORT_POLICY.claudeLimit,
       logicalRequests: 336,
     },
@@ -800,11 +873,17 @@ async function main() {
   writeFileSync(join(out, "report.md"), md + "\n");
   console.log(JSON.stringify({
     verified: true,
-    batch: "v5",
+    batch: "v6",
     runId: info.runId,
     ...first.counts,
     effort: EFFORT,
     timeoutMs: TIMEOUT_MS,
+    idleTimeoutMs:
+      TRANSPORT_POLICY.idleTimeoutMs,
+
+    gatewayTimeoutMs: GATEWAY_TIMEOUT_MS,
+
+    timingPeaks: first.timingPeaks,
     telemetry: first.telemetry,
     usage: first.usage,
     transport: first.transport,
@@ -839,7 +918,7 @@ if (
   await main().catch(e => {
     console.error(JSON.stringify({
       verified: false,
-      batch: "v5",
+      batch: "v6",
       code: publicErrorCode(e),
     }));
 

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn, execFileSync } from "node:child_process";
+import { spawn, execFile } from "node:child_process";
 import { mkdtempSync, realpathSync, lstatSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname, basename } from "node:path";
@@ -12,6 +12,9 @@ import {
 } from "../../packages/llm-gateway/src/index.ts";
 import {
   assertTelemetryRow,
+  assertTimingAudit,
+  type TimingAudit,
+  type CliTiming,
 } from "../../packages/eco-engine/src/measurement-3d.ts";
 import {
   TRANSPORT_POLICY,
@@ -25,6 +28,8 @@ import {
   eventError,
   safeTag,
   decodeCodexTurn,
+  watchCli,
+  monotonicMs,
   type TelemetryCounts,
   type RetryEvidence,
 } from "./transport-v3.ts";
@@ -42,27 +47,43 @@ export function clean(s: string) {
   );
 }
 
-export const TIMEOUT_MS = 1_800_000;
+export const TIMEOUT_MS =
+  TRANSPORT_POLICY.timeoutMs;
+
+export const GATEWAY_TIMEOUT_MS =
+  TRANSPORT_POLICY.gatewayTimeoutMs;
 
 export const EFFORT = Object.freeze({
   codex: "ultra",
   claude: "max",
 } as const);
 
-export type Audit = {
+export type Audit = TimingAudit & {
   hash: string;
   responseSha256: string;
+
   model: string;
   identity: string;
+
   reasoningEffort: "ultra" | "max";
-  effortSource: "explicit_cli_argument_not_echoed";
+
+  effortSource:
+    "explicit_cli_argument_not_echoed";
+
   argvSha256: string;
-  timeoutMs: number;
+
   exitCode: number;
   toolEvents: number;
+
   usage: Record<string, number>;
+
   telemetry: TelemetryCounts;
-  finish: "turn_completed" | "end_turn" | "max_tokens";
+
+  finish:
+    | "turn_completed"
+    | "end_turn"
+    | "max_tokens";
+
   transportRetries: number;
   retries: RetryEvidence[];
 };
@@ -470,6 +491,11 @@ export function verifyExecution(
     "AUDIT_BINDING"
   );
 
+  assertTimingAudit(
+    cfg.provider,
+    audit
+  );
+
   assert.deepEqual(
     Object.keys(audit.usage).sort(),
     ["cacheRead", "cacheWrite", "input", "output", "reasoning"],
@@ -553,31 +579,50 @@ export function verifyExecution(
 interface Collected {
   exit: number | null;
   stdout: string;
+  timing: CliTiming;
+}
+
+/**
+ * 进程树关闭状态无法确认时，不递归删除工作目录。
+ */
+class CliCloseUnconfirmedError extends Error {
+  constructor(cause: Error) {
+    super("CLI_CLOSE_UNCONFIRMED", { cause });
+    this.name = "CliCloseUnconfirmedError";
+  }
 }
 
 function collect(
   argv: string[],
   input: string,
   cwd: string,
-  ms: number
+  idleMs: number,
+  onFatal: (error: Error) => void
 ): Promise<Collected> {
   return new Promise((ok, fail) => {
     const win = process.platform === "win32";
 
-    const command = win ? "cmd.exe" : argv[0]!;
+    const command = win
+      ? "cmd.exe"
+      : argv[0]!;
 
+    // argv 只能来源于 invocation() 的冻结常量。
+    // 提示词始终通过 stdin 发送。
     const args = win
       ? [
           "/d",
           "/s",
           "/c",
-          argv.map(x => x === "" ? '""' : x).join(" "),
+          argv.map(x =>
+            x === "" ? '""' : x
+          ).join(" "),
         ]
       : argv.slice(1);
 
     const env = Object.fromEntries(
       Object.entries(process.env).filter(
-        ([k]) => !/^VB3|^(PWD|INIT_CWD|OLDPWD)$/i.test(k)
+        ([k]) =>
+          !/^VB3|^(PWD|INIT_CWD|OLDPWD)$/i.test(k)
       )
     );
 
@@ -590,85 +635,208 @@ function collect(
     });
 
     let spawned = false;
-    let spawnTransient = false;
-    let error = "";
+    let closed = false;
+    let abandoned = false;
+
+    let failure: Error | undefined;
+
+    let drainTimer:
+      | ReturnType<typeof setTimeout>
+      | undefined;
+
     let size = 0;
+
     const chunks: Buffer[] = [];
 
-    function abort(reason: string) {
-      if (error) return;
-      error = reason;
+    const watchdog = watchCli(
+      TIMEOUT_MS,
+      idleMs,
+      error => abort(error)
+    );
 
-      if (win && c.pid && c.exitCode === null) {
-        try {
-          execFileSync(
-            "taskkill.exe",
-            ["/PID", String(c.pid), "/T", "/F"],
-            {
-              windowsHide: true,
-              stdio: "ignore",
-              timeout: 10000,
-            }
-          );
-        } catch {
-          c.kill();
-        }
-      } else if (spawned) {
-        c.kill();
+    function forceKill(): void {
+      if (
+        closed ||
+        abandoned ||
+        !c.pid ||
+        c.exitCode !== null ||
+        c.signalCode !== null
+      ) {
+        return;
+      }
+
+      try {
+        c.kill("SIGKILL");
+      } catch {
+        // 最终由 close 或清理期限确定状态。
       }
     }
 
-    const timer = setTimeout(
-      () => abort("CLI_TIMEOUT"),
-      ms
-    );
+    function abort(reason: Error): void {
+      if (failure || abandoned) return;
+
+      failure = reason;
+
+      watchdog.stop();
+
+      // 明确未启动的瞬态错误沿用原有外层重试资格。
+      if (reason instanceof BeforeGenerationError) {
+        return;
+      }
+
+      // 必须在等待 taskkill / close 之前停止新请求。
+      onFatal(reason);
+
+      if (closed) return;
+
+      drainTimer = setTimeout(() => {
+        if (closed || abandoned) return;
+
+        abandoned = true;
+
+        c.stdin.destroy();
+        c.stdout.destroy();
+
+        c.unref();
+
+        console.error(JSON.stringify({
+          event: "CLI_CLEANUP_FAILURE",
+          code: "CLI_CLOSE_UNCONFIRMED",
+        }));
+
+        fail(new CliCloseUnconfirmedError(reason));
+      }, TRANSPORT_POLICY.terminationGraceMs);
+
+      if (
+        win &&
+        c.pid &&
+        c.exitCode === null &&
+        c.signalCode === null
+      ) {
+        // 异步终止进程树，避免阻塞其他 CLI 的 stdout 消费。
+        try {
+          execFile(
+            "taskkill.exe",
+            [
+              "/PID",
+              String(c.pid),
+              "/T",
+              "/F",
+            ],
+            {
+              windowsHide: true,
+              timeout: TRANSPORT_POLICY.killTimeoutMs,
+            },
+            error => {
+              if (error) forceKill();
+            }
+          );
+        } catch {
+          forceKill();
+        }
+      } else {
+        forceKill();
+      }
+    }
 
     c.once("spawn", () => {
       spawned = true;
 
-      // 在确认进程启动之后才发送提示词。
-      c.stdin.end(input, "utf8");
+      if (failure || abandoned) {
+        forceKill();
+        return;
+      }
+
+      // 只检查截止时间，不刷新静默时钟。
+      if (!watchdog.stdout(0)) return;
+
+      try {
+        c.stdin.end(input, "utf8");
+      } catch {
+        abort(Error("CLI_STDIN"));
+      }
     });
 
     c.on("error", (e: NodeJS.ErrnoException) => {
+      if (failure || abandoned) return;
+
       if (
         !spawned &&
         !c.pid &&
-        !error &&
-        ["EAGAIN", "EMFILE", "ENFILE"].includes(e.code ?? "")
+        size === 0 &&
+        ["EAGAIN", "EMFILE", "ENFILE"]
+          .includes(e.code ?? "")
       ) {
-        spawnTransient = true;
-      }
+        abort(new BeforeGenerationError(
+          "SPAWN_RESOURCE_UNAVAILABLE"
+        ));
 
-      if (!error) error = "CLI_SPAWN";
-    });
+        // 没有创建子进程，不存在待终止的模型调用。
+        fail(failure);
 
-    c.stdin.on("error", () => abort("CLI_STDIN"));
-    c.stdout.on("error", () => abort("CLI_STDOUT"));
-
-    c.stdout.on("data", (b: Buffer) => {
-      size += b.length;
-
-      if (size > 16 * 1024 * 1024) {
-        abort("CLI_OUTPUT_LIMIT");
         return;
       }
 
-      chunks.push(b);
+      abort(Error("CLI_SPAWN"));
+    });
+
+    c.stdin.on("error", () => {
+      abort(Error("CLI_STDIN"));
+    });
+
+    c.stdout.on("error", () => {
+      abort(Error("CLI_STDOUT"));
+    });
+
+    c.stdout.on("data", (b: Buffer) => {
+      if (failure || closed || abandoned) return;
+
+      try {
+        if (!watchdog.stdout(b.length)) return;
+
+        if (b.length === 0) return;
+
+        size += b.length;
+
+        if (size > TRANSPORT_POLICY.maxStdoutBytes) {
+          abort(Error("CLI_OUTPUT_LIMIT"));
+          return;
+        }
+
+        chunks.push(b);
+      } catch {
+        abort(Error("CLI_TIMING_FAILURE"));
+      }
     });
 
     c.once("close", code => {
-      clearTimeout(timer);
+      if (abandoned) return;
 
-      if (spawnTransient && !spawned && size === 0) {
-        fail(new BeforeGenerationError(
-          "SPAWN_RESOURCE_UNAVAILABLE"
-        ));
+      closed = true;
+
+      if (drainTimer !== undefined) {
+        clearTimeout(drainTimer);
+      }
+
+      let timing: CliTiming | undefined;
+
+      try {
+        timing = watchdog.finish();
+      } catch {
+        watchdog.stop();
+
+        fail(Error("CLI_TIMING_FAILURE"));
         return;
       }
 
-      if (error) {
-        fail(Error(error));
+      // 超时原因先于被终止进程的退出码。
+      if (failure) {
+        fail(failure);
+        return;
+      }
+
+      if (!timing) {
+        fail(Error("CLI_TIMING_MISSING"));
         return;
       }
 
@@ -678,7 +846,11 @@ function collect(
           { fatal: true }
         ).decode(Buffer.concat(chunks));
 
-        ok({ exit: code, stdout });
+        ok({
+          exit: code,
+          stdout,
+          timing,
+        });
       } catch {
         fail(Error("CLI_INVALID_UTF8"));
       }
@@ -688,13 +860,23 @@ function collect(
 
 export function strictProvider(
   receipt: (a: Audit) => void,
-  cancelled: () => boolean = () => false
+
+  cancelled: () => boolean = () => false,
+
+  onFatal: (error: Error) => void = () => {}
 ): LlmProviderInvoker {
   return async (q, ms) => {
     const cfg = invocation(q);
 
-    assert.equal(ms, TIMEOUT_MS, "TIMEOUT_POLICY");
-    assert.equal(ms, TRANSPORT_POLICY.timeoutMs);
+    assert.equal(
+      ms,
+      GATEWAY_TIMEOUT_MS,
+      "TIMEOUT_POLICY"
+    );
+
+    const idleMs =
+      TRANSPORT_POLICY.idleTimeoutMs[cfg.provider];
+
     clean(q.prompt);
 
     const input = cfg.provider === "codex"
@@ -703,42 +885,73 @@ export function strictProvider(
           type: "user",
           message: {
             role: "user",
-            content: [{ type: "text", text: q.prompt }],
+            content: [
+              {
+                type: "text",
+                text: q.prompt,
+              },
+            ],
           },
         }) + "\n";
 
     const root = realpathSync(tmpdir());
-    const started = Date.now();
+    const started = monotonicMs();
 
     const attempt = async () => {
-      const cwd = mkdtempSync(join(root, "vb3d-"));
+      const cwd = mkdtempSync(
+        join(root, "vb3d-")
+      );
+
+      let cleanupAllowed = true;
 
       try {
-        const r = await collect(cfg.argv, input, cwd, ms);
+        const r = await collect(
+          cfg.argv,
+          input,
+          cwd,
+          idleMs,
+          onFatal
+        );
 
-        return decodeEvents(
+        const decoded = decodeEvents(
           cfg.provider,
           r.exit,
           r.stdout
         );
-      } finally {
-        assert(
-          dirname(cwd) === root &&
-          basename(cwd).startsWith("vb3d-") &&
-          !lstatSync(cwd).isSymbolicLink() &&
-          realpathSync(cwd) === cwd,
-          "TEMP_OWNERSHIP"
-        );
 
-        rmSync(cwd, {
-          recursive: true,
-          force: false,
-          maxRetries: 3,
-        });
+        return {
+          ...decoded,
+          timing: r.timing,
+        };
+      } catch (e) {
+        if (e instanceof CliCloseUnconfirmedError) {
+          cleanupAllowed = false;
+        }
+
+        throw e;
+      } finally {
+        if (cleanupAllowed) {
+          assert(
+            dirname(cwd) === root &&
+            basename(cwd).startsWith("vb3d-") &&
+            !lstatSync(cwd).isSymbolicLink() &&
+            realpathSync(cwd) === cwd,
+            "TEMP_OWNERSHIP"
+          );
+
+          rmSync(cwd, {
+            recursive: true,
+            force: false,
+            maxRetries: 3,
+          });
+        }
       }
     };
 
-    const { value: x, retries } = await boundedTransport(
+    const {
+      value: x,
+      retries,
+    } = await boundedTransport(
       attempt,
       cancelled
     );
@@ -746,29 +959,42 @@ export function strictProvider(
     const audit: Audit = {
       hash: computeRequestHash(q),
       responseSha256: digest(x.rawText),
+
       model: x.actualModel,
       identity: x.identity,
+
       reasoningEffort: cfg.effort,
-      effortSource: "explicit_cli_argument_not_echoed",
+      effortSource:
+        "explicit_cli_argument_not_echoed",
+
       argvSha256: cfg.argvSha256,
-      timeoutMs: ms,
+
+      timeoutMs: TIMEOUT_MS,
+      idleTimeoutMs: idleMs,
+      gatewayTimeoutMs: GATEWAY_TIMEOUT_MS,
+
+      timing: x.timing,
+
       exitCode: 0,
       toolEvents: 0,
+
       usage: x.usage,
       telemetry: x.telemetry,
       finish: x.finish,
+
       transportRetries: retries.length,
       retries,
     };
 
-    // 写盘错误、审计错误、隐私异常均不得重试模型调用。
     verifyExecution(q, x.rawText, audit);
+
+    // 只有模型终态、审计、超时与隐私校验全部通过后写盘。
     receipt(audit);
 
     return {
       rawText: x.rawText,
       actualModel: x.actualModel,
-      latencyMs: Date.now() - started,
+      latencyMs: monotonicMs() - started,
     };
   };
 }

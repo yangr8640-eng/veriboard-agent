@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 export const repo = fileURLToPath(
     new URL("../../../", import.meta.url)
   ),
-  cache = resolve(repo, "fixtures/ablation-3d-llm-cache/v5"),
+  cache = resolve(repo, "fixtures/ablation-3d-llm-cache/v6"),
   hash = (b: Uint8Array | string) =>
     createHash("sha256").update(b).digest("hex");
 
@@ -126,8 +126,178 @@ export function assertTelemetryRow(
   }
 }
 
-export interface RecordingV5 {
-  batch: "v5";
+export type Provider3D = "codex" | "claude";
+
+/**
+ * 历史 v5 策略原样保留，用于验证历史 start.json。
+ */
+export const V5_TRANSPORT_POLICY = Object.freeze({
+  version: 5,
+
+  globalLimit: 4,
+  claudeLimit: 2,
+
+  retryDelaysMs: Object.freeze([5000, 15000]),
+
+  claudeSessionPersistence: false,
+
+  timeoutMs: 1_800_000,
+
+  maxTokensPolicy: "invalidate_without_resampling",
+  continuationPolicy: "reject",
+
+  claudeNoTextPolicy: "max_tokens_only",
+
+  codexDisabledFeatures: Object.freeze([
+    "shell_tool",
+    "multi_agent",
+  ] as const),
+
+  codexReconnectPolicy: "successful_turn_only",
+  codexNoticePolicy: "structured_on_success",
+
+  codexOuterRetryPolicy:
+    "pre_spawn_resource_failure_only",
+} as const);
+
+export const V6_TRANSPORT_POLICY = Object.freeze({
+  ...V5_TRANSPORT_POLICY,
+
+  version: 6,
+
+  // 每个独立 CLI 进程的不可延长总时限。
+  timeoutMs: 7_200_000,
+
+  // 从启动到首个 stdout 字节、相邻 stdout 数据块、
+  // 最后一个 stdout 字节到 close 均受此限制。
+  idleTimeoutMs: Object.freeze({
+    codex: 1_200_000,
+    claude: 1_800_000,
+  }),
+
+  // 覆盖最多三个外层尝试以及退避和清理开销。
+  gatewayTimeoutMs: 21_900_000,
+
+  maxStdoutBytes: 16 * 1024 * 1024,
+
+  terminationGraceMs: 15_000,
+  killTimeoutMs: 10_000,
+
+  timeoutPolicy: "wall_and_stdout_idle",
+  timeoutRetryPolicy: "forbidden",
+
+  clock: "monotonic_ms",
+  idleRefresh: "nonempty_stdout_bytes",
+} as const);
+
+export interface CliTiming {
+  elapsedMs: number;
+  maxSilenceMs: number;
+  lastSilenceMs: number;
+  stdoutBytes: number;
+  stdoutChunks: number;
+}
+
+export interface TimingAudit {
+  timeoutMs: number;
+  idleTimeoutMs: number;
+  gatewayTimeoutMs: number;
+  timing: CliTiming;
+}
+
+export function assertTimingAudit(
+  provider: Provider3D,
+  a: TimingAudit
+): void {
+  const policy = V6_TRANSPORT_POLICY;
+
+  assert(
+    a.timeoutMs === policy.timeoutMs &&
+    a.idleTimeoutMs === policy.idleTimeoutMs[provider] &&
+    a.gatewayTimeoutMs === policy.gatewayTimeoutMs,
+    "V6_TIMEOUT_POLICY_BINDING"
+  );
+
+  const t = a.timing;
+
+  assert(
+    t &&
+    typeof t === "object" &&
+    !Array.isArray(t),
+    "V6_TIMING_MISSING"
+  );
+
+  assert.deepEqual(
+    Object.keys(t).sort(),
+    [
+      "elapsedMs",
+      "lastSilenceMs",
+      "maxSilenceMs",
+      "stdoutBytes",
+      "stdoutChunks",
+    ],
+    "V6_TIMING_FIELDS"
+  );
+
+  assert(
+    Object.values(t).every(n =>
+      Number.isSafeInteger(n) && n >= 0
+    ),
+    "V6_TIMING_VALUES"
+  );
+
+  assert(
+    t.elapsedMs < a.timeoutMs &&
+    t.maxSilenceMs < a.idleTimeoutMs &&
+    t.lastSilenceMs <= t.maxSilenceMs &&
+    t.maxSilenceMs <= t.elapsedMs,
+    "V6_TIMING_DEADLINE"
+  );
+
+  assert(
+    t.stdoutChunks >= 1 &&
+    t.stdoutBytes >= t.stdoutChunks &&
+    t.stdoutBytes <= policy.maxStdoutBytes,
+    "V6_TIMING_STDOUT"
+  );
+}
+
+export function emptyTimingPeaks() {
+  return {
+    codex: {
+      elapsedMs: 0,
+      maxSilenceMs: 0,
+    },
+    claude: {
+      elapsedMs: 0,
+      maxSilenceMs: 0,
+    },
+  };
+}
+
+export type TimingPeaks =
+  ReturnType<typeof emptyTimingPeaks>;
+
+export function mergeTiming(
+  peaks: TimingPeaks,
+  provider: Provider3D,
+  timing: CliTiming
+): void {
+  const p = peaks[provider];
+
+  p.elapsedMs = Math.max(
+    p.elapsedMs,
+    timing.elapsedMs
+  );
+
+  p.maxSilenceMs = Math.max(
+    p.maxSilenceMs,
+    timing.maxSilenceMs
+  );
+}
+
+export interface RecordingV6 {
+  batch: "v6";
 
   effort: {
     codex: "ultra";
@@ -135,11 +305,16 @@ export interface RecordingV5 {
   };
 
   timeoutMs: number;
+  idleTimeoutMs: Record<Provider3D, number>;
+  gatewayTimeoutMs: number;
+
   claudeLimit: number;
   logicalRequests: number;
 
+  timingPeaks: TimingPeaks;
+
   telemetry: Record<
-    "codex" | "claude",
+    Provider3D,
     TelemetryCounts
   >;
 
@@ -153,7 +328,7 @@ export interface RecordingV5 {
   truncatedHashes: string[];
 
   usage: Record<
-    "codex" | "claude",
+    Provider3D,
     Record<
       "input" | "output" | "reasoning" |
       "cacheRead" | "cacheWrite",
@@ -164,7 +339,7 @@ export interface RecordingV5 {
 
 export type Study = {
   version: 1;
-  recording?: RecordingV5;
+  recording?: RecordingV6;
   protocol: string;
   registry: string;
   files: Record<string, string>;
@@ -209,8 +384,10 @@ export function inventory(dir: string) {
 export function verifyRecordedTelemetry(
   dir: string,
   files: Record<string, string>,
-  rec: RecordingV5
+  rec: RecordingV6
 ): void {
+  const timingPeaks = emptyTimingPeaks();
+
   const total = {
     codex: emptyTelemetry(),
     claude: emptyTelemetry(),
@@ -317,6 +494,14 @@ export function verifyRecordedTelemetry(
     const p = a.model === "gpt-6.3-astra"
       ? "codex"
       : "claude";
+
+    assertTimingAudit(p, a);
+
+    mergeTiming(
+      timingPeaks,
+      p,
+      a.timing
+    );
 
     assert.equal(
       a.reasoningEffort,
@@ -525,6 +710,24 @@ export function verifyRecordedTelemetry(
     "PUBLISHED_ZERO_TEXT_COUNT"
   );
 
+  assert.deepEqual(
+    timingPeaks,
+    rec.timingPeaks,
+    "PUBLISHED_TIMING_DRIFT"
+  );
+
+  assert.deepEqual(
+    rec.idleTimeoutMs,
+    V6_TRANSPORT_POLICY.idleTimeoutMs,
+    "PUBLISHED_IDLE_POLICY"
+  );
+
+  assert.equal(
+    rec.gatewayTimeoutMs,
+    V6_TRANSPORT_POLICY.gatewayTimeoutMs,
+    "PUBLISHED_GATEWAY_TIMEOUT"
+  );
+
   codexStreamUpdates(total.codex);
 }
 
@@ -533,7 +736,7 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
   if (!existsSync(lock) && !existsSync(dir) && !pin) return null;
   const expected =
     pin ??
-    execFileSync("git", ["--no-replace-objects", "show", "HEAD:fixtures/ablation-3d-llm-cache/v5.sha256"], {
+    execFileSync("git", ["--no-replace-objects", "show", "HEAD:fixtures/ablation-3d-llm-cache/v6.sha256"], {
       cwd: repo,
       windowsHide: true,
       encoding: "utf8",
@@ -559,17 +762,25 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
 
   assert(
     rec &&
-    rec.batch === "v5" &&
-    rec.timeoutMs === 1_800_000 &&
-    rec.claudeLimit === 2 &&
+    rec.batch === "v6" &&
+    rec.timeoutMs === V6_TRANSPORT_POLICY.timeoutMs &&
+    rec.gatewayTimeoutMs ===
+      V6_TRANSPORT_POLICY.gatewayTimeoutMs &&
+    rec.claudeLimit === V6_TRANSPORT_POLICY.claudeLimit &&
     rec.logicalRequests === 336,
-    "V5_RECORDING_REQUIRED"
+    "V6_RECORDING_REQUIRED"
   );
 
   assert.deepEqual(
     rec.effort,
     { codex: "ultra", claude: "max" },
-    "V5_EFFORT_REQUIRED"
+    "V6_EFFORT_REQUIRED"
+  );
+
+  assert.deepEqual(
+    rec.idleTimeoutMs,
+    V6_TRANSPORT_POLICY.idleTimeoutMs,
+    "V6_IDLE_POLICY_REQUIRED"
   );
 
   const start = JSON.parse(
@@ -581,6 +792,7 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
     "d8c269f4-511f-4b71-97ca-38d88dd73410",
     "4c361507-7186-4404-974b-2137e2183c2c",
     "6f8e01c9-5deb-40b2-b08b-baa0c0f28c09",
+    "914d734f-f45f-4aea-ac7c-fd63f52a815c",
   ];
 
   const parentRegistries = [
@@ -588,45 +800,38 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
     "731934e8b2952428b83f8f9848adcd16833766ef803a1c5ea4338f22ec761ad1",
     "2a95e900df7d33c004fe8bd7cfa4e473d3288e489c73feac508933f773999744",
     "128725baa3f04f5c5dde2eb84fc1b8be319472f05bae664abd381a142f033433",
+    "90e95995ed0adac703a07c46f8c4d743c5e5664c446e2310187552332bf11888",
   ];
 
   assert(
     start.version === 1 &&
-    start.batch === "v5" &&
+    start.batch === "v6" &&
     start.protocol === s.protocol &&
     start.registry === s.registry &&
     start.timeoutMs === rec.timeoutMs &&
+    start.gatewayTimeoutMs === rec.gatewayTimeoutMs &&
     typeof start.runId === "string" &&
+    /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
+      .test(start.runId) &&
     !parentRuns.includes(start.runId) &&
     !parentRegistries.includes(start.registry) &&
     Number.isInteger(start.concurrency) &&
     start.concurrency >= 1 &&
-    start.concurrency <= 4,
+    start.concurrency <= V6_TRANSPORT_POLICY.globalLimit &&
+    Number.isFinite(Date.parse(start.startedAt)),
     "PUBLISHED_START_MISMATCH"
   );
 
   assert.deepEqual(
     start.transportPolicy,
-    {
-      version: 5,
-      globalLimit: 4,
-      claudeLimit: 2,
-      retryDelaysMs: [5000, 15000],
-      claudeSessionPersistence: false,
-      timeoutMs: 1_800_000,
-      maxTokensPolicy: "invalidate_without_resampling",
-      continuationPolicy: "reject",
-      claudeNoTextPolicy: "max_tokens_only",
-      codexDisabledFeatures: [
-        "shell_tool",
-        "multi_agent",
-      ],
-      codexReconnectPolicy: "successful_turn_only",
-      codexNoticePolicy: "structured_on_success",
-      codexOuterRetryPolicy:
-        "pre_spawn_resource_failure_only",
-    },
+    V6_TRANSPORT_POLICY,
     "PUBLISHED_TRANSPORT_POLICY"
+  );
+
+  assert.deepEqual(
+    start.idleTimeoutMs,
+    rec.idleTimeoutMs,
+    "PUBLISHED_IDLE_TIMEOUT"
   );
 
   assert.deepEqual(
@@ -729,7 +934,7 @@ export function render3D(s: Study | null) {
     "冻结真实 JLCEDA Pro 快照上的结构化决策、诊断与 ECO 提案评测，不是实际执行后的成板率。",
     "24 个预登记场景，三个业务域各 8 例；模型组每例三次独立调用试次。按业务域分层、场景级配对 Bootstrap 100000 次，95% 百分位区间；NA 表示不适用或分母为零。共享母板的场景不代表独立实物。",
     "A 仅评价原生门禁；C 为生产 off 路径；C_rules 为补充规则提取器。R/S 契约组采用确定性候选一致性仲裁，不自动补入答案。",
-    "v5 推理配置为 Codex gpt-6.3-astra (ultra) × Claude claude-opus-5-5 (max)。两端档位均通过 CLI 参数显式指定，并绑定请求 SHA-256 和审计记录。事件流不回显推理档位。Codex 型号采用 CLI 指定值，Claude 型号经 init、assistant、modelUsage 三处运行时核验。",
+    "v6 推理配置为 Codex gpt-6.3-astra (ultra) × Claude claude-opus-5-5 (max)。两端档位均通过 CLI 参数显式指定，并绑定请求 SHA-256 和审计记录。事件流不回显推理档位。Codex 型号采用 CLI 指定值，Claude 型号经 init、assistant、modelUsage 三处运行时核验。",
     `Hard-8 估算预算达标 ${met}/24，E=${total("E")}，D_self=${total("D_self")}。${met === 24 ? "全部配对达到预登记估算预算。" : "存在预算不足的配对，不作全组等预算结论。"}估算为各次输入输出 UTF-8 字节数分别除以 3 向上取整，不是计费 Token。`,
     `E-D_self 表示异构独立盲审与单模型双轮自审的架构联合效应。协议 ${s.protocol}，注册表 ${s.registry}。`,
   ];
@@ -765,22 +970,57 @@ export function render3D(s: Study | null) {
     );
 
     notes.push(
-      "四次中断批次均保留独立内容摘要清单。" +
-      "累计持久化 296 份历史回答，包括 Codex 282 份、Claude 14 份。" +
-      "全部排除于正式统计。" +
-      "v5 使用独立空缓存重新执行全部 336 次逻辑请求。" +
-      "24 个案例、Hard-8、真值、提示词、仲裁和评分算法保持不变。" +
-      "v1 至 v2 的推理配置升级已经预登记，v2 至 v5 延续 ultra × max。"
+      "第五次 v5 录制因 Claude 请求触发 CLI_TIMEOUT 中断。" +
+      "该请求对应 R04、E 组盲审、样本 1。" +
+      "首次失败日志记录已有 269 份回答落盘，" +
+      "在飞请求收尾后共保留 264 份 Codex ultra 和 " +
+      "6 份 Claude max 回答。" +
+      "当时采用单进程固定 30 分钟总时限。" +
+      "失败进程的最后输出间隔及内部重试次数未保存。" +
+      "该批次未汇总计分。"
     );
 
     notes.push(
-      "v5 总并发上限为 4，Claude 并发上限为 2，" +
-      "单进程超时为 30 分钟。" +
+      "五次中断批次均保留独立内容摘要清单。" +
+      "累计保留 1137 个现场文件和 566 份历史回答，" +
+      "其中 Codex 546 份、Claude 20 份。" +
+      "全部排除于正式统计。" +
+      "v6 在独立空缓存内重新执行全部 336 次逻辑请求。" +
+      "24 个案例、Hard-8、真值、提示词、仲裁和评分算法保持不变。" +
+      "v1 至 v2 的推理配置升级已经预登记，" +
+      "v2 至 v6 延续 ultra × max。"
+    );
+
+    notes.push(
+      "v6 全局并发上限为 4，Claude 并发上限为 2。" +
+      "每个 CLI 进程总时限为 120 分钟，" +
+      "Codex 连续 stdout 静默时限为 20 分钟，" +
+      "Claude 连续 stdout 静默时限为 30 分钟。" +
+      "仅非空 stdout 数据能够刷新静默时限。" +
+      "总时限与静默时限触发后均禁止重新采样。"
+    );
+
+    notes.push(
+      "网关逻辑请求预算为 365 分钟，" +
+      "覆盖已登记的外层尝试、退避及清理开销。" +
       "Codex 显式关闭 shell_tool 与 multi_agent，" +
       "Claude 禁用工具及会话持久化。" +
-      "外层重试限于已登记且具备未生成证据的失败，" +
+      "外层重试仅适用于具备未生成证据的登记失败，" +
       "最多两次，退避 5 秒和 15 秒。"
     );
+
+    for (const p of ["codex", "claude"] as const) {
+      const peak = rec.timingPeaks[p];
+
+      notes.push(
+        `${p} 最终成功 CLI 进程中，` +
+        `最长执行时间 ${peak.elapsedMs} ms，` +
+        `最长连续 stdout 静默间隔 ${peak.maxSilenceMs} ms。` +
+        "时间统计采用单调时钟，" +
+        "包含等待首个输出和等待进程关闭的阶段。" +
+        "stdout 活性仅反映本地可观测数据到达情况。"
+      );
+    }
 
     notes.push(
       `正式逻辑请求 ${rec.logicalRequests} 次，` +

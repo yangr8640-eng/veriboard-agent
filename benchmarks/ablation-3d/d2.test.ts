@@ -19,6 +19,7 @@ import {
   clean,
   EFFORT,
   TIMEOUT_MS,
+  GATEWAY_TIMEOUT_MS,
   digest,
   invocation,
   verifyExecution,
@@ -30,6 +31,10 @@ import {
   inventory,
   assertTelemetryRow,
   codexStreamUpdates,
+  assertTimingAudit,
+  emptyTimingPeaks,
+  mergeTiming,
+  type TimingAudit,
 } from "../../packages/eco-engine/src/measurement-3d.ts";
 import {
   callLlm,
@@ -44,6 +49,10 @@ import {
   V2,
   V3,
   V4,
+  V5,
+  V5_FAILED_REQUEST,
+  PARENTS,
+  verifyFifthInventory,
   assertArmsDelta,
   preserveExperiment,
 } from "./registry.ts";
@@ -57,6 +66,9 @@ import {
   dispatch,
   publicErrorCode,
   validateRetries,
+  watchCli,
+  CliTimeoutError,
+  type CliClock,
 } from "./transport-v3.ts";
 
 const lines = (xs: unknown[]) => xs.map(x => JSON.stringify(x)).join("\n");
@@ -410,6 +422,27 @@ test("Claude telemetry cannot bypass model and terminal checks", () => {
   );
 });
 
+function mockTiming(
+  p: "codex" | "claude"
+): TimingAudit {
+  return {
+    timeoutMs: TIMEOUT_MS,
+
+    idleTimeoutMs:
+      TRANSPORT_POLICY.idleTimeoutMs[p],
+
+    gatewayTimeoutMs: GATEWAY_TIMEOUT_MS,
+
+    timing: {
+      elapsedMs: 1,
+      maxSilenceMs: 1,
+      lastSilenceMs: 0,
+      stdoutBytes: 512,
+      stdoutChunks: 1,
+    },
+  };
+}
+
 function request(
   providerId: "codex" | "claude"
 ): LlmRequest {
@@ -426,7 +459,12 @@ function request(
 }
 
 test("Explicit ultra/max CLI and request identity", async () => {
-  assert.equal(TIMEOUT_MS, 1_800_000);
+  assert.equal(TIMEOUT_MS, 7_200_000);
+
+  assert.equal(
+    GATEWAY_TIMEOUT_MS,
+    21_900_000
+  );
 
   const ca = invocation(request("codex"));
   const cb = invocation(request("claude"));
@@ -467,11 +505,11 @@ test("Explicit ultra/max CLI and request identity", async () => {
 
     assert.throws(() => invocation(absent), /MODEL_POLICY/);
 
-    // 必须在启动 CLI 前拒绝，不能触发真实 provider。
+      // 必须在启动 CLI 前拒绝，不能触发真实 provider。
     await assert.rejects(
       strictProvider(() => assert.fail("UNEXPECTED_RECEIPT"))(
         absent,
-        TIMEOUT_MS
+        GATEWAY_TIMEOUT_MS
       ),
       /MODEL_POLICY/
     );
@@ -512,7 +550,7 @@ test("Audit binds effort, argv, timeout and telemetry", () => {
     reasoningEffort: "max",
     effortSource: "explicit_cli_argument_not_echoed",
     argvSha256: cfg.argvSha256,
-    timeoutMs: TIMEOUT_MS,
+    ...mockTiming("claude"),
     exitCode: 0,
     toolEvents: 0,
     usage: {
@@ -785,6 +823,8 @@ test("v3 retries only before-generation transient failures", async () => {
 test("v3 ambiguous failures never trigger outer resampling", async () => {
   for (const code of [
     "CLI_TIMEOUT",
+    "CLI_IDLE_TIMEOUT",
+    "CLI_CLOSE_UNCONFIRMED",
     "CLI_NONZERO_EXIT",
     "CLI_STDIN",
     "CLI_OUTPUT_LIMIT",
@@ -1038,7 +1078,7 @@ test("v4 Codex CLI disables shell and multi-agent", () => {
     ["shell_tool", "multi_agent"]
   );
 
-  assert.equal(TRANSPORT_POLICY.version, 5);
+  assert.equal(TRANSPORT_POLICY.version, 6);
 
   assert.equal(
     TRANSPORT_POLICY.codexNoticePolicy,
@@ -1359,7 +1399,7 @@ test("v4 Codex audit accepts reconnect telemetry only", () => {
     reasoningEffort: "ultra",
     effortSource: "explicit_cli_argument_not_echoed",
     argvSha256: cfg.argvSha256,
-    timeoutMs: TIMEOUT_MS,
+    ...mockTiming("codex"),
     exitCode: 0,
     toolEvents: 0,
 
@@ -1461,7 +1501,7 @@ test("v4 Codex diagnostics retain safe event and item labels", () => {
   }
 });
 
-test("v5 four-parent inheritance and immutable scoring", () => {
+test("v6 five-parent inheritance and immutable scoring", () => {
   const z = process.env.VB3D_REGISTRY_SHA256
     ? load()
     : generate(
@@ -1475,9 +1515,12 @@ test("v5 four-parent inheritance and immutable scoring", () => {
       V2.registry,
       V3.registry,
       V4.registry,
+      V5.registry,
     ]).size,
-    4
+    5
   );
+
+  assert.equal(PARENTS.length, 5);
 
   preserveExperiment(z);
 
@@ -1505,6 +1548,17 @@ test("v5 four-parent inheritance and immutable scoring", () => {
     preserveExperiment(armsDrift), /UNCHANGED_CODE|ARM_DIGEST/
   );
 
+  assert.throws(() =>
+    preserveExperiment({
+      ...z,
+      code: {
+        ...z.code,
+        "d1.test.ts": "0".repeat(64),
+      },
+    }),
+    /UNCHANGED_CODE|IMMUTABLE/
+  );
+
   const hardDrift = structuredClone(z);
 
   hardDrift.cases[0]!.hard = !hardDrift.cases[0]!.hard;
@@ -1513,16 +1567,16 @@ test("v5 four-parent inheritance and immutable scoring", () => {
     preserveExperiment(hardDrift), /EXPERIMENT_CONTENT_CHANGED/
   );
 
-  for (let i = 1; i <= 4; i++) {
-    const missingIncident = structuredClone(z);
+  for (let i = 1; i <= 5; i++) {
+    const missing = structuredClone(z);
 
-    delete missingIncident.code[
-      `../../fixtures/ablation-3d/v5/v${i}-abort.json`
+    delete missing.code[
+      `../../fixtures/ablation-3d/v6/v${i}-abort.json`
     ];
 
     assert.throws(
-      () => preserveExperiment(missingIncident),
-      /V5_CODE_SCOPE_DRIFT/
+      () => preserveExperiment(missing),
+      /V6_CODE_SCOPE_DRIFT/
     );
   }
 });
@@ -2154,7 +2208,7 @@ test("v5 frozen gateway persists and exactly replays empty Claude output", async
 
     argvSha256: cfg.argvSha256,
 
-    timeoutMs: TIMEOUT_MS,
+    ...mockTiming("claude"),
     exitCode: 0,
     toolEvents: 0,
 
@@ -2174,10 +2228,17 @@ test("v5 frozen gateway persists and exactly replays empty Claude output", async
     const live = await callLlm(q, {
       mode: "live",
       cacheDir: dir,
-      timeoutMs: TIMEOUT_MS,
+      timeoutMs: GATEWAY_TIMEOUT_MS,
 
-      providerImpl: async () => {
+      providerImpl: async (received, ms) => {
         providerCalls++;
+
+        assert.equal(ms, GATEWAY_TIMEOUT_MS);
+
+        assert.equal(
+          computeRequestHash(received),
+          h
+        );
 
         return {
           rawText: decoded.rawText,
@@ -2217,7 +2278,7 @@ test("v5 frozen gateway persists and exactly replays empty Claude output", async
     const replay = await callLlm(q, {
       mode: "replay",
       cacheDir: dir,
-      timeoutMs: TIMEOUT_MS,
+      timeoutMs: GATEWAY_TIMEOUT_MS,
 
       providerImpl: async () => {
         assert.fail("FORBIDDEN_REPLAY_PROVIDER");
@@ -2263,4 +2324,864 @@ test("v5 frozen gateway persists and exactly replays empty Claude output", async
       maxRetries: 3,
     });
   }
+});
+
+function manualClock() {
+  let time = 0;
+  let sequence = 0;
+
+  const pending = new Map<number, {
+    deadline: number;
+    callback: () => void;
+  }>();
+
+  const clock: CliClock = {
+    now: () => time,
+
+    arm(delayMs, callback) {
+      assert(
+        Number.isSafeInteger(delayMs) &&
+        delayMs > 0
+      );
+
+      const id = ++sequence;
+
+      pending.set(id, {
+        deadline: time + delayMs,
+        callback,
+      });
+
+      return () => {
+        pending.delete(id);
+      };
+    },
+  };
+
+  function advanceTo(target: number) {
+    assert(target >= time);
+
+    while (true) {
+      const next = [...pending.entries()]
+        .sort((a, b) =>
+          a[1].deadline - b[1].deadline ||
+          a[0] - b[0]
+        )[0];
+
+      if (!next || next[1].deadline > target) {
+        break;
+      }
+
+      pending.delete(next[0]);
+
+      time = Math.max(time, next[1].deadline);
+
+      next[1].callback();
+    }
+
+    time = target;
+  }
+
+  return {
+    clock,
+
+    advanceTo,
+
+    jumpTo(target: number) {
+      // 模拟事件循环繁忙，截止回调尚未执行。
+      assert(target >= time);
+
+      time = target;
+    },
+
+    pending: () => pending.size,
+  };
+}
+
+test("v6 frozen concurrency and timeout budgets", () => {
+  const p = TRANSPORT_POLICY;
+
+  assert.equal(p.version, 6);
+
+  assert.equal(p.globalLimit, 4);
+  assert.equal(p.claudeLimit, 2);
+
+  assert.equal(p.timeoutMs, 7_200_000);
+
+  assert.deepEqual(p.idleTimeoutMs, {
+    codex: 1_200_000,
+    claude: 1_800_000,
+  });
+
+  assert.equal(p.gatewayTimeoutMs, 21_900_000);
+
+  assert.equal(
+    p.timeoutRetryPolicy,
+    "forbidden"
+  );
+
+  assert.equal(
+    p.idleRefresh,
+    "nonempty_stdout_bytes"
+  );
+
+  const worstAttempts =
+    (p.retryDelaysMs.length + 1) *
+      p.timeoutMs +
+    p.retryDelaysMs.reduce((a, b) => a + b, 0);
+
+  assert(
+    p.gatewayTimeoutMs >=
+      worstAttempts +
+      3 * p.terminationGraceMs
+  );
+
+  assert(p.idleTimeoutMs.codex > 925436);
+  assert(p.idleTimeoutMs.claude > 1500367);
+});
+
+test("v6 healthy Claude stream survives the former 30-minute wall", () => {
+  const time = manualClock();
+
+  const failures: CliTimeoutError[] = [];
+
+  const w = watchCli(
+    TIMEOUT_MS,
+    TRANSPORT_POLICY.idleTimeoutMs.claude,
+    e => failures.push(e),
+    time.clock
+  );
+
+  for (let i = 1; i <= 7; i++) {
+    time.advanceTo(i * 600_000);
+
+    assert.equal(w.stdout(128), true);
+    assert.equal(time.pending(), 1);
+  }
+
+  time.advanceTo(4_300_000);
+
+  const result = w.finish();
+
+  assert(result);
+
+  assert.deepEqual(result, {
+    elapsedMs: 4_300_000,
+    maxSilenceMs: 600_000,
+    lastSilenceMs: 100_000,
+    stdoutBytes: 896,
+    stdoutChunks: 7,
+  });
+
+  assert.equal(failures.length, 0);
+  assert.equal(time.pending(), 0);
+
+  time.advanceTo(20_000_000);
+
+  assert.equal(failures.length, 0);
+});
+
+test("v6 nonempty stdout refreshes idle but cannot extend wall", () => {
+  const time = manualClock();
+
+  const failures: CliTimeoutError[] = [];
+
+  const w = watchCli(
+    TIMEOUT_MS,
+    TRANSPORT_POLICY.idleTimeoutMs.claude,
+    e => failures.push(e),
+    time.clock
+  );
+
+  for (let i = 1; i <= 11; i++) {
+    time.advanceTo(i * 600_000);
+
+    assert(w.stdout(256));
+  }
+
+  time.advanceTo(TIMEOUT_MS - 1);
+
+  assert.equal(failures.length, 0);
+
+  assert(w.stdout(1));
+
+  time.advanceTo(TIMEOUT_MS);
+
+  assert.equal(failures.length, 1);
+
+  const e = failures[0]!;
+
+  assert.equal(e.message, "CLI_TIMEOUT");
+
+  assert.equal(e.timing.elapsedMs, TIMEOUT_MS);
+  assert.equal(e.timing.lastSilenceMs, 1);
+  assert.equal(e.timing.stdoutChunks, 12);
+
+  assert.equal(w.stdout(100), false);
+  assert.equal(w.finish(), undefined);
+
+  time.advanceTo(TIMEOUT_MS * 2);
+
+  assert.equal(failures.length, 1);
+  assert.equal(time.pending(), 0);
+});
+
+test("v6 stdout silence covers first byte, intermediate gaps and zero chunks", () => {
+  for (const provider of [
+    "codex",
+    "claude",
+  ] as const) {
+    const idle =
+      TRANSPORT_POLICY.idleTimeoutMs[provider];
+
+    {
+      const time = manualClock();
+
+      const failures: CliTimeoutError[] = [];
+
+      const w = watchCli(
+        TIMEOUT_MS,
+        idle,
+        e => failures.push(e),
+        time.clock
+      );
+
+      time.advanceTo(idle - 1);
+
+      assert(w.stdout(0));
+
+      time.advanceTo(idle);
+
+      assert.equal(failures.length, 1);
+
+      assert.equal(
+        failures[0]!.message,
+        "CLI_IDLE_TIMEOUT"
+      );
+
+      assert.equal(
+        failures[0]!.timing.stdoutBytes,
+        0
+      );
+
+      assert.equal(w.finish(), undefined);
+    }
+
+    {
+      const time = manualClock();
+
+      const failures: CliTimeoutError[] = [];
+
+      const w = watchCli(
+        TIMEOUT_MS,
+        idle,
+        e => failures.push(e),
+        time.clock
+      );
+
+      time.advanceTo(1000);
+
+      assert(w.stdout(128));
+
+      // 初始定时器到期时应重新检查最近一次字节时间。
+      time.advanceTo(idle);
+
+      assert.equal(failures.length, 0);
+
+      time.advanceTo(idle + 999);
+
+      assert.equal(failures.length, 0);
+
+      time.advanceTo(idle + 1000);
+
+      assert.equal(failures.length, 1);
+
+      assert.equal(
+        failures[0]!.timing.lastSilenceMs,
+        idle
+      );
+
+      assert.equal(time.pending(), 0);
+    }
+  }
+});
+
+test("v6 delayed timer cannot be bypassed by late stdout or close", () => {
+  for (const mode of ["stdout", "close"]) {
+    const time = manualClock();
+
+    const failures: CliTimeoutError[] = [];
+
+    const w = watchCli(
+      1000,
+      400,
+      e => failures.push(e),
+      time.clock
+    );
+
+    time.advanceTo(100);
+
+    assert(w.stdout(1));
+
+    // 不运行定时器回调，直接越过静默截止时间。
+    time.jumpTo(501);
+
+    if (mode === "stdout") {
+      assert.equal(w.stdout(100), false);
+    } else {
+      assert.equal(w.finish(), undefined);
+    }
+
+    assert.equal(failures.length, 1);
+
+    assert.equal(
+      failures[0]!.message,
+      "CLI_IDLE_TIMEOUT"
+    );
+
+    assert.equal(
+      failures[0]!.timing.stdoutBytes,
+      1
+    );
+
+    assert.equal(time.pending(), 0);
+  }
+
+  // 两个截止时间完全重合时，总时限优先。
+  const time = manualClock();
+
+  const failures: CliTimeoutError[] = [];
+
+  watchCli(
+    1000,
+    1000,
+    e => failures.push(e),
+    time.clock
+  );
+
+  time.advanceTo(1000);
+
+  assert.equal(failures[0]!.message, "CLI_TIMEOUT");
+});
+
+test("v6 both timeout classes forbid external resampling", async () => {
+  for (const code of [
+    "CLI_TIMEOUT",
+    "CLI_IDLE_TIMEOUT",
+  ] as const) {
+    let attempts = 0;
+
+    const e = new CliTimeoutError(code, {
+      elapsedMs: 1_800_000,
+      maxSilenceMs: 1_800_000,
+      lastSilenceMs: 1_800_000,
+      stdoutBytes: 0,
+      stdoutChunks: 0,
+    });
+
+    assert(!(e instanceof BeforeGenerationError));
+
+    await assert.rejects(
+      boundedTransport(
+        async () => {
+          attempts++;
+
+          throw e;
+        },
+        () => false,
+        async () => assert.fail("TIMEOUT_RESAMPLED")
+      ),
+      error => error === e
+    );
+
+    assert.equal(attempts, 1);
+
+    assert.equal(publicErrorCode(e), code);
+  }
+});
+
+test("v6 timing audit rejects deadline and evidence drift", () => {
+  for (const p of ["codex", "claude"] as const) {
+    const a = mockTiming(p);
+
+    assertTimingAudit(p, a);
+
+    for (const patch of [
+      { timeoutMs: 1_800_000 },
+      { idleTimeoutMs: 1 },
+      { gatewayTimeoutMs: TIMEOUT_MS },
+    ]) {
+      assert.throws(() =>
+        assertTimingAudit(p, {
+          ...a,
+          ...patch,
+        })
+      );
+    }
+
+    for (const patch of [
+      { elapsedMs: -1 },
+      { elapsedMs: TIMEOUT_MS },
+      { maxSilenceMs: a.idleTimeoutMs },
+      { maxSilenceMs: 3 },
+      { lastSilenceMs: 2 },
+      { stdoutBytes: 0 },
+      { stdoutChunks: 0 },
+      { stdoutChunks: 513 },
+      { elapsedMs: 1.5 },
+      {
+        stdoutBytes:
+          TRANSPORT_POLICY.maxStdoutBytes + 1,
+      },
+    ]) {
+      assert.throws(() =>
+        assertTimingAudit(p, {
+          ...a,
+          timing: {
+            ...a.timing,
+            ...patch,
+          },
+        })
+      );
+    }
+  }
+
+  const peaks = emptyTimingPeaks();
+
+  mergeTiming(peaks, "claude", {
+    elapsedMs: 3_000_000,
+    maxSilenceMs: 1000,
+    lastSilenceMs: 0,
+    stdoutBytes: 100000,
+    stdoutChunks: 5000,
+  });
+
+  mergeTiming(peaks, "claude", {
+    elapsedMs: 1_500_367,
+    maxSilenceMs: 90000,
+    lastSilenceMs: 0,
+    stdoutBytes: 100000,
+    stdoutChunks: 2510,
+  });
+
+  assert.deepEqual(peaks.claude, {
+    elapsedMs: 3_000_000,
+    maxSilenceMs: 90000,
+  });
+
+  assert.deepEqual(peaks.codex, {
+    elapsedMs: 0,
+    maxSilenceMs: 0,
+  });
+});
+
+test("v6 timeout stops dispatch before process cleanup finishes", async () => {
+  const jobs = Array.from(
+    { length: 20 },
+    () => request("codex")
+  );
+
+  let calls = 0;
+  let completed = 0;
+  let stopSignals = 0;
+
+  const primary = new CliTimeoutError(
+    "CLI_IDLE_TIMEOUT",
+    {
+      elapsedMs: 1_200_000,
+      maxSilenceMs: 1_200_000,
+      lastSilenceMs: 1_200_000,
+      stdoutBytes: 0,
+      stdoutChunks: 0,
+    }
+  );
+
+  await assert.rejects(
+    dispatch(
+      jobs,
+      4,
+
+      async (_q, stop) => {
+        const index = ++calls;
+
+        if (index === 1) {
+          await Promise.resolve();
+
+          stop(primary);
+
+          // 模拟 taskkill 及进程 close 等待阶段。
+          await new Promise<void>(resolve =>
+            setTimeout(resolve, 20)
+          );
+
+          throw primary;
+        }
+
+        await new Promise<void>(resolve =>
+          setTimeout(resolve, 2)
+        );
+
+        completed++;
+
+        return "{}";
+      },
+
+      async (q, ask) => ask(q),
+
+      () => {
+        stopSignals++;
+      }
+    ),
+
+    e => e === primary
+  );
+
+  assert.equal(calls, 4);
+  assert.equal(completed, 3);
+  assert.equal(stopSignals, 1);
+});
+
+test("v6 frozen gateway forwards timeout and does not preempt the injected provider", async () => {
+  const root = realpathSync(tmpdir());
+
+  const dir = mkdtempSync(
+    join(root, "vb3d-clock-")
+  );
+
+  try {
+    for (const [i, ms] of [
+      1000,
+      GATEWAY_TIMEOUT_MS,
+    ].entries()) {
+      const q: LlmRequest = {
+        ...request("claude"),
+
+        purpose:
+          "vb3d-synthetic-timeout-" + i,
+      };
+
+      const h = computeRequestHash(q);
+
+      let calls = 0;
+
+      let providerFinished = false;
+
+      const result = await callLlm(q, {
+        mode: "live",
+        cacheDir: dir,
+        timeoutMs: ms,
+
+        providerImpl: async (received, actualMs) => {
+          calls++;
+
+          assert.equal(
+            actualMs,
+            ms,
+            "V6_GATEWAY_TIMEOUT_NOT_FORWARDED"
+          );
+
+          assert.equal(
+            computeRequestHash(received),
+            h
+          );
+
+          if (i === 0) {
+            // 故意超过传入的 1000 ms。
+            // 用于识别独立于 provider 的网关截止机制。
+            await new Promise<void>(resolve =>
+              setTimeout(resolve, 1250)
+            );
+          }
+
+          providerFinished = true;
+
+          return {
+            rawText: "{}",
+            actualModel: B,
+            latencyMs: i === 0 ? 1250 : 1,
+          };
+        },
+      });
+
+      assert(result, "V6_GATEWAY_RESULT_MISSING");
+
+      assert.equal(
+        providerFinished,
+        true,
+        "V6_GATEWAY_PREEMPTED_PROVIDER"
+      );
+
+      assert.equal(calls, 1);
+
+      assert.equal(result.requestedHash, h);
+      assert.equal(result.fromCache, false);
+
+      const replay = await callLlm(q, {
+        mode: "replay",
+        cacheDir: dir,
+
+        timeoutMs: GATEWAY_TIMEOUT_MS,
+
+        providerImpl: async () => {
+          assert.fail("FORBIDDEN_REPLAY_PROVIDER");
+        },
+      });
+
+      assert(replay);
+
+      assert.equal(replay.fromCache, true);
+      assert.equal(replay.replayMatch, "exact");
+
+      assert.deepEqual(
+        replay.record,
+        result.record
+      );
+    }
+  } finally {
+    assert(
+      dirname(dir) === root &&
+      basename(dir).startsWith("vb3d-clock-") &&
+      !lstatSync(dir).isSymbolicLink() &&
+      realpathSync(dir) === dir,
+      "TEMP_OWNERSHIP"
+    );
+
+    rmSync(dir, {
+      recursive: true,
+      force: false,
+      maxRetries: 3,
+    });
+  }
+});
+
+test("v6 protects the complete v5 aborted inventory", () => {
+  const bytes = readFileSync(
+    new URL(
+      "../../fixtures/ablation-3d/v6/v5-abort.json",
+      import.meta.url
+    )
+  );
+
+  const incident = JSON.parse(
+    bytes.toString("utf8")
+  );
+
+  const files: Record<string, string> =
+    incident.files;
+
+  assert.equal(incident.runId, V5.runId);
+
+  assert.equal(
+    incident.protocol,
+    V5.protocol
+  );
+
+  assert.equal(
+    incident.registry,
+    V5.registry
+  );
+
+  assert.equal(
+    incident.observedFailure.requestHash,
+    V5_FAILED_REQUEST
+  );
+
+  assert.equal(
+    incident.observedFailure.persistedCallsAtFailure,
+    269
+  );
+
+  assert.equal(
+    incident.persistedCodexRecords,
+    264
+  );
+
+  assert.equal(
+    incident.persistedClaudeRecords,
+    6
+  );
+
+  assert.equal(incident.scored, false);
+  assert.equal(incident.reusedByV6, false);
+
+  assert.equal(
+    Object.keys(files).length,
+    541
+  );
+
+  verifyFifthInventory(files);
+
+  const record = Object.keys(files).find(
+    k => k.startsWith("records/")
+  )!;
+
+  const h = record.split("/").at(-1)!
+    .replace(/\.json$/, "");
+
+  const missingAudit = { ...files };
+
+  delete missingAudit[`audit/${h}.json`];
+
+  assert.throws(() =>
+    verifyFifthInventory(missingAudit)
+  );
+
+  const badDigest = {
+    ...files,
+    [record]: "invalid",
+  };
+
+  assert.throws(() =>
+    verifyFifthInventory(badDigest),
+    /V5_HISTORICAL_DIGEST/
+  );
+
+  const failedPresent = { ...files };
+
+  const replacement = record.replace(
+    h,
+    V5_FAILED_REQUEST
+  );
+
+  failedPresent[replacement] = files[record]!;
+
+  failedPresent[`audit/${V5_FAILED_REQUEST}.json`] =
+    files[`audit/${h}.json`]!;
+
+  delete failedPresent[record];
+  delete failedPresent[`audit/${h}.json`];
+
+  assert.throws(() =>
+    verifyFifthInventory(failedPresent),
+    /V5_FAILED_REQUEST_PRESENT/
+  );
+});
+
+test("v6 reconstructs the v5 failed R04 blind request without reading answers", async () => {
+  const z = process.env.VB3D_REGISTRY_SHA256
+    ? load()
+    : generate(
+        process.env.VB3D_DEV_KEY!,
+        process.env.VB3D_DEV_RECEIPT!
+      );
+
+  const c = z.cases.find(
+    c => c.id === "R04"
+  );
+
+  assert(c);
+
+  const received: LlmRequest[] = [];
+
+  await play(
+    c.id,
+    c.x,
+    "E",
+    1,
+
+    async q => {
+      received.push(q);
+
+      // 合成回答只用于触发 E 组已有调用顺序。
+      return JSON.stringify(answer("HOLD"));
+    }
+  );
+
+  assert.equal(received.length, 2);
+
+  const first = received[0]!;
+  const blind = received[1]!;
+
+  assert.equal(first.providerId, "codex");
+
+  assert.equal(blind.providerId, "claude");
+
+  assert.equal(
+    blind.purpose,
+    "vb3d-R04-E-blind"
+  );
+
+  assert.equal(blind.sampleId, 1);
+  assert.equal(blind.model, B);
+
+  assert.deepEqual(
+    blind.params,
+    { reasoningEffort: "max" }
+  );
+
+  assert.equal(
+    blind.prompt,
+    first.prompt
+  );
+
+  assert.equal(
+    Buffer.byteLength(blind.prompt, "utf8"),
+    6860
+  );
+
+  assert.equal(
+    computeRequestHash(blind),
+    V5_FAILED_REQUEST
+  );
+});
+
+test("v6 128000 output tokens with end_turn remain a genuine answer", () => {
+  const result = {
+    ...claResult,
+
+    stop_reason: "end_turn",
+
+    usage: {
+      ...claResult.usage,
+
+      output_tokens: 128000,
+
+      output_tokens_details: {
+        thinking_tokens: 127802,
+      },
+    },
+
+    modelUsage: {
+      [B]: {
+        canonicalModel: B,
+        thinkingTokens: 127802,
+        webSearchRequests: 0,
+      },
+    },
+  };
+
+  const x = decodeEvents(
+    "claude",
+    0,
+    lines([
+      claInit,
+
+      {
+        type: "assistant",
+        session_id: "s",
+
+        message: {
+          model: B,
+
+          content: [{
+            type: "thinking",
+            thinking: "synthetic",
+          }],
+        },
+      },
+
+      claAssistant,
+      result,
+    ])
+  );
+
+  assert.equal(x.finish, "end_turn");
+  assert.equal(x.rawText, "{}");
+
+  assert.equal(x.usage.output, 128000);
+  assert.equal(x.usage.reasoning, 127802);
+
+  assert.equal(
+    x.telemetry.zeroTextTruncations,
+    0
+  );
 });

@@ -5,7 +5,9 @@ import type { LlmRequest } from "../../packages/llm-gateway/src/index.ts";
 
 import {
   emptyTelemetry,
+  V6_TRANSPORT_POLICY,
   type TelemetryCounts,
+  type CliTiming,
 } from "../../packages/eco-engine/src/measurement-3d.ts";
 
 export {
@@ -13,35 +15,257 @@ export {
   type TelemetryCounts,
 };
 
-export const TRANSPORT_POLICY = Object.freeze({
-  version: 5,
+export const TRANSPORT_POLICY = V6_TRANSPORT_POLICY;
 
-  globalLimit: 4,
-  claudeLimit: 2,
+export type CliTimeoutCode =
+  | "CLI_TIMEOUT"
+  | "CLI_IDLE_TIMEOUT";
 
-  retryDelaysMs: Object.freeze([5000, 15000]),
+export interface CliClock {
+  now(): number;
 
-  claudeSessionPersistence: false,
+  arm(
+    delayMs: number,
+    callback: () => void
+  ): () => void;
+}
 
-  timeoutMs: 1_800_000,
+export function monotonicMs(): number {
+  return Number(
+    process.hrtime.bigint() / 1_000_000n
+  );
+}
 
-  maxTokensPolicy: "invalidate_without_resampling",
-  continuationPolicy: "reject",
+const REAL_CLOCK: CliClock = {
+  now: monotonicMs,
 
-  claudeNoTextPolicy: "max_tokens_only",
+  arm(delayMs, callback) {
+    const timer = setTimeout(callback, delayMs);
 
-  codexDisabledFeatures: Object.freeze([
-    "shell_tool",
-    "multi_agent",
-  ] as const),
+    return () => clearTimeout(timer);
+  },
+};
 
-  codexReconnectPolicy: "successful_turn_only",
+export class CliTimeoutError extends Error {
+  readonly timing: CliTiming;
 
-  codexNoticePolicy: "structured_on_success",
+  constructor(
+    code: CliTimeoutCode,
+    timing: CliTiming
+  ) {
+    super(code);
 
-  codexOuterRetryPolicy:
-    "pre_spawn_resource_failure_only",
-} as const);
+    this.name = "CliTimeoutError";
+    this.timing = Object.freeze({ ...timing });
+  }
+}
+
+export interface CliWatchdog {
+  stdout(bytes: number): boolean;
+
+  finish(): CliTiming | undefined;
+
+  stop(): void;
+}
+
+/**
+ * 生命周期从监控器创建起至进程 close。
+ *
+ * 总截止时间固定。
+ * 只有非空 stdout 数据块能够刷新静默截止时间。
+ * 不以 stderr、JSONL 帧类型或模型输出内容作为续期条件。
+ */
+export function watchCli(
+  wallMs: number,
+  idleMs: number,
+  onTimeout: (error: CliTimeoutError) => void,
+  clock: CliClock = REAL_CLOCK
+): CliWatchdog {
+  assert(
+    Number.isSafeInteger(wallMs) &&
+    Number.isSafeInteger(idleMs) &&
+    wallMs > 0 &&
+    idleMs > 0 &&
+    idleMs <= wallMs &&
+    wallMs <= 2_147_483_647,
+    "V6_INVALID_DEADLINES"
+  );
+
+  const start = clock.now();
+
+  assert(
+    Number.isSafeInteger(start) &&
+    start >= 0 &&
+    Number.isSafeInteger(start + wallMs),
+    "V6_INVALID_CLOCK"
+  );
+
+  const wallDeadline = start + wallMs;
+
+  let lastByte = start;
+  let lastObserved = start;
+
+  let maxSilenceMs = 0;
+  let stdoutBytes = 0;
+  let stdoutChunks = 0;
+
+  let active = true;
+
+  let cancelTimer: (() => void) | undefined;
+
+  function now(): number {
+    const t = clock.now();
+
+    assert(
+      Number.isSafeInteger(t) &&
+      t >= lastObserved,
+      "V6_CLOCK_REGRESSION"
+    );
+
+    lastObserved = t;
+
+    return t;
+  }
+
+  function snapshot(t: number): CliTiming {
+    const gap = t - lastByte;
+
+    return {
+      elapsedMs: t - start,
+
+      maxSilenceMs: Math.max(
+        maxSilenceMs,
+        gap
+      ),
+
+      lastSilenceMs: gap,
+      stdoutBytes,
+      stdoutChunks,
+    };
+  }
+
+  function stop(): void {
+    if (!active) return;
+
+    active = false;
+
+    const cancel = cancelTimer;
+    cancelTimer = undefined;
+
+    cancel?.();
+  }
+
+  function check(t: number): boolean {
+    if (!active) return false;
+
+    const idleDeadline = lastByte + idleMs;
+
+    const deadline = Math.min(
+      wallDeadline,
+      idleDeadline
+    );
+
+    if (t < deadline) return true;
+
+    // 若事件循环延迟导致两个截止时间均已跨过，
+    // 按先到期者归因。时间相同则总时限优先。
+    const reason: CliTimeoutCode =
+      wallDeadline <= idleDeadline
+        ? "CLI_TIMEOUT"
+        : "CLI_IDLE_TIMEOUT";
+
+    const timing = snapshot(t);
+
+    stop();
+
+    onTimeout(
+      new CliTimeoutError(reason, timing)
+    );
+
+    return false;
+  }
+
+  function schedule(t: number): void {
+    if (!active) return;
+
+    const next = Math.min(
+      wallDeadline,
+      lastByte + idleMs
+    );
+
+    const delay = Math.max(1, next - t);
+
+    cancelTimer = clock.arm(delay, () => {
+      cancelTimer = undefined;
+
+      if (!active) return;
+
+      const current = now();
+
+      // 期间收到心跳，旧定时器提前唤醒时按新截止时间重排。
+      if (check(current)) {
+        schedule(current);
+      }
+    });
+  }
+
+  schedule(start);
+
+  return {
+    stdout(bytes) {
+      if (!active) return false;
+
+      assert(
+        Number.isSafeInteger(bytes) &&
+        bytes >= 0,
+        "CLI_INVALID_CHUNK_SIZE"
+      );
+
+      const t = now();
+
+      // 迟到的数据不能复活已到期进程。
+      if (!check(t)) return false;
+
+      if (bytes === 0) return true;
+
+      maxSilenceMs = Math.max(
+        maxSilenceMs,
+        t - lastByte
+      );
+
+      lastByte = t;
+
+      stdoutBytes += bytes;
+      stdoutChunks++;
+
+      assert(
+        Number.isSafeInteger(stdoutBytes) &&
+        Number.isSafeInteger(stdoutChunks),
+        "CLI_TIMING_OVERFLOW"
+      );
+
+      return true;
+    },
+
+    finish() {
+      if (!active) return undefined;
+
+      const t = now();
+
+      // 即便 close 回调先于已到期的定时器执行，
+      // 仍按真实截止时间判定。
+      if (!check(t)) return undefined;
+
+      const timing = snapshot(t);
+
+      stop();
+
+      return timing;
+    },
+
+    stop,
+  };
+}
 
 export type RetryReason =
   | "SPAWN_RESOURCE_UNAVAILABLE"
@@ -162,7 +386,7 @@ export function publicErrorCode(e: unknown): string {
   const first = e.message.split(/\r?\n/, 1)[0] ?? "";
 
   if (
-    /^(?:CLAUDE|CODEX|CLI|V3|V4|V5|AUDIT|CACHE|BATCH|MODEL|REPLAY|TRANSPORT|PROTOCOL|REGISTRY|LIVE|USAGE|REQUEST|INVALID|FORBIDDEN|UNSAFE|MISSING|SECRET|SIGNED|EFFORT|TIMEOUT|TEMP|DUPLICATE|PUBLISHED|PUSH|HEAD|STATISTICAL|EXPERIMENT|UNCHANGED|ARMS|INCIDENT|TRIAL|BUNDLE|SEAL|INDEX|RECORD|REPOSITORY|PINS|PATH|V1|V2)_[A-Z0-9_]{1,150}$/.test(first)
+    /^(?:CLAUDE|CODEX|CLI|V3|V4|V5|V6|AUDIT|CACHE|BATCH|MODEL|REPLAY|TRANSPORT|PROTOCOL|REGISTRY|LIVE|USAGE|REQUEST|INVALID|FORBIDDEN|UNSAFE|MISSING|SECRET|SIGNED|EFFORT|TIMEOUT|TEMP|DUPLICATE|PUBLISHED|PUSH|HEAD|STATISTICAL|EXPERIMENT|UNCHANGED|ARMS|INCIDENT|TRIAL|BUNDLE|SEAL|INDEX|RECORD|REPOSITORY|PINS|PATH|V1|V2)_[A-Z0-9_]{1,150}$/.test(first)
   ) {
     return first;
   }
@@ -980,7 +1204,10 @@ interface Pending {
 export async function dispatch<T, R>(
   jobs: readonly T[],
   limit: number,
-  execute: Ask,
+  execute: (
+    q: LlmRequest,
+    signalStop: (reason: unknown) => void
+  ) => Promise<string>,
   work: (job: T, ask: Ask) => Promise<R>,
   onStop: () => void = () => {}
 ): Promise<R[]> {
@@ -1033,7 +1260,9 @@ export async function dispatch<T, R>(
       void (async () => {
         try {
           assert(!failed, "BATCH_ABORTED");
-          item.resolve(await execute(item.q));
+          item.resolve(
+            await execute(item.q, stop)
+          );
         } catch (e) {
           stop(e);
           item.reject(primary);
