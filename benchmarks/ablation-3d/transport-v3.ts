@@ -5,7 +5,8 @@ import type { LlmRequest } from "../../packages/llm-gateway/src/index.ts";
 
 import {
   emptyTelemetry,
-  V8_TRANSPORT_POLICY,
+  V9_TRANSPORT_POLICY,
+  readClaudeOutput,
   assertCliOutcome,
   hasExhaustedRetries,
 
@@ -35,7 +36,7 @@ export {
 };
 
 export const TRANSPORT_POLICY =
-  V8_TRANSPORT_POLICY;
+  V9_TRANSPORT_POLICY;
 
 export type CliTimeoutCode =
   | "CLI_TIMEOUT"
@@ -444,7 +445,7 @@ export function publicErrorCode(e: unknown): string {
   const first = e.message.split(/\r?\n/, 1)[0] ?? "";
 
   if (
-    /^(?:CLAUDE|CODEX|CLI|V3|V4|V5|V6|V7|V8|AUDIT|CACHE|BATCH|MODEL|REPLAY|TRANSPORT|PROTOCOL|REGISTRY|LIVE|USAGE|REQUEST|INVALID|FORBIDDEN|UNSAFE|MISSING|SECRET|SIGNED|EFFORT|TIMEOUT|TEMP|DUPLICATE|PUBLISHED|PUSH|HEAD|STATISTICAL|EXPERIMENT|UNCHANGED|ARMS|INCIDENT|TRIAL|BUNDLE|SEAL|INDEX|RECORD|REPOSITORY|PINS|PATH|V1|V2)_[A-Z0-9_]{1,150}$/.test(first)
+    /^(?:CLAUDE|CODEX|CLI|V3|V4|V5|V6|V7|V8|V9|AUDIT|CACHE|BATCH|MODEL|REPLAY|TRANSPORT|PROTOCOL|REGISTRY|LIVE|USAGE|REQUEST|INVALID|FORBIDDEN|UNSAFE|MISSING|SECRET|SIGNED|EFFORT|TIMEOUT|TEMP|DUPLICATE|PUBLISHED|PUSH|HEAD|STATISTICAL|EXPERIMENT|UNCHANGED|ARMS|INCIDENT|TRIAL|BUNDLE|SEAL|INDEX|RECORD|REPOSITORY|PINS|PATH|V1|V2)_[A-Z0-9_]{1,150}$/.test(first)
   ) {
     return first;
   }
@@ -1104,6 +1105,45 @@ export function claudeFailureDiagnostic(
     ? usage.output_tokens_details
     : {};
 
+  const modelUsage = isObject(last?.modelUsage)
+    ? last.modelUsage
+    : undefined;
+
+  const modelEntry =
+    modelUsage &&
+    Object.keys(modelUsage).length === 1
+      ? Object.values(modelUsage)[0]
+      : undefined;
+
+  const modelOutput =
+    isObject(modelEntry)
+      ? modelEntry.outputTokens
+      : undefined;
+
+  const primaryOutput =
+    diagnosticCount(usage.output_tokens);
+
+  const secondaryOutput =
+    diagnosticCount(modelOutput);
+
+  const outputRelation =
+    modelOutput === undefined
+      ? "UNREPORTED"
+      : primaryOutput === null ||
+          secondaryOutput === null
+        ? "INVALID"
+        : secondaryOutput > primaryOutput
+          ? "MODEL_GREATER"
+          : secondaryOutput < primaryOutput
+            ? "MODEL_LESS"
+            : "EQUAL";
+
+  const observedDelta =
+    primaryOutput !== null &&
+    secondaryOutput !== null
+      ? secondaryOutput - primaryOutput
+      : null;
+
   let thinkingEvents = 0;
   let thinkingBlocks = 0;
   let realTextBlocks = 0;
@@ -1197,6 +1237,20 @@ export function claudeFailureDiagnostic(
     thinkingBlocks,
     realTextBlocks,
     syntheticMessages,
+
+    outputAccounting: {
+      usageOutputTokens:
+        primaryOutput,
+
+      modelUsageOutputTokens:
+        secondaryOutput,
+
+      deltaTokens:
+        observedDelta,
+
+      relation:
+        outputRelation,
+    },
 
     usage: {
       input: diagnosticCount(
@@ -1635,13 +1689,15 @@ function readContinuationUsage(
     }
   }
 
-  if (m.outputTokens !== undefined) {
-    assert.equal(
-      m.outputTokens,
-      output,
-      "CLAUDE_OUTPUT_USAGE_MISMATCH"
-    );
-  }
+  // CLI 的 modelUsage 可能包含流提前结束时的
+  // 输出字节估算补偿。两轨必须分别保留。
+  //
+  // 计数差额不能用于推断 api_retry 次数，
+  // 也不能决定候选是否有效。
+  readClaudeOutput(
+    output,
+    m.outputTokens
+  );
 
   return {
     input,
@@ -2648,6 +2704,13 @@ export function classifyClaudeFailure(
     const cacheRead = u.cache_read_input_tokens;
     const cacheWrite = u.cache_creation_input_tokens;
 
+    // v9 的双轨计数兼容仅适用于已取得明确可录制终态的过程。
+    //
+    // 在单轮 is_error 传输恢复判定中，缺少可见文本块
+    // 仍不足以解释额外输出 token 的来源。
+    //
+    // 保持 output === reasoning。
+    // 当 modelUsage.outputTokens 存在时仍要求与 output 相等。
     if (
       !isCount(input) ||
       !isCount(output) ||

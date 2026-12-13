@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 export const repo = fileURLToPath(
     new URL("../../../", import.meta.url)
   ),
-  cache = resolve(repo, "fixtures/ablation-3d-llm-cache/v8"),
+  cache = resolve(repo, "fixtures/ablation-3d-llm-cache/v9"),
   hash = (b: Uint8Array | string) =>
     createHash("sha256").update(b).digest("hex");
 
@@ -259,6 +259,24 @@ export const V8_TRANSPORT_POLICY = Object.freeze({
     "max_tokens_for_invalidated_candidate",
 } as const);
 
+export const V9_TRANSPORT_POLICY = Object.freeze({
+  ...V8_TRANSPORT_POLICY,
+
+  version: 9,
+
+  claudeOutputAccounting:
+    "usage_primary_model_usage_optional_gte",
+
+  claudeOutputDeltaDisclosure:
+    "per_request_and_aggregate",
+
+  claudeThinkingCrossCheck:
+    "exact_when_reported",
+
+  claudeFailureOutputAccounting:
+    "strict_equality_required_for_outer_retry",
+} as const);
+
 export type RetryStatus =
   (typeof V7_TRANSPORT_POLICY.claudeTransientStatuses)[number];
 
@@ -350,6 +368,311 @@ function exactFields(
     [...expected].sort(),
     "TRANSPORT_EVIDENCE_FIELDS"
   );
+}
+
+export interface ClaudeOutputEvidence {
+  usageOutputTokens: number;
+
+  modelUsageOutputTokens: number | null;
+
+  deltaTokens: number | null;
+}
+
+/**
+ * primary 来自 result.usage.output_tokens。
+ * secondary 来自 result.modelUsage[model].outputTokens。
+ *
+ * 仅 undefined 表示 CLI 没有报告第二轨计数。
+ * 显式 null、字符串、负数和非安全整数均拒绝。
+ */
+export function readClaudeOutput(
+  primary: unknown,
+  secondary: unknown
+): ClaudeOutputEvidence {
+  assert(
+    validCount(primary),
+    "CLAUDE_OUTPUT_USAGE_PRIMARY"
+  );
+
+  if (secondary === undefined) {
+    return {
+      usageOutputTokens: primary,
+
+      modelUsageOutputTokens: null,
+
+      deltaTokens: null,
+    };
+  }
+
+  assert(
+    validCount(secondary),
+    "CLAUDE_OUTPUT_USAGE_SECONDARY"
+  );
+
+  assert(
+    secondary >= primary,
+    "CLAUDE_OUTPUT_USAGE_REVERSED"
+  );
+
+  return {
+    usageOutputTokens: primary,
+
+    modelUsageOutputTokens: secondary,
+
+    deltaTokens: secondary - primary,
+  };
+}
+
+/**
+ * 审计及回放必须独立绑定原始五字段 usage。
+ */
+export function assertClaudeOutput(
+  provider: Provider3D,
+
+  primary: unknown,
+
+  evidence: ClaudeOutputEvidence | null
+): void {
+  assert(
+    validCount(primary),
+    "V9_OUTPUT_PRIMARY_INVALID"
+  );
+
+  if (provider === "codex") {
+    assert.equal(
+      evidence,
+      null,
+      "V9_CODEX_OUTPUT_EVIDENCE"
+    );
+
+    return;
+  }
+
+  assert(
+    evidence !== null &&
+    typeof evidence === "object" &&
+    !Array.isArray(evidence),
+
+    "V9_CLAUDE_OUTPUT_MISSING"
+  );
+
+  exactFields(evidence, [
+    "usageOutputTokens",
+    "modelUsageOutputTokens",
+    "deltaTokens",
+  ]);
+
+  const rebuilt = readClaudeOutput(
+    primary,
+
+    evidence.modelUsageOutputTokens === null
+      ? undefined
+      : evidence.modelUsageOutputTokens
+  );
+
+  assert.deepEqual(
+    evidence,
+    rebuilt,
+    "V9_CLAUDE_OUTPUT_BINDING"
+  );
+}
+
+export function emptyClaudeOutputTotals() {
+  return {
+    reportedRequests: 0,
+    unreportedRequests: 0,
+
+    singleGapRequests: 0,
+    multiGapRequests: 0,
+
+    pairedUsageOutputTokens: 0,
+    unpairedUsageOutputTokens: 0,
+
+    modelUsageOutputTokens: 0,
+
+    deltaTokens: 0,
+    maxDeltaTokens: 0,
+  };
+}
+
+export type ClaudeOutputTotals =
+  ReturnType<typeof emptyClaudeOutputTotals>;
+
+export function mergeClaudeOutput(
+  totals: ClaudeOutputTotals,
+
+  primary: unknown,
+
+  evidence: ClaudeOutputEvidence | null,
+
+  cliTurns: number
+): void {
+  assertClaudeOutput(
+    "claude",
+    primary,
+    evidence
+  );
+
+  assert(
+    evidence !== null,
+    "V9_CLAUDE_OUTPUT_MISSING"
+  );
+
+  assert(
+    validCount(cliTurns) &&
+    cliTurns >= 1 &&
+    cliTurns <=
+      V9_TRANSPORT_POLICY.claudeMaxReportedTurns,
+
+    "V9_CLAUDE_OUTPUT_TURNS"
+  );
+
+  if (evidence.modelUsageOutputTokens === null) {
+    totals.unreportedRequests++;
+
+    totals.unpairedUsageOutputTokens +=
+      evidence.usageOutputTokens;
+  } else {
+    const delta = evidence.deltaTokens;
+
+    assert(
+      validCount(delta),
+      "V9_CLAUDE_OUTPUT_DELTA"
+    );
+
+    totals.reportedRequests++;
+
+    totals.pairedUsageOutputTokens +=
+      evidence.usageOutputTokens;
+
+    totals.modelUsageOutputTokens +=
+      evidence.modelUsageOutputTokens;
+
+    totals.deltaTokens += delta;
+
+    totals.maxDeltaTokens = Math.max(
+      totals.maxDeltaTokens,
+      delta
+    );
+
+    if (delta > 0) {
+      if (cliTurns === 1) {
+        totals.singleGapRequests++;
+      } else {
+        totals.multiGapRequests++;
+      }
+    }
+  }
+
+  assert(
+    Object.values(totals).every(validCount),
+    "V9_OUTPUT_TOTAL_OVERFLOW"
+  );
+}
+
+export function assertClaudeOutputTotals(
+  totals: ClaudeOutputTotals,
+
+  expectedRequests: number,
+
+  primaryOutputTokens: number
+): void {
+  assert(
+    totals &&
+    typeof totals === "object" &&
+    !Array.isArray(totals),
+
+    "V9_OUTPUT_TOTAL_SCHEMA"
+  );
+
+  exactFields(
+    totals,
+    Object.keys(emptyClaudeOutputTotals())
+  );
+
+  assert(
+    validCount(expectedRequests) &&
+    validCount(primaryOutputTokens) &&
+    Object.values(totals).every(validCount),
+
+    "V9_OUTPUT_TOTAL_VALUES"
+  );
+
+  assert.equal(
+    totals.reportedRequests +
+      totals.unreportedRequests,
+
+    expectedRequests,
+
+    "V9_OUTPUT_REQUEST_COUNT"
+  );
+
+  assert.equal(
+    totals.pairedUsageOutputTokens +
+      totals.unpairedUsageOutputTokens,
+
+    primaryOutputTokens,
+
+    "V9_OUTPUT_PRIMARY_TOTAL"
+  );
+
+  assert.equal(
+    totals.modelUsageOutputTokens -
+      totals.pairedUsageOutputTokens,
+
+    totals.deltaTokens,
+
+    "V9_OUTPUT_DELTA_TOTAL"
+  );
+
+  const affected =
+    totals.singleGapRequests +
+    totals.multiGapRequests;
+
+  assert(
+    validCount(affected) &&
+    affected <= totals.reportedRequests &&
+    affected <= totals.deltaTokens &&
+
+    totals.maxDeltaTokens <=
+      totals.deltaTokens,
+
+    "V9_OUTPUT_GAP_COUNT"
+  );
+
+  assert.equal(
+    affected === 0,
+
+    totals.deltaTokens === 0,
+
+    "V9_OUTPUT_GAP_PRESENCE"
+  );
+
+  assert.equal(
+    totals.maxDeltaTokens === 0,
+
+    totals.deltaTokens === 0,
+
+    "V9_OUTPUT_GAP_PEAK"
+  );
+
+  if (totals.reportedRequests === 0) {
+    assert(
+      totals.pairedUsageOutputTokens === 0 &&
+      totals.modelUsageOutputTokens === 0 &&
+      totals.deltaTokens === 0,
+
+      "V9_UNREPORTED_SECONDARY_TOTAL"
+    );
+  }
+
+  if (totals.unreportedRequests === 0) {
+    assert.equal(
+      totals.unpairedUsageOutputTokens,
+      0,
+      "V9_UNPAIRED_PRIMARY_TOTAL"
+    );
+  }
 }
 
 export function hasExhaustedRetries(
@@ -746,8 +1069,9 @@ export function assertTimingAudit(
   policy:
     | typeof V6_TRANSPORT_POLICY
     | typeof V7_TRANSPORT_POLICY
-    | typeof V8_TRANSPORT_POLICY =
-      V8_TRANSPORT_POLICY
+    | typeof V8_TRANSPORT_POLICY
+    | typeof V9_TRANSPORT_POLICY =
+      V9_TRANSPORT_POLICY
 ): void {
 
   assert(
@@ -1526,8 +1850,8 @@ export function mergeClaudeTurns(
   );
 }
 
-export interface RecordingV8 {
-  batch: "v8";
+export interface RecordingV9 {
+  batch: "v9";
 
   effort: {
     codex: "ultra";
@@ -1550,6 +1874,7 @@ export interface RecordingV8 {
 
   transport: TransportTotals;
   claudeTurns: ClaudeTurnTotals;
+  claudeOutput: ClaudeOutputTotals;
 
   truncatedHashes: string[];
 
@@ -1565,7 +1890,7 @@ export interface RecordingV8 {
 
 export type Study = {
   version: 1;
-  recording?: RecordingV8;
+  recording?: RecordingV9;
   protocol: string;
   registry: string;
   files: Record<string, string>;
@@ -1610,10 +1935,11 @@ export function inventory(dir: string) {
 export function verifyRecordedTelemetry(
   dir: string,
   files: Record<string, string>,
-  rec: RecordingV8
+  rec: RecordingV9
 ): void {
   const timingPeaks = emptyTimingPeaks();
   const claudeTurns = emptyClaudeTurns();
+  const claudeOutput = emptyClaudeOutputTotals();
 
   const total = {
     codex: emptyTelemetry(),
@@ -1791,11 +2117,27 @@ export function verifyRecordedTelemetry(
       a
     );
 
+    assertClaudeOutput(
+      p,
+      a.usage?.output,
+      a.claudeOutput
+    );
+
     if (p === "claude") {
       mergeClaudeTurns(
         claudeTurns,
         a.cli,
         a.usage
+      );
+
+      mergeClaudeOutput(
+        claudeOutput,
+
+        a.usage.output,
+
+        a.claudeOutput,
+
+        a.cli.cliTurns
       );
     }
 
@@ -1916,13 +2258,13 @@ export function verifyRecordedTelemetry(
 
   assert.deepEqual(
     rec.idleTimeoutMs,
-    V8_TRANSPORT_POLICY.idleTimeoutMs,
+    V9_TRANSPORT_POLICY.idleTimeoutMs,
     "PUBLISHED_IDLE_POLICY"
   );
 
   assert.equal(
     rec.gatewayTimeoutMs,
-    V8_TRANSPORT_POLICY.gatewayTimeoutMs,
+    V9_TRANSPORT_POLICY.gatewayTimeoutMs,
     "PUBLISHED_GATEWAY_TIMEOUT"
   );
 
@@ -1951,6 +2293,32 @@ export function verifyRecordedTelemetry(
     "PUBLISHED_MULTITURN_USAGE"
   );
 
+  assertClaudeOutputTotals(
+    claudeOutput,
+    72,
+    usage.claude.output
+  );
+
+  assert.deepEqual(
+    claudeOutput,
+    rec.claudeOutput,
+    "PUBLISHED_CLAUDE_OUTPUT_DRIFT"
+  );
+
+  const completedSingles =
+    claudeTurns.singleEnd +
+    claudeTurns.singleLimit;
+
+  assert(
+    claudeOutput.singleGapRequests <=
+      completedSingles &&
+
+    claudeOutput.multiGapRequests <=
+      72 - completedSingles,
+
+    "PUBLISHED_OUTPUT_TURN_SCOPE"
+  );
+
   codexStreamUpdates(total.codex);
 }
 
@@ -1959,7 +2327,7 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
   if (!existsSync(lock) && !existsSync(dir) && !pin) return null;
   const expected =
     pin ??
-    execFileSync("git", ["--no-replace-objects", "show", "HEAD:fixtures/ablation-3d-llm-cache/v8.sha256"], {
+    execFileSync("git", ["--no-replace-objects", "show", "HEAD:fixtures/ablation-3d-llm-cache/v9.sha256"], {
       cwd: repo,
       windowsHide: true,
       encoding: "utf8",
@@ -1985,25 +2353,25 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
 
   assert(
     rec &&
-    rec.batch === "v8" &&
-    rec.timeoutMs === V8_TRANSPORT_POLICY.timeoutMs &&
+    rec.batch === "v9" &&
+    rec.timeoutMs === V9_TRANSPORT_POLICY.timeoutMs &&
     rec.gatewayTimeoutMs ===
-      V8_TRANSPORT_POLICY.gatewayTimeoutMs &&
-    rec.claudeLimit === V8_TRANSPORT_POLICY.claudeLimit &&
+      V9_TRANSPORT_POLICY.gatewayTimeoutMs &&
+    rec.claudeLimit === V9_TRANSPORT_POLICY.claudeLimit &&
     rec.logicalRequests === 336,
-    "V8_RECORDING_REQUIRED"
+    "V9_RECORDING_REQUIRED"
   );
 
   assert.deepEqual(
     rec.effort,
     { codex: "ultra", claude: "max" },
-    "V8_EFFORT_REQUIRED"
+    "V9_EFFORT_REQUIRED"
   );
 
   assert.deepEqual(
     rec.idleTimeoutMs,
-    V8_TRANSPORT_POLICY.idleTimeoutMs,
-    "V8_IDLE_POLICY_REQUIRED"
+    V9_TRANSPORT_POLICY.idleTimeoutMs,
+    "V9_IDLE_POLICY_REQUIRED"
   );
 
   const start = JSON.parse(
@@ -2018,6 +2386,7 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
     "914d734f-f45f-4aea-ac7c-fd63f52a815c",
     "f54b5ef3-8e6b-48c8-a849-66ca86d2402f",
     "d9e6fefe-99e6-4a45-a250-40171d5626f4",
+    "c70f54c1-364f-4658-88f4-b677d3fd80c4",
   ];
 
   const parentRegistries = [
@@ -2028,11 +2397,12 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
     "90e95995ed0adac703a07c46f8c4d743c5e5664c446e2310187552332bf11888",
     "fc4fb1f4497875310f04e4211ebdf0a870574ac7d0f04e631f540d814e412575",
     "a77465b4227ad0655956c57172e6f5fa3eb8c124c139830e77464e642477e38a",
+    "d0e98837770788aeac7397c78155ff4bfd265031875625f617dbce7b53b965bb",
   ];
 
   assert(
     start.version === 1 &&
-    start.batch === "v8" &&
+    start.batch === "v9" &&
     start.protocol === s.protocol &&
     start.registry === s.registry &&
     start.timeoutMs === rec.timeoutMs &&
@@ -2044,14 +2414,14 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
     !parentRegistries.includes(start.registry) &&
     Number.isInteger(start.concurrency) &&
     start.concurrency >= 1 &&
-    start.concurrency <= V8_TRANSPORT_POLICY.globalLimit &&
+    start.concurrency <= V9_TRANSPORT_POLICY.globalLimit &&
     Number.isFinite(Date.parse(start.startedAt)),
     "PUBLISHED_START_MISMATCH"
   );
 
   assert.deepEqual(
     start.transportPolicy,
-    V8_TRANSPORT_POLICY,
+    V9_TRANSPORT_POLICY,
     "PUBLISHED_TRANSPORT_POLICY"
   );
 
@@ -2100,6 +2470,12 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
   assertClaudeTurnTotals(
     rec.claudeTurns,
     72
+  );
+
+  assertClaudeOutputTotals(
+    rec.claudeOutput,
+    72,
+    rec.usage.claude.output
   );
 
   assert(
@@ -2167,7 +2543,7 @@ export function render3D(s: Study | null) {
     "冻结真实 JLCEDA Pro 快照上的结构化决策、诊断与 ECO 提案评测，不是实际执行后的成板率。",
     "24 个预登记场景，三个业务域各 8 例；模型组每例三次独立调用试次。按业务域分层、场景级配对 Bootstrap 100000 次，95% 百分位区间；NA 表示不适用或分母为零。共享母板的场景不代表独立实物。",
     "A 仅评价原生门禁；C 为生产 off 路径；C_rules 为补充规则提取器。R/S 契约组采用确定性候选一致性仲裁，不自动补入答案。",
-    "v8 推理配置为 Codex gpt-6.3-astra (ultra) × Claude claude-opus-5-5 (max)。两端档位均通过 CLI 参数显式指定，并绑定请求 SHA-256 和审计记录。事件流不回显推理档位。Codex 型号采用 CLI 指定值，Claude 型号经 init、modelUsage 及实际出现的真实 assistant 帧核验。无真实 assistant 帧的登记空回复只能作为失效候选保留。",
+    "v9 推理配置为 Codex gpt-6.3-astra (ultra) × Claude claude-opus-5-5 (max)。两端档位均通过 CLI 参数显式指定，并绑定请求 SHA-256 和审计记录。事件流不回显推理档位。Codex 型号采用 CLI 指定值，Claude 型号经 init、modelUsage 及实际出现的真实 assistant 帧核验。无真实 assistant 帧的登记空回复只能作为失效候选保留。",
     `Hard-8 估算预算达标 ${met}/24，E=${total("E")}，D_self=${total("D_self")}。${met === 24 ? "全部配对达到预登记估算预算。" : "存在预算不足的配对，不作全组等预算结论。"}估算为各次输入输出 UTF-8 字节数分别除以 3 向上取整，不是计费 Token。`,
     `E-D_self 表示异构独立盲审与单模型双轮自审的架构联合效应。协议 ${s.protocol}，注册表 ${s.registry}。`,
   ];
@@ -2237,17 +2613,28 @@ export function render3D(s: Study | null) {
     );
 
     notes.push(
-      "七次中断批次累计保留 2027 个现场文件和 1010 份历史回答，" +
-      "其中 Codex 985 份、Claude 25 份。" +
-      "全部历史回答排除于正式统计。" +
-      "v8 使用独立空缓存执行全部 336 次逻辑请求，" +
-      "不支持断点续录。" +
-      "24 个场景、Hard-8、真值、提示词、仲裁及评分算法保持不变。" +
-      "v2 至 v8 延续 ultra × max。"
+      "第八次 v8 录制因 CLAUDE_OUTPUT_USAGE_MISMATCH 中断。" +
+      "失败请求对应 S06、E 组盲审、样本 3。" +
+      "首次失败时已有 272 份回答落盘，" +
+      "在飞请求收尾后共保留 264 份 Codex 和 9 份 Claude 记录。" +
+      "其中两份 Claude 记录按已登记的多轮续写隔离规则保留为失效候选。" +
+      "独立 Mock SSE 探针复现了提前 EOF 后两种 CLI 输出计数不一致的行为。" +
+      "现场失败请求的两项实际计数没有保存，具体差值未知。" +
+      "该批次未汇总计分。"
     );
 
     notes.push(
-      "v8 全局并发上限为 4，Claude 并发上限为 2。" +
+      "八次中断批次累计保留 2574 个现场文件和 1283 份历史回答记录，" +
+      "其中 Codex 1249 份、Claude 34 份。" +
+      "全部历史回答排除于正式统计。" +
+      "v9 使用独立空缓存执行全部 336 次逻辑请求，" +
+      "不支持断点续录。" +
+      "24 个场景、Hard-8、真值、提示词、仲裁及评分算法保持不变。" +
+      "v2 至 v9 延续 ultra × max。"
+    );
+
+    notes.push(
+      "v9 全局并发上限为 4，Claude 并发上限为 2。" +
       "每个 CLI 进程总时限为 120 分钟。" +
       "Codex 静默时限为 20 分钟，Claude 静默时限为 30 分钟。" +
       "仅非空 stdout 数据刷新静默计时器。" +
@@ -2255,7 +2642,7 @@ export function render3D(s: Study | null) {
     );
 
     notes.push(
-      "v8 在正式采样前修订单轮契约失败处置规则。" +
+      "v8 在正式采样前修订单轮契约失败处置规则，v9 延续该规则。" +
       "经验证的 CLI 自动续写不再导致整个批次中止。" +
       "任何进入第二轮及后续轮次的 Claude 候选均失效。" +
       "只保留第一轮实际可见文本，" +
@@ -2445,6 +2832,55 @@ export function render3D(s: Study | null) {
       "该统计包含第一轮，且已经包含在 Claude 原生总用量中。" +
       "现有事件证据不足以独立还原每轮原生用量。" +
       "CLI 轮次、内部网络重试和外层传输恢复分别计数。"
+    );
+
+    const outputAccounting =
+      rec.claudeOutput;
+
+    const adjustedRequests =
+      outputAccounting.singleGapRequests +
+      outputAccounting.multiGapRequests;
+
+    notes.push(
+      "v9 对 Claude 的两种输出 token 计数分别进行审计。" +
+      "原生用量主表继续使用 result.usage.output_tokens。" +
+      "CLI 额外报告的 modelUsage.outputTokens " +
+      "可能包含流提前结束时按字节估算的输出补偿。" +
+      "两项计数不重复加总，实际供应商计费量无法由此独立确认。"
+    );
+
+    notes.push(
+      `Claude 第二轨输出计数报告覆盖 ` +
+      `${outputAccounting.reportedRequests}/72，` +
+
+      `未报告 ${outputAccounting.unreportedRequests}/72。` +
+
+      `在具有双轨计数的请求中，` +
+
+      `usage.output_tokens 合计 ` +
+      `${outputAccounting.pairedUsageOutputTokens}，` +
+
+      `modelUsage.outputTokens 合计 ` +
+      `${outputAccounting.modelUsageOutputTokens}，` +
+
+      `两者差额 ${outputAccounting.deltaTokens}，` +
+
+      `单请求最大差额 ${outputAccounting.maxDeltaTokens}。`
+    );
+
+    notes.push(
+      `存在正差额的 Claude 请求共 ` +
+      `${adjustedRequests} 个，` +
+
+      `其中单轮 ${outputAccounting.singleGapRequests} 个，` +
+
+      `多轮 ${outputAccounting.multiGapRequests} 个。` +
+
+      `未报告第二轨的请求涉及主轨输出计数 ` +
+      `${outputAccounting.unpairedUsageOutputTokens}。` +
+
+      "计数差额本身不触发重采，" +
+      "不改变候选有效性、预算公式或评分结果。"
     );
 
     for (const provider of ["codex", "claude"] as const) {

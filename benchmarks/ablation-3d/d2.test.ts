@@ -41,6 +41,7 @@ import {
   mergeTiming,
   V6_TRANSPORT_POLICY,
   V7_TRANSPORT_POLICY,
+  V8_TRANSPORT_POLICY,
   singleClaudeCli,
   isUnemittedClaudeReply,
   unobservedClaudeBoundaries,
@@ -48,6 +49,11 @@ import {
   emptyClaudeTurns,
   mergeClaudeTurns,
   assertClaudeTurnTotals,
+  readClaudeOutput,
+  assertClaudeOutput,
+  emptyClaudeOutputTotals,
+  mergeClaudeOutput,
+  assertClaudeOutputTotals,
   emptyTransport,
   mergeTransport,
   assertTransportTotals,
@@ -77,10 +83,14 @@ import {
   V7,
   V7_FAILED_REQUEST,
   V7_CLAUDE_AUDITS,
+  V8,
+  V8_FAILED_REQUEST,
+  V8_CLAUDE_AUDITS,
   PARENTS,
   verifyFifthInventory,
   verifySixthInventory,
   verifySeventhInventory,
+  verifyEighthInventory,
   assertArmsDelta,
   preserveExperiment,
 } from "./registry.ts";
@@ -786,6 +796,7 @@ test("Audit binds effort, argv, timeout and telemetry", () => {
     exitCode: 0,
     toolEvents: 0,
     cli: singleClaudeCli("end_turn", "{}", 1),
+    claudeOutput: readClaudeOutput(33633, undefined),
     usage: {
       input: 2,
       output: 33633,
@@ -1323,7 +1334,7 @@ test("v4 Codex CLI disables shell and multi-agent", () => {
     ["shell_tool", "multi_agent"]
   );
 
-  assert.equal(TRANSPORT_POLICY.version, 8);
+  assert.equal(TRANSPORT_POLICY.version, 9);
 
   assert.equal(
     TRANSPORT_POLICY.codexNoticePolicy,
@@ -1648,6 +1659,7 @@ test("v4 Codex audit accepts reconnect telemetry only", () => {
     exitCode: 0,
     toolEvents: 0,
     cli: null,
+    claudeOutput: null,
 
     usage: {
       input: 100,
@@ -1747,7 +1759,7 @@ test("v4 Codex diagnostics retain safe event and item labels", () => {
   }
 });
 
-test("v8 seven-parent inheritance and immutable scoring", () => {
+test("v9 eight-parent inheritance and immutable scoring", () => {
   const z = process.env.VB3D_REGISTRY_SHA256
     ? load()
     : generate(
@@ -1764,12 +1776,16 @@ test("v8 seven-parent inheritance and immutable scoring", () => {
       V5.registry,
       V6.registry,
       V7.registry,
+      V8.registry,
     ]).size,
 
-    7
+    8
   );
 
-  assert.equal(PARENTS.length, 7);
+  assert.equal(
+    PARENTS.length,
+    8
+  );
 
   preserveExperiment(z);
 
@@ -1816,16 +1832,17 @@ test("v8 seven-parent inheritance and immutable scoring", () => {
     preserveExperiment(hardDrift), /EXPERIMENT_CONTENT_CHANGED/
   );
 
-  for (let i = 1; i <= 7; i++) {
+  for (let i = 1; i <= 8; i++) {
     const missing = structuredClone(z);
 
     delete missing.code[
-      `../../fixtures/ablation-3d/v8/v${i}-abort.json`
+      `../../fixtures/ablation-3d/v9/v${i}-abort.json`
     ];
 
     assert.throws(
       () => preserveExperiment(missing),
-      /V8_CODE_SCOPE_DRIFT/
+
+      /V9_CODE_SCOPE_DRIFT/
     );
   }
 });
@@ -2461,6 +2478,7 @@ test("v5 frozen gateway persists and exactly replays empty Claude output", async
     exitCode: 0,
     toolEvents: 0,
     cli: decoded.cli,
+    claudeOutput: decoded.claudeOutput,
 
     usage: decoded.usage,
     telemetry: decoded.telemetry,
@@ -2650,7 +2668,7 @@ function manualClock() {
 test("v6 frozen concurrency and timeout budgets", () => {
   const p = TRANSPORT_POLICY;
 
-  assert.equal(p.version, 8);
+  assert.equal(p.version, 9);
 
   assert.equal(p.globalLimit, 4);
   assert.equal(p.claudeLimit, 2);
@@ -4344,6 +4362,7 @@ test("v7 execution audit binds and validates recovered attempts", () => {
     exitCode: 0,
     toolEvents: 0,
     cli: singleClaudeCli("end_turn", "{}", 1),
+    claudeOutput: readClaudeOutput(10, undefined),
 
     usage: {
       input: 2,
@@ -4655,7 +4674,7 @@ function continuedTransportStream():
 }
 
 test("v8 freezes rejection of CLI continuation answers", () => {
-  assert.equal(TRANSPORT_POLICY.version, 8);
+  assert.equal(TRANSPORT_POLICY.version, 9);
 
   assert.equal(
     TRANSPORT_POLICY.continuationPolicy,
@@ -7086,5 +7105,1300 @@ test("v8 all corrected CLI shapes remain outside arbitration", async () => {
       z.calls[1]!.outputChars,
       [...item.expected].length
     );
+  }
+});
+
+const V9_OUTPUT_PROBES = [
+  {
+    id: "r1",
+
+    turns: 1,
+
+    primary: 201,
+    secondary: 1533,
+
+    reasoning: 180,
+
+    delta: 1332,
+  },
+
+  {
+    id: "r2",
+
+    turns: 2,
+
+    primary: 201,
+    secondary: 203,
+
+    reasoning: 180,
+
+    delta: 2,
+  },
+
+  {
+    id: "r3",
+
+    turns: 2,
+
+    primary: 128021,
+    secondary: 129353,
+
+    reasoning: 128000,
+
+    delta: 1332,
+  },
+
+  {
+    id: "r4",
+
+    turns: 2,
+
+    primary: 128021,
+    secondary: 129353,
+
+    reasoning: 128000,
+
+    delta: 1332,
+  },
+
+  {
+    id: "r5",
+
+    turns: 2,
+
+    primary: 128020,
+    secondary: 128020,
+
+    reasoning: 128000,
+
+    delta: 0,
+  },
+] as const;
+
+type OutputProbe =
+  (typeof V9_OUTPUT_PROBES)[number];
+
+function outputProbeStream(
+  probe: OutputProbe
+): SyntheticFrame[] {
+  const events: SyntheticFrame[] =
+    probe.turns === 1
+      ? [
+          claInit,
+
+          roundMessage(
+            "msg_single",
+            null
+          ),
+
+          roundMessage(
+            "msg_single",
+            "{}"
+          ),
+
+          claResult,
+        ]
+      : continuedStream([
+          probe.id === "r2"
+            ? '{"d":'
+            : null,
+
+          "{}",
+        ]);
+
+  const retry: SyntheticFrame = {
+    type: "system",
+
+    subtype: "api_retry",
+
+    session_id: "s",
+
+    attempt: 1,
+
+    max_retries: 10,
+
+    error_status: null,
+
+    error: "unknown",
+  };
+
+  if (
+    probe.id === "r1" ||
+    probe.id === "r3"
+  ) {
+    events.splice(
+      1,
+      0,
+      retry
+    );
+  }
+
+  if (probe.id === "r4") {
+    const boundary = events.findIndex(
+      e => e.type === "user"
+    );
+
+    assert(boundary >= 0);
+
+    events.splice(
+      boundary + 1,
+      0,
+      retry
+    );
+  }
+
+  // r5 仅用于验证 TCP RST 后双轨相等的计数情况。
+  // 不对未提供的内部通知数量作假设。
+  const terminal = events.at(-1)!;
+
+  events[events.length - 1] = {
+    ...terminal,
+
+    usage: {
+      ...claResult.usage,
+
+      output_tokens:
+        probe.primary,
+
+      output_tokens_details: {
+        thinking_tokens:
+          probe.reasoning,
+      },
+    },
+
+    modelUsage: {
+      [B]: {
+        canonicalModel: B,
+
+        outputTokens:
+          probe.secondary,
+
+        thinkingTokens:
+          probe.reasoning,
+
+        webSearchRequests: 0,
+      },
+    },
+  };
+
+  return events;
+}
+
+function patchProbeModelOutput(
+  events: SyntheticFrame[],
+
+  value: unknown
+): SyntheticFrame[] {
+  const copy =
+    structuredClone(events);
+
+  const last = copy.at(-1)!;
+
+  const usage = last.modelUsage as Record<
+    string,
+    Record<string, unknown>
+  >;
+
+  if (value === undefined) {
+    delete usage[B]!.outputTokens;
+  } else {
+    usage[B]!.outputTokens = value;
+  }
+
+  return copy;
+}
+
+test("v9 accepts all five measured dual-output counter patterns", () => {
+  const totals =
+    emptyClaudeOutputTotals();
+
+  let primaryTotal = 0;
+
+  for (const probe of V9_OUTPUT_PROBES) {
+    const events =
+      outputProbeStream(probe);
+
+    const x = decodeEvents(
+      "claude",
+
+      0,
+
+      lines(events)
+    );
+
+    assert(x.cli);
+
+    assert.equal(
+      x.cli.cliTurns,
+
+      probe.turns
+    );
+
+    assert.equal(
+      x.usage.output,
+
+      probe.primary
+    );
+
+    assert.equal(
+      x.usage.reasoning,
+
+      probe.reasoning
+    );
+
+    assert.deepEqual(
+      x.claudeOutput,
+
+      {
+        usageOutputTokens:
+          probe.primary,
+
+        modelUsageOutputTokens:
+          probe.secondary,
+
+        deltaTokens:
+          probe.delta,
+      }
+    );
+
+    if (probe.turns === 1) {
+      assert.equal(
+        x.finish,
+        "end_turn"
+      );
+
+      assert.equal(x.rawText, "{}");
+    } else {
+      assert.equal(
+        x.finish,
+        "max_tokens"
+      );
+
+      assert.equal(
+        x.rawText,
+
+        probe.id === "r2"
+          ? '{"d":'
+          : ""
+      );
+    }
+
+    if (probe.id === "r2") {
+      assert.equal(
+        x.telemetry.apiRetry,
+        0
+      );
+
+      assert.equal(
+        x.claudeOutput?.deltaTokens,
+        2
+      );
+    }
+
+    mergeClaudeOutput(
+      totals,
+
+      x.usage.output,
+
+      x.claudeOutput,
+
+      x.cli.cliTurns
+    );
+
+    primaryTotal += x.usage.output!;
+  }
+
+  assert.deepEqual(
+    totals,
+
+    {
+      reportedRequests: 5,
+
+      unreportedRequests: 0,
+
+      singleGapRequests: 1,
+
+      multiGapRequests: 3,
+
+      pairedUsageOutputTokens: 384464,
+
+      unpairedUsageOutputTokens: 0,
+
+      modelUsageOutputTokens: 388462,
+
+      deltaTokens: 3998,
+
+      maxDeltaTokens: 1332,
+    }
+  );
+
+  assertClaudeOutputTotals(
+    totals,
+
+    5,
+
+    primaryTotal
+  );
+
+  assert.equal(
+    primaryTotal,
+    384464
+  );
+});
+
+test("v9 rejects reversed and malformed secondary output counters", () => {
+  for (const probe of V9_OUTPUT_PROBES) {
+    for (const bad of [
+      -1,
+
+      0.5,
+
+      null,
+
+      false,
+
+      "1533",
+
+      Number.MAX_SAFE_INTEGER + 1,
+
+      probe.primary - 1,
+    ]) {
+      const events =
+        patchProbeModelOutput(
+          outputProbeStream(probe),
+
+          bad
+        );
+
+      assert.throws(
+        () => decodeEvents(
+          "claude",
+
+          0,
+
+          lines(events)
+        ),
+
+        /CLAUDE_OUTPUT_USAGE_(SECONDARY|REVERSED)/
+      );
+    }
+  }
+
+  for (const bad of [
+    -1,
+
+    1.25,
+
+    undefined,
+
+    null,
+
+    "201",
+
+    Number.MAX_SAFE_INTEGER + 1,
+  ]) {
+    assert.throws(() =>
+      readClaudeOutput(
+        bad,
+        1533
+      )
+    );
+  }
+});
+
+test("v9 unreported secondary counters remain explicitly missing", () => {
+  const totals =
+    emptyClaudeOutputTotals();
+
+  for (const probe of V9_OUTPUT_PROBES) {
+    const events =
+      patchProbeModelOutput(
+        outputProbeStream(probe),
+
+        undefined
+      );
+
+    const x = decodeEvents(
+      "claude",
+
+      0,
+
+      lines(events)
+    );
+
+    assert(x.cli);
+
+    assert.deepEqual(
+      x.claudeOutput,
+
+      {
+        usageOutputTokens:
+          probe.primary,
+
+        modelUsageOutputTokens:
+          null,
+
+        deltaTokens:
+          null,
+      }
+    );
+
+    mergeClaudeOutput(
+      totals,
+
+      x.usage.output,
+
+      x.claudeOutput,
+
+      x.cli.cliTurns
+    );
+  }
+
+  assert.equal(
+    totals.reportedRequests,
+    0
+  );
+
+  assert.equal(
+    totals.unreportedRequests,
+    5
+  );
+
+  assert.equal(
+    totals.unpairedUsageOutputTokens,
+    384464
+  );
+
+  assert.equal(
+    totals.pairedUsageOutputTokens,
+    0
+  );
+
+  assert.equal(
+    totals.deltaTokens,
+    0
+  );
+
+  assertClaudeOutputTotals(
+    totals,
+
+    5,
+
+    384464
+  );
+
+  const codex = decodeEvents(
+    "codex",
+
+    0,
+
+    lines(cod)
+  );
+
+  assert.equal(
+    codex.claudeOutput,
+    null
+  );
+});
+
+test("v9 output accounting never weakens thinking-token consistency", () => {
+  for (const probe of V9_OUTPUT_PROBES) {
+    const events =
+      outputProbeStream(probe);
+
+    const last = events.at(-1)!;
+
+    const modelUsage =
+      last.modelUsage as Record<
+        string,
+        Record<string, unknown>
+      >;
+
+    modelUsage[B]!.thinkingTokens =
+      probe.reasoning + 1;
+
+    assert.throws(
+      () => decodeEvents(
+        "claude",
+
+        0,
+
+        lines(events)
+      ),
+
+      /CLAUDE_THINKING_USAGE_MISMATCH/
+    );
+  }
+});
+
+test("v9 output gaps in failed streams never authorize resampling", async () => {
+  for (const [primary, secondary] of [
+    [32001, 33333],
+
+    [32011, 33343],
+
+    [32000, 33332],
+
+    [32000, 31999],
+  ] as const) {
+    const events = transportFailureStream({
+      progress: true,
+
+      retries: 10,
+    });
+
+    const last = events.at(-1)!;
+
+    const usage =
+      last.usage as Record<
+        string,
+        unknown
+      >;
+
+    const modelUsage =
+      last.modelUsage as Record<
+        string,
+        Record<string, unknown>
+      >;
+
+    usage.output_tokens = primary;
+
+    modelUsage[B]!.outputTokens =
+      secondary;
+
+    assert.equal(
+      classifyClaudeFailure(
+        events,
+
+        1,
+
+        B
+      ),
+
+      null
+    );
+
+    const diagnostic =
+      claudeFailureDiagnostic(
+        events,
+        1
+      );
+
+    assert.equal(
+      diagnostic.outputAccounting
+        .usageOutputTokens,
+
+      primary
+    );
+
+    assert.equal(
+      diagnostic.outputAccounting
+        .modelUsageOutputTokens,
+
+      secondary
+    );
+
+    assert.equal(
+      diagnostic.outputAccounting
+        .deltaTokens,
+
+      secondary - primary
+    );
+
+    let attempts = 0;
+
+    await assert.rejects(
+      boundedTransport(
+        async () => {
+          attempts++;
+
+          return decodeEvents(
+            "claude",
+
+            1,
+
+            lines(events)
+          );
+        },
+
+        () => false,
+
+        async () =>
+          assert.fail(
+            "UNPROVEN_EOF_RESAMPLING"
+          ),
+
+        "claude"
+      ),
+
+      ClaudeResultError
+    );
+
+    assert.equal(attempts, 1);
+  }
+});
+
+test("v9 audit and totals reject forged dual-output evidence", () => {
+  const q = {
+    ...request("claude"),
+
+    purpose: "vb3d-S06-E-blind",
+
+    sampleId: 3,
+  };
+
+  const decoded = decodeEvents(
+    "claude",
+
+    0,
+
+    lines(
+      outputProbeStream(
+        V9_OUTPUT_PROBES[2]
+      )
+    )
+  );
+
+  const audit = makeExecutionAudit(
+    q,
+
+    decoded,
+
+    mockTiming("claude").timing,
+
+    []
+  );
+
+  assert(audit.claudeOutput);
+
+  verifyExecution(
+    q,
+    decoded.rawText,
+    audit
+  );
+
+  for (const patch of [
+    { usageOutputTokens: 128022 },
+
+    { modelUsageOutputTokens: 128020 },
+
+    { deltaTokens: 1333 },
+
+    { deltaTokens: null },
+
+    { modelUsageOutputTokens: null },
+
+    { additionalValue: "unregistered" },
+  ]) {
+    assert.throws(() =>
+      verifyExecution(
+        q,
+
+        decoded.rawText,
+
+        {
+          ...audit,
+
+          claudeOutput: {
+            ...audit.claudeOutput!,
+            ...patch,
+          },
+        } as Audit
+      )
+    );
+  }
+
+  assert.throws(() =>
+    assertClaudeOutput(
+      "codex",
+
+      128021,
+
+      audit.claudeOutput
+    )
+  );
+
+  const totals =
+    emptyClaudeOutputTotals();
+
+  mergeClaudeOutput(
+    totals,
+
+    audit.usage.output,
+
+    audit.claudeOutput,
+
+    audit.cli!.cliTurns
+  );
+
+  assertClaudeOutputTotals(
+    totals,
+
+    1,
+
+    128021
+  );
+
+  for (const patch of [
+    { reportedRequests: 2 },
+
+    { unreportedRequests: 1 },
+
+    { deltaTokens: 0 },
+
+    { maxDeltaTokens: 1333 },
+
+    { singleGapRequests: 2 },
+
+    { pairedUsageOutputTokens: 128020 },
+
+    { modelUsageOutputTokens: 129352 },
+
+    { unpairedUsageOutputTokens: 1 },
+  ]) {
+    assert.throws(() =>
+      assertClaudeOutputTotals(
+        {
+          ...totals,
+          ...patch,
+        },
+
+        1,
+
+        128021
+      )
+    );
+  }
+});
+
+test("v9 accounting survives gateway replay without adopting continuation text", async () => {
+  const root = realpathSync(tmpdir());
+
+  const dir = mkdtempSync(
+    join(root, "vb3d-output-")
+  );
+
+  try {
+    let providerCalls = 0;
+
+    const liveTotals =
+      emptyClaudeOutputTotals();
+
+    const replayTotals =
+      emptyClaudeOutputTotals();
+
+    for (const [i, probe] of
+      V9_OUTPUT_PROBES.entries()) {
+      const q: LlmRequest = {
+        ...request("claude"),
+
+        purpose:
+          `vb3d-F0${i + 1}-E-blind`,
+      };
+
+      const decoded = decodeEvents(
+        "claude",
+
+        0,
+
+        lines(outputProbeStream(probe))
+      );
+
+      const audit = makeExecutionAudit(
+        q,
+
+        decoded,
+
+        mockTiming("claude").timing,
+
+        []
+      );
+
+      const live = await callLlm(q, {
+        mode: "live",
+
+        cacheDir: dir,
+
+        timeoutMs:
+          GATEWAY_TIMEOUT_MS,
+
+        providerImpl: async () => {
+          providerCalls++;
+
+          return {
+            rawText: decoded.rawText,
+
+            actualModel: B,
+
+            latencyMs: 1,
+          };
+        },
+      });
+
+      assert(live);
+
+      assert.equal(
+        live.fromCache,
+        false
+      );
+
+      assert.equal(
+        live.record.rawText,
+        decoded.rawText
+      );
+
+      const liveCandidate =
+        candidateForPlay(
+          q,
+
+          live.record.rawText,
+
+          audit,
+
+          new TruncationLedger()
+        );
+
+      assert.equal(
+        liveCandidate,
+
+        probe.turns === 1
+          ? "{}"
+          : ""
+      );
+
+      mergeClaudeOutput(
+        liveTotals,
+
+        audit.usage.output,
+
+        audit.claudeOutput,
+
+        audit.cli!.cliTurns
+      );
+
+      const storedAudit = JSON.parse(
+        JSON.stringify(audit)
+      ) as Audit;
+
+      const replay = await callLlm(q, {
+        mode: "replay",
+
+        cacheDir: dir,
+
+        timeoutMs:
+          GATEWAY_TIMEOUT_MS,
+
+        providerImpl: async () =>
+          assert.fail(
+            "FORBIDDEN_REPLAY_PROVIDER"
+          ),
+      });
+
+      assert(replay);
+
+      assert.equal(
+        replay.fromCache,
+        true
+      );
+
+      assert.equal(
+        replay.replayMatch,
+        "exact"
+      );
+
+      assert.deepEqual(
+        replay.record,
+
+        live.record
+      );
+
+      const replayCandidate =
+        candidateForPlay(
+          q,
+
+          replay.record.rawText,
+
+          storedAudit,
+
+          new TruncationLedger()
+        );
+
+      assert.equal(
+        replayCandidate,
+
+        liveCandidate
+      );
+
+      mergeClaudeOutput(
+        replayTotals,
+
+        storedAudit.usage.output,
+
+        storedAudit.claudeOutput,
+
+        storedAudit.cli!.cliTurns
+      );
+    }
+
+    assert.equal(providerCalls, 5);
+
+    assert.deepEqual(
+      liveTotals,
+      replayTotals
+    );
+
+    assertClaudeOutputTotals(
+      replayTotals,
+
+      5,
+
+      384464
+    );
+
+    assert.equal(
+      replayTotals.deltaTokens,
+      3998
+    );
+  } finally {
+    assert(
+      dirname(dir) === root &&
+
+      basename(dir).startsWith(
+        "vb3d-output-"
+      ) &&
+
+      !lstatSync(dir).isSymbolicLink() &&
+
+      realpathSync(dir) === dir,
+
+      "TEMP_OWNERSHIP"
+    );
+
+    rmSync(dir, {
+      recursive: true,
+
+      force: false,
+
+      maxRetries: 3,
+    });
+  }
+});
+
+test("v9 pins v8 aborted inventory without scoring historical responses", () => {
+  const parentBytes = readFileSync(
+    new URL(
+      "../../fixtures/ablation-3d/v9/v7-abort.json",
+
+      import.meta.url
+    )
+  );
+
+  assert.equal(
+    digest(parentBytes),
+
+    "582ea43bcd89345d8f0a2524beec4d4eb94ae827111f5470530215d8b0ea8b3a"
+  );
+
+  const bytes = readFileSync(
+    new URL(
+      "../../fixtures/ablation-3d/v9/v8-abort.json",
+
+      import.meta.url
+    )
+  );
+
+  const incident = JSON.parse(
+    bytes.toString("utf8")
+  );
+
+  assert.equal(
+    incident.runId,
+    V8.runId
+  );
+
+  assert.equal(
+    incident.protocol,
+    V8.protocol
+  );
+
+  assert.equal(
+    incident.registry,
+    V8.registry
+  );
+
+  assert.equal(
+    incident.observedFailure.requestHash,
+
+    V8_FAILED_REQUEST
+  );
+
+  assert.equal(
+    incident.observedFailure
+      .persistedCallsAtFailure,
+
+    272
+  );
+
+  assert.equal(
+    incident.persistedCodexRecords,
+    264
+  );
+
+  assert.equal(
+    incident.persistedClaudeRecords,
+    9
+  );
+
+  assert.equal(
+    incident.persistedUsage.claude.output,
+
+    1108923
+  );
+
+  assert.equal(
+    incident.persistedClaudeTurns
+      .discardedVisibleBytes,
+
+    620
+  );
+
+  assert.equal(
+    incident.persistedClaudeTurns
+      .invalidated,
+
+    2
+  );
+
+  assert.equal(
+    incident.observedParserBoundary
+      .differenceDirection,
+
+    "UNKNOWN"
+  );
+
+  assert.equal(
+    incident.scored,
+    false
+  );
+
+  assert.equal(
+    incident.reusedByV9,
+    false
+  );
+
+  const files: Record<string, string> =
+    incident.files;
+
+  assert.equal(
+    Object.keys(files).length,
+    547
+  );
+
+  verifyEighthInventory(files);
+
+  for (const row of V8_CLAUDE_AUDITS) {
+    assert(
+      Object.hasOwn(
+        files,
+
+        `audit/${row.hash}.json`
+      )
+    );
+  }
+
+  assert(
+    !Object.hasOwn(
+      files,
+
+      `audit/${V8_FAILED_REQUEST}.json`
+    )
+  );
+
+  const missing = {
+    ...files,
+  };
+
+  delete missing[
+    `audit/${V8_CLAUDE_AUDITS[0]!.hash}.json`
+  ];
+
+  assert.throws(() =>
+    verifyEighthInventory(missing)
+  );
+
+  const record = Object.keys(files).find(
+    k => k.startsWith("records/")
+  )!;
+
+  const h = record.split("/").at(-1)!
+    .replace(/\.json$/, "");
+
+  const forged = {
+    ...files,
+  };
+
+  forged[
+    record.replace(
+      h,
+
+      V8_FAILED_REQUEST
+    )
+  ] = files[record]!;
+
+  forged[
+    `audit/${V8_FAILED_REQUEST}.json`
+  ] = files[`audit/${h}.json`]!;
+
+  delete forged[record];
+
+  delete forged[`audit/${h}.json`];
+
+  assert.throws(
+    () => verifyEighthInventory(forged),
+
+    /V8_FAILED_REQUEST_PRESENT/
+  );
+
+  assert.equal(
+    V8_TRANSPORT_POLICY.version,
+
+    8
+  );
+
+  assert.equal(
+    TRANSPORT_POLICY.version,
+
+    9
+  );
+});
+
+test("v9 reconstructs v8 S06 and all nine persisted Claude identities", async () => {
+  const z = process.env.VB3D_REGISTRY_SHA256
+    ? load()
+    : generate(
+        process.env.VB3D_DEV_KEY!,
+
+        process.env.VB3D_DEV_RECEIPT!
+      );
+
+  const rows = [
+    {
+      caseId: "S06",
+
+      sampleId: 3,
+
+      hash: V8_FAILED_REQUEST,
+    },
+
+    ...V8_CLAUDE_AUDITS,
+  ];
+
+  assert.equal(
+    new Set(
+      rows.map(row => row.hash)
+    ).size,
+
+    10
+  );
+
+  for (const row of rows) {
+    const c = z.cases.find(
+      c => c.id === row.caseId
+    );
+
+    assert(c);
+
+    const received: LlmRequest[] = [];
+
+    await play(
+      c.id,
+
+      c.x,
+
+      "E",
+
+      row.sampleId,
+
+      async q => {
+        received.push(q);
+
+        return JSON.stringify(
+          answer("HOLD")
+        );
+      }
+    );
+
+    assert.equal(
+      received.length,
+      2
+    );
+
+    const first = received[0]!;
+
+    const blind = received[1]!;
+
+    assert.equal(
+      first.providerId,
+      "codex"
+    );
+
+    assert.equal(
+      blind.providerId,
+      "claude"
+    );
+
+    assert.equal(
+      blind.model,
+      B
+    );
+
+    assert.equal(
+      blind.purpose,
+
+      `vb3d-${row.caseId}-E-blind`
+    );
+
+    assert.equal(
+      blind.sampleId,
+
+      row.sampleId
+    );
+
+    assert.equal(
+      first.prompt,
+
+      blind.prompt
+    );
+
+    assert.deepEqual(
+      blind.params,
+
+      {
+        reasoningEffort: "max",
+      }
+    );
+
+    assert.equal(
+      computeRequestHash(blind),
+
+      row.hash
+    );
+
+    if (row.hash === V8_FAILED_REQUEST) {
+      assert.equal(
+        c.hard,
+        true
+      );
+
+      assert.equal(
+        Buffer.byteLength(
+          blind.prompt,
+
+          "utf8"
+        ),
+
+        29618
+      );
+    }
   }
 });

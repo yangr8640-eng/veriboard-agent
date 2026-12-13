@@ -15,9 +15,12 @@ import {
   assertTimingAudit,
   assertCliOutcome,
   singleClaudeCli,
+  readClaudeOutput,
+  assertClaudeOutput,
   type TimingAudit,
   type CliTiming,
   type ClaudeCliEvidence,
+  type ClaudeOutputEvidence,
 } from "../../packages/eco-engine/src/measurement-3d.ts";
 import {
   TRANSPORT_POLICY,
@@ -25,6 +28,8 @@ import {
   acceptTelemetry,
   assertNoExecution,
   classifyClaudeFailure,
+  claudeFailureDiagnostic,
+  publicErrorCode,
   ClaudeResultError,
   BeforeGenerationError,
   boundedTransport,
@@ -82,6 +87,7 @@ export type Audit = TimingAudit & {
   toolEvents: number;
 
   cli: ClaudeCliEvidence | null;
+  claudeOutput: ClaudeOutputEvidence | null;
 
   usage: Record<string, number>;
 
@@ -529,6 +535,25 @@ export function decodeEvents(
 
   clean(text);
 
+  // 此时模型身份、终态、会话、权限、
+  // 工具活动和五项主用量字段都已通过验证。
+  //
+  // 单轮与多轮路径使用同一套双轨校验。
+  const claudeOutput =
+    p === "claude"
+      ? readClaudeOutput(
+          usage.output,
+
+          last.modelUsage[B].outputTokens
+        )
+      : null;
+
+  assertClaudeOutput(
+    p,
+    usage.output,
+    claudeOutput
+  );
+
   const decoded = {
     rawText: text,
 
@@ -538,6 +563,8 @@ export function decodeEvents(
     finish,
     cli,
     exitCode,
+
+    claudeOutput,
 
     actualModel: p === "codex" ? A : B,
 
@@ -583,6 +610,14 @@ export function verifyExecution(
     cfg.provider,
     rawText,
     audit
+  );
+
+  assertClaudeOutput(
+    cfg.provider,
+
+    audit.usage?.output,
+
+    audit.claudeOutput
   );
 
   assertTimingAudit(
@@ -712,6 +747,9 @@ export function makeExecutionAudit(
     toolEvents: 0,
 
     cli: decoded.cli,
+
+    claudeOutput:
+      decoded.claudeOutput,
 
     usage: decoded.usage,
 
@@ -1086,13 +1124,66 @@ export function strictProvider(
           if (e instanceof ClaudeResultError) {
             console.error(JSON.stringify({
               event: "CLAUDE_TERMINAL_FAILURE",
+
               provider: cfg.provider,
+
               requestHash,
 
               diagnostic: e.diagnostic,
 
               timing: r.timing,
             }));
+          } else if (cfg.provider === "claude") {
+            const code = publicErrorCode(e);
+
+            if (
+              code.startsWith("CLAUDE_OUTPUT_USAGE_") ||
+              code === "CLAUDE_THINKING_USAGE_MISMATCH"
+            ) {
+              // 已经成功解析过 JSONL，只在错误路径重建
+              // 纯数值诊断。禁止输出原始失败事件。
+              try {
+                const events = r.stdout
+                  .split(/\r?\n/)
+                  .filter(line => line.trim())
+                  .map(line =>
+                    JSON.parse(line) as Record<
+                      string,
+                      unknown
+                    >
+                  );
+
+                const diagnostic =
+                  claudeFailureDiagnostic(
+                    events,
+                    r.exit
+                  );
+
+                console.error(JSON.stringify({
+                  event:
+                    "CLAUDE_USAGE_ACCOUNTING_FAILURE",
+
+                  provider: cfg.provider,
+
+                  requestHash,
+                  code,
+
+                  outputAccounting:
+                    diagnostic.outputAccounting,
+
+                  usage:
+                    diagnostic.usage,
+
+                  internalApiRetries:
+                    diagnostic.internalApiRetries,
+
+                  timing:
+                    r.timing,
+                }));
+              } catch {
+                // 诊断生成异常不能覆盖原始失败原因。
+              }
+            }
           }
 
           throw e;

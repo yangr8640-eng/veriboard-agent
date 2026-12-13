@@ -29,6 +29,9 @@ import {
   emptyClaudeTurns,
   mergeClaudeTurns,
   assertClaudeTurnTotals,
+  emptyClaudeOutputTotals,
+  mergeClaudeOutput,
+  assertClaudeOutputTotals,
   type Study,
 } from "../../packages/eco-engine/src/measurement-3d.ts";
 import { checkFrozenCode } from "../../scripts/3c/frozen-code.ts";
@@ -99,13 +102,13 @@ function preflight(
     assert.notEqual(
       protocol,
       parent.protocol,
-      "V8_PROTOCOL_REQUIRED"
+      "V9_PROTOCOL_REQUIRED"
     );
 
     assert.notEqual(
       registry,
       parent.registry,
-      "V8_REGISTRY_REQUIRED"
+      "V9_REGISTRY_REQUIRED"
     );
 
     git("merge-base", "--is-ancestor", parent.protocol, protocol);
@@ -137,7 +140,7 @@ function preflight(
         fileURLToPath(new URL(k, import.meta.url))
       ).replaceAll("\\", "/")
     ),
-    ...Array.from({ length: 8 }, (_, i) => [
+    ...Array.from({ length: 9 }, (_, i) => [
       `fixtures/ablation-3d/v${i + 1}/registry.json`,
       `fixtures/ablation-3d/v${i + 1}/registry.sha256`,
     ]).flat(),
@@ -208,7 +211,7 @@ export class TruncationLedger {
     prompt: string,
     rawText: string
   ): void {
-    assert(!this.entries.has(hash), "V8_DUPLICATE_TRUNCATION");
+    assert(!this.entries.has(hash), "V9_DUPLICATE_TRUNCATION");
 
     this.entries.set(hash, {
       outputChars: [...rawText].length,
@@ -232,7 +235,7 @@ export class TruncationLedger {
           i === 1 &&
           result.drafts[i] === null &&
           !seen.has(call.hash),
-          "V8_TRUNCATION_BINDING"
+          "V9_TRUNCATION_BINDING"
         );
 
         call.outputChars = real.outputChars;
@@ -244,7 +247,7 @@ export class TruncationLedger {
     assert.equal(
       seen.size,
       this.entries.size,
-      "V8_TRUNCATION_UNACCOUNTED"
+      "V9_TRUNCATION_UNACCOUNTED"
     );
 
     return [...seen].sort();
@@ -273,7 +276,7 @@ export function candidateForPlay(
   assert(
     q.providerId === "claude" &&
     /^vb3d-[FRS]0[1-8]-E-blind$/.test(q.purpose),
-    "V8_INVALIDATED_SCOPE"
+    "V9_INVALIDATED_SCOPE"
   );
 
   assert(
@@ -282,14 +285,14 @@ export function candidateForPlay(
       audit.cli.cliTurns > 1 ||
       audit.cli.terminal === "max_tokens"
     ),
-    "V8_INVALIDATED_EVIDENCE"
+    "V9_INVALIDATED_EVIDENCE"
   );
 
   if (audit.telemetry.zeroTextTruncations === 1) {
     assert.equal(
       rawText,
       "",
-      "V8_ZERO_TEXT_CACHE_DRIFT"
+      "V9_ZERO_TEXT_CACHE_DRIFT"
     );
   }
 
@@ -331,6 +334,8 @@ export async function batch(
 
   const transport = emptyTransport();
   const claudeTurns = emptyClaudeTurns();
+  const claudeOutput =
+    emptyClaudeOutputTotals();
 
   const usage = {
     codex: { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 },
@@ -486,13 +491,25 @@ export async function batch(
       if (p === "claude") {
         assert(
           audit.cli,
-          "V8_CLAUDE_CLI_MISSING"
+          "V9_CLAUDE_CLI_MISSING"
         );
 
         mergeClaudeTurns(
           claudeTurns,
+
           audit.cli,
+
           audit.usage
+        );
+
+        mergeClaudeOutput(
+          claudeOutput,
+
+          audit.usage.output,
+
+          audit.claudeOutput,
+
+          audit.cli.cliTurns
         );
       }
 
@@ -514,7 +531,7 @@ export async function batch(
         assert(
           Number.isSafeInteger(telemetry[p][k]) &&
           telemetry[p][k] >= 0,
-          "V8_TELEMETRY_OVERFLOW"
+          "V9_TELEMETRY_OVERFLOW"
         );
       }
 
@@ -559,6 +576,21 @@ export async function batch(
           stdoutChunks:
             audit.timing.stdoutChunks,
           finish: audit.finish,
+          ...(audit.claudeOutput
+            ? {
+                usageOutputTokens:
+                  audit.claudeOutput
+                    .usageOutputTokens,
+
+                modelUsageOutputTokens:
+                  audit.claudeOutput
+                    .modelUsageOutputTokens,
+
+                outputDeltaTokens:
+                  audit.claudeOutput
+                    .deltaTokens,
+              }
+            : {}),
           exitCode: audit.exitCode,
 
           ...(audit.cli
@@ -659,10 +691,32 @@ export async function batch(
     72
   );
 
+  assertClaudeOutputTotals(
+    claudeOutput,
+
+    72,
+
+    usage.claude.output
+  );
+
+  const singles =
+    claudeTurns.singleEnd +
+    claudeTurns.singleLimit;
+
+  assert(
+    claudeOutput.singleGapRequests <=
+      singles &&
+
+    claudeOutput.multiGapRequests <=
+      72 - singles,
+
+    "V9_OUTPUT_TURN_SCOPE"
+  );
+
   assert.equal(
     claudeTurns.invalidated,
     truncatedHashes.length,
-    "V8_INVALIDATED_LEDGER_DRIFT"
+    "V9_INVALIDATED_LEDGER_DRIFT"
   );
 
   assert(
@@ -670,7 +724,7 @@ export async function batch(
       usage.claude.output &&
     claudeTurns.multiTurnReasoningTokens <=
       usage.claude.reasoning,
-    "V8_MULTITURN_USAGE"
+    "V9_MULTITURN_USAGE"
   );
 
   assertTransportTotals(transport);
@@ -696,20 +750,20 @@ export async function batch(
     telemetry.codex.thinking === 0 &&
     telemetry.codex.rateLimit === 0 &&
     telemetry.codex.zeroTextTruncations === 0,
-    "V8_CODEX_TELEMETRY_SCOPE"
+    "V9_CODEX_TELEMETRY_SCOPE"
   );
 
   assert(
     telemetry.claude.noticeErrors === 0 &&
     telemetry.claude.noticeWarnings === 0,
-    "V8_CLAUDE_TELEMETRY_SCOPE"
+    "V9_CLAUDE_TELEMETRY_SCOPE"
   );
 
   assert(
     telemetry.claude.zeroTextTruncations <=
       truncatedHashes.length &&
     truncatedHashes.length <= 72,
-    "V8_TRUNCATION_TOTAL"
+    "V9_TRUNCATION_TOTAL"
   );
 
   codexStreamUpdates(telemetry.codex);
@@ -717,12 +771,12 @@ export async function batch(
   for (const p of ["codex", "claude"] as const) {
     const peak = timingPeaks[p];
 
-    assert(peak.elapsedMs < TIMEOUT_MS, "V8_TIMING_PEAK_WALL");
+    assert(peak.elapsedMs < TIMEOUT_MS, "V9_TIMING_PEAK_WALL");
 
     assert(
       peak.maxSilenceMs <
         TRANSPORT_POLICY.idleTimeoutMs[p],
-      "V8_TIMING_PEAK_IDLE"
+      "V9_TIMING_PEAK_IDLE"
     );
   }
 
@@ -736,6 +790,7 @@ export async function batch(
     truncatedHashes,
     timingPeaks,
     claudeTurns,
+    claudeOutput,
   };
 }
 
@@ -791,7 +846,7 @@ async function main() {
     const runId = randomUUID();
     put(start, {
       version: 1,
-      batch: "v8",
+      batch: "v9",
 
       parentAbortedRuns:
         PARENTS.map(p => p.runId),
@@ -832,7 +887,7 @@ async function main() {
     typeof info.runId === "string" &&
     /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
       .test(info.runId),
-    "V8_START_IDENTITY"
+    "V9_START_IDENTITY"
   );
 
   const parentRuns: string[] =
@@ -842,7 +897,7 @@ async function main() {
     PARENTS.map(p => p.registry);
 
   assert(
-    info.batch === "v8" &&
+    info.batch === "v9" &&
     !parentRuns.includes(info.runId) &&
     !parentRegistries.includes(registry) &&
     info.timeoutMs === TIMEOUT_MS &&
@@ -857,7 +912,7 @@ async function main() {
   assert.deepEqual(
     info.idleTimeoutMs,
     TRANSPORT_POLICY.idleTimeoutMs,
-    "V8_IDLE_TIMEOUT_DRIFT"
+    "V9_IDLE_TIMEOUT_DRIFT"
   );
 
   assert.deepEqual(
@@ -921,6 +976,13 @@ async function main() {
       first.claudeTurns,
       "LIVE_REPLAY_CLAUDE_TURNS_DRIFT"
     );
+    assert.deepEqual(
+      check.claudeOutput,
+
+      first.claudeOutput,
+
+      "LIVE_REPLAY_CLAUDE_OUTPUT_DRIFT"
+    );
   }
   const { ledger: trials, stats } = await summarize(cs, first.zs);
   if (live) put(ledger, trials);
@@ -937,7 +999,7 @@ async function main() {
     registry,
     files,
     recording: {
-      batch: "v8",
+      batch: "v9",
 
       effort: EFFORT,
 
@@ -954,6 +1016,7 @@ async function main() {
       usage: first.usage,
       transport: first.transport,
       claudeTurns: first.claudeTurns,
+      claudeOutput: first.claudeOutput,
 
       truncatedHashes: first.truncatedHashes,
 
@@ -978,7 +1041,7 @@ async function main() {
   writeFileSync(join(out, "report.md"), md + "\n");
   console.log(JSON.stringify({
     verified: true,
-    batch: "v8",
+    batch: "v9",
     runId: info.runId,
     ...first.counts,
     effort: EFFORT,
@@ -993,6 +1056,7 @@ async function main() {
     usage: first.usage,
     transport: first.transport,
     claudeTurns: first.claudeTurns,
+    claudeOutput: first.claudeOutput,
     logicalRequests: 336,
     outerAttempts: 336 + first.transport.retries,
     streamAffectedRequests:
@@ -1052,7 +1116,7 @@ if (
   await main().catch(e => {
     console.error(JSON.stringify({
       verified: false,
-      batch: "v8",
+      batch: "v9",
       code: publicErrorCode(e),
     }));
 
