@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 export const repo = fileURLToPath(
     new URL("../../../", import.meta.url)
   ),
-  cache = resolve(repo, "fixtures/ablation-3d-llm-cache/v6"),
+  cache = resolve(repo, "fixtures/ablation-3d-llm-cache/v7"),
   hash = (b: Uint8Array | string) =>
     createHash("sha256").update(b).digest("hex");
 
@@ -190,6 +190,510 @@ export const V6_TRANSPORT_POLICY = Object.freeze({
   idleRefresh: "nonempty_stdout_bytes",
 } as const);
 
+export const V7_TRANSPORT_POLICY = Object.freeze({
+  ...V6_TRANSPORT_POLICY,
+
+  version: 7,
+
+  retryDelaysMs: Object.freeze([
+    30_000,
+    90_000,
+    180_000,
+  ]),
+
+  gatewayTimeoutMs: 30_000_000,
+
+  claudeTransientStatuses: Object.freeze([
+    null,
+    408,
+    429,
+    500,
+    502,
+    503,
+    504,
+    529,
+  ] as const),
+
+  claudeExhaustionRetries: 10,
+
+  claudeStreamRetryPolicy:
+    "exhausted_no_visible_text_thinking_only",
+
+  claudeNullStatusPolicy:
+    "explicit_null_with_exhaustion_only",
+
+  retryAccounting:
+    "separate_discarded_native_usage",
+
+  resumePolicy: "forbidden",
+} as const);
+
+export type RetryStatus =
+  (typeof V7_TRANSPORT_POLICY.claudeTransientStatuses)[number];
+
+export function isRetryStatus(
+  value: unknown
+): value is RetryStatus {
+  return V7_TRANSPORT_POLICY
+    .claudeTransientStatuses
+    .some(status => status === value);
+}
+
+export interface RetryPulse {
+  attempt: number;
+  maxRetries: number;
+  status: RetryStatus;
+}
+
+export interface ClaudeRetryProof {
+  reason:
+    | "CLAUDE_PREGEN_TRANSIENT"
+    | "CLAUDE_TRANSPORT_STREAM_LOST";
+
+  exitCode: 1;
+  stopReason: "stop_sequence";
+
+  status: RetryStatus;
+
+  internalApiRetries: number;
+  retryTrace: RetryPulse[];
+
+  retriesAfterProgress: number;
+
+  modelUsage: "empty" | "requested";
+
+  resultBinding: "empty" | "synthetic_echo";
+
+  syntheticMessages: number;
+
+  realTextBlocks: 0;
+
+  discardedThinkingEvents: number;
+  discardedThinkingBlocks: number;
+
+  discardedInputTokens: number;
+  discardedOutputTokens: number;
+  discardedReasoningTokens: number;
+  discardedCacheReadTokens: number;
+  discardedCacheWriteTokens: number;
+}
+
+export interface SpawnRetryProof {
+  reason: "SPAWN_RESOURCE_UNAVAILABLE";
+  internalApiRetries: 0;
+}
+
+export type RetryProof =
+  | SpawnRetryProof
+  | ClaudeRetryProof;
+
+export type RetryEvidence = RetryProof & {
+  delayMs: number;
+  attemptMs: number;
+};
+
+export const DISCARDED_FIELDS = Object.freeze([
+  "discardedThinkingEvents",
+  "discardedThinkingBlocks",
+  "discardedInputTokens",
+  "discardedOutputTokens",
+  "discardedReasoningTokens",
+  "discardedCacheReadTokens",
+  "discardedCacheWriteTokens",
+] as const);
+
+function validCount(n: unknown): n is number {
+  return (
+    typeof n === "number" &&
+    Number.isSafeInteger(n) &&
+    n >= 0
+  );
+}
+
+function exactFields(
+  x: object,
+  expected: readonly string[]
+): void {
+  assert.deepEqual(
+    Object.keys(x).sort(),
+    [...expected].sort(),
+    "TRANSPORT_EVIDENCE_FIELDS"
+  );
+}
+
+export function hasExhaustedRetries(
+  trace: readonly RetryPulse[],
+  retriesAfterProgress: number
+): boolean {
+  const n = V7_TRANSPORT_POLICY.claudeExhaustionRetries;
+
+  return (
+    trace.length >= n &&
+    retriesAfterProgress >= n &&
+    trace.slice(-n).every((x, i) =>
+      x.attempt === i + 1 &&
+      x.maxRetries === n &&
+      isRetryStatus(x.status)
+    )
+  );
+}
+
+export function assertRetryProof(
+  proof: RetryProof,
+  provider: Provider3D
+): void {
+  assert(
+    proof &&
+    typeof proof === "object" &&
+    !Array.isArray(proof),
+    "TRANSPORT_EVIDENCE_SCHEMA"
+  );
+
+  if (proof.reason === "SPAWN_RESOURCE_UNAVAILABLE") {
+    exactFields(proof, [
+      "reason",
+      "internalApiRetries",
+    ]);
+
+    assert.equal(
+      proof.internalApiRetries,
+      0,
+      "TRANSPORT_SPAWN_COUNTER"
+    );
+
+    return;
+  }
+
+  assert.equal(
+    provider,
+    "claude",
+    "TRANSPORT_PROVIDER_MISMATCH"
+  );
+
+  assert(
+    proof.reason === "CLAUDE_PREGEN_TRANSIENT" ||
+    proof.reason === "CLAUDE_TRANSPORT_STREAM_LOST",
+    "TRANSPORT_RETRY_REASON"
+  );
+
+  exactFields(proof, [
+    "reason",
+    "exitCode",
+    "stopReason",
+    "status",
+    "internalApiRetries",
+    "retryTrace",
+    "retriesAfterProgress",
+    "modelUsage",
+    "resultBinding",
+    "syntheticMessages",
+    "realTextBlocks",
+    ...DISCARDED_FIELDS,
+  ]);
+
+  assert(
+    proof.exitCode === 1 &&
+    proof.stopReason === "stop_sequence" &&
+    proof.realTextBlocks === 0 &&
+    isRetryStatus(proof.status),
+    "TRANSPORT_TERMINAL_PROOF"
+  );
+
+  assert(
+    proof.modelUsage === "empty" ||
+    proof.modelUsage === "requested",
+    "TRANSPORT_MODEL_USAGE"
+  );
+
+  assert(
+    proof.resultBinding === "empty" ||
+    proof.resultBinding === "synthetic_echo",
+    "TRANSPORT_RESULT_BINDING"
+  );
+
+  assert(
+    validCount(proof.syntheticMessages) &&
+    proof.syntheticMessages <= 1 &&
+    (
+      proof.resultBinding !== "synthetic_echo" ||
+      proof.syntheticMessages === 1
+    ),
+    "TRANSPORT_SYNTHETIC_COUNT"
+  );
+
+  assert(
+    validCount(proof.internalApiRetries) &&
+    Array.isArray(proof.retryTrace) &&
+    proof.retryTrace.length === proof.internalApiRetries &&
+    validCount(proof.retriesAfterProgress) &&
+    proof.retriesAfterProgress <= proof.internalApiRetries,
+    "TRANSPORT_RETRY_COUNTER"
+  );
+
+  for (const [i, pulse] of proof.retryTrace.entries()) {
+    assert(
+      pulse &&
+      typeof pulse === "object" &&
+      !Array.isArray(pulse),
+      "TRANSPORT_PULSE_SCHEMA"
+    );
+
+    exactFields(pulse, [
+      "attempt",
+      "maxRetries",
+      "status",
+    ]);
+
+    assert(
+      validCount(pulse.attempt) &&
+      pulse.attempt >= 1 &&
+      pulse.maxRetries ===
+        V7_TRANSPORT_POLICY.claudeExhaustionRetries &&
+      pulse.attempt <= pulse.maxRetries &&
+      isRetryStatus(pulse.status),
+      "TRANSPORT_PULSE_VALUE"
+    );
+
+    if (i === 0) {
+      assert.equal(
+        pulse.attempt,
+        1,
+        "TRANSPORT_PULSE_START"
+      );
+    } else {
+      const previous = proof.retryTrace[i - 1]!;
+
+      assert(
+        pulse.attempt === 1 ||
+        pulse.attempt === previous.attempt + 1,
+        "TRANSPORT_PULSE_ORDER"
+      );
+    }
+  }
+
+  for (const k of DISCARDED_FIELDS) {
+    assert(
+      validCount(proof[k]),
+      "TRANSPORT_DISCARDED_USAGE"
+    );
+  }
+
+  // 任何无法由思考解释的输出均视为潜在真实回答。
+  assert.equal(
+    proof.discardedOutputTokens,
+    proof.discardedReasoningTokens,
+    "TRANSPORT_VISIBLE_OUTPUT_RISK"
+  );
+
+  const zeroObserved = DISCARDED_FIELDS.every(
+    k => proof[k] === 0
+  );
+
+  const exhausted = hasExhaustedRetries(
+    proof.retryTrace,
+    proof.retriesAfterProgress
+  );
+
+  if (proof.status === null) {
+    assert(
+      exhausted,
+      "TRANSPORT_NULL_STATUS_UNPROVEN"
+    );
+  }
+
+  if (proof.reason === "CLAUDE_PREGEN_TRANSIENT") {
+    assert(
+      zeroObserved &&
+      proof.modelUsage === "empty" &&
+      proof.retriesAfterProgress ===
+        proof.internalApiRetries,
+      "TRANSPORT_PREGEN_PROOF"
+    );
+
+    return;
+  }
+
+  assert(
+    !zeroObserved &&
+    exhausted,
+    "TRANSPORT_STREAM_LOSS_PROOF"
+  );
+}
+
+export function validateRetries(
+  records: readonly RetryEvidence[],
+  provider: Provider3D
+): void {
+  const delays = V7_TRANSPORT_POLICY.retryDelaysMs;
+
+  assert(
+    Array.isArray(records) &&
+    records.length <= delays.length,
+    "TRANSPORT_RETRY_LIMIT"
+  );
+
+  for (let i = 0; i < records.length; i++) {
+    const row = records[i]!;
+
+    assert(
+      row &&
+      typeof row === "object" &&
+      !Array.isArray(row),
+      "TRANSPORT_RETRY_SCHEMA"
+    );
+
+    const {
+      delayMs,
+      attemptMs,
+      ...proof
+    } = row;
+
+    assert.equal(
+      delayMs,
+      delays[i],
+      "TRANSPORT_RETRY_DELAY"
+    );
+
+    assert(
+      validCount(attemptMs),
+      "TRANSPORT_ATTEMPT_DURATION"
+    );
+
+    assertRetryProof(proof, provider);
+  }
+}
+
+export function emptyTransport() {
+  return {
+    retries: 0,
+    retryApiEvents: 0,
+
+    codexRetries: 0,
+    claudeRetries: 0,
+
+    spawnRetries: 0,
+    preGenerationRetries: 0,
+    streamLostRetries: 0,
+
+    streamAffectedRequests: 0,
+
+    nullStatusRetries: 0,
+
+    backoffMs: 0,
+    discardedAttemptMs: 0,
+
+    discardedThinkingEvents: 0,
+    discardedThinkingBlocks: 0,
+
+    discardedInputTokens: 0,
+    discardedOutputTokens: 0,
+    discardedReasoningTokens: 0,
+
+    discardedCacheReadTokens: 0,
+    discardedCacheWriteTokens: 0,
+  };
+}
+
+export type TransportTotals =
+  ReturnType<typeof emptyTransport>;
+
+export function assertTransportTotals(
+  t: TransportTotals
+): void {
+  exactFields(t, Object.keys(emptyTransport()));
+
+  assert(
+    Object.values(t).every(validCount),
+    "TRANSPORT_TOTAL_INVALID"
+  );
+
+  assert.equal(
+    t.codexRetries + t.claudeRetries,
+    t.retries,
+    "TRANSPORT_PROVIDER_TOTAL"
+  );
+
+  assert.equal(
+    t.spawnRetries +
+      t.preGenerationRetries +
+      t.streamLostRetries,
+    t.retries,
+    "TRANSPORT_REASON_TOTAL"
+  );
+
+  const limit =
+    V7_TRANSPORT_POLICY.retryDelaysMs.length;
+
+  assert(
+    t.retries <= 336 * limit &&
+    t.codexRetries <= 264 * limit &&
+    t.claudeRetries <= 72 * limit &&
+    t.streamAffectedRequests <= 72 &&
+    t.streamAffectedRequests <= t.streamLostRetries &&
+    t.nullStatusRetries <=
+      t.preGenerationRetries + t.streamLostRetries,
+    "TRANSPORT_TOTAL_BOUND"
+  );
+
+  assert.equal(
+    t.discardedOutputTokens,
+    t.discardedReasoningTokens,
+    "TRANSPORT_DISCARDED_OUTPUT"
+  );
+}
+
+export function mergeTransport(
+  t: TransportTotals,
+  provider: Provider3D,
+  records: readonly RetryEvidence[]
+): void {
+  validateRetries(records, provider);
+
+  let streamAffected = false;
+
+  for (const row of records) {
+    t.retries++;
+
+    if (provider === "codex") {
+      t.codexRetries++;
+    } else {
+      t.claudeRetries++;
+    }
+
+    t.retryApiEvents += row.internalApiRetries;
+
+    t.backoffMs += row.delayMs;
+
+    t.discardedAttemptMs += row.attemptMs;
+
+    if (row.reason === "SPAWN_RESOURCE_UNAVAILABLE") {
+      t.spawnRetries++;
+      continue;
+    }
+
+    if (row.reason === "CLAUDE_PREGEN_TRANSIENT") {
+      t.preGenerationRetries++;
+    } else {
+      t.streamLostRetries++;
+      streamAffected = true;
+    }
+
+    if (row.status === null) {
+      t.nullStatusRetries++;
+    }
+
+    for (const k of DISCARDED_FIELDS) {
+      t[k] += row[k];
+    }
+  }
+
+  if (streamAffected) {
+    t.streamAffectedRequests++;
+  }
+
+  assertTransportTotals(t);
+}
+
 export interface CliTiming {
   elapsedMs: number;
   maxSilenceMs: number;
@@ -207,9 +711,12 @@ export interface TimingAudit {
 
 export function assertTimingAudit(
   provider: Provider3D,
-  a: TimingAudit
+  a: TimingAudit,
+  policy:
+    | typeof V6_TRANSPORT_POLICY
+    | typeof V7_TRANSPORT_POLICY =
+      V7_TRANSPORT_POLICY
 ): void {
-  const policy = V6_TRANSPORT_POLICY;
 
   assert(
     a.timeoutMs === policy.timeoutMs &&
@@ -296,8 +803,8 @@ export function mergeTiming(
   );
 }
 
-export interface RecordingV6 {
-  batch: "v6";
+export interface RecordingV7 {
+  batch: "v7";
 
   effort: {
     codex: "ultra";
@@ -318,12 +825,7 @@ export interface RecordingV6 {
     TelemetryCounts
   >;
 
-  transport: {
-    retries: number;
-    retryApiEvents: number;
-    codexRetries: number;
-    claudeRetries: number;
-  };
+  transport: TransportTotals;
 
   truncatedHashes: string[];
 
@@ -339,7 +841,7 @@ export interface RecordingV6 {
 
 export type Study = {
   version: 1;
-  recording?: RecordingV6;
+  recording?: RecordingV7;
   protocol: string;
   registry: string;
   files: Record<string, string>;
@@ -384,7 +886,7 @@ export function inventory(dir: string) {
 export function verifyRecordedTelemetry(
   dir: string,
   files: Record<string, string>,
-  rec: RecordingV6
+  rec: RecordingV7
 ): void {
   const timingPeaks = emptyTimingPeaks();
 
@@ -427,10 +929,7 @@ export function verifyRecordedTelemetry(
   const audited = new Set<string>();
   const truncated: string[] = [];
 
-  let retries = 0;
-  let retryApiEvents = 0;
-  let codexRetries = 0;
-  let claudeRetries = 0;
+  const transport = emptyTransport();
 
   for (const path of Object.keys(files)) {
     if (!path.startsWith("records/")) continue;
@@ -595,55 +1094,21 @@ export function verifyRecordedTelemetry(
 
     assert(
       Array.isArray(a.retries) &&
-      a.retries.length <= 2 &&
       a.transportRetries === a.retries.length,
       "PUBLISHED_RETRY_SCHEMA"
     );
 
-    for (const [i, item] of a.retries.entries()) {
-      assert.equal(
-        item.delayMs,
-        [5000, 15000][i],
-        "PUBLISHED_RETRY_DELAY"
-      );
-
-      assert(
-        Number.isSafeInteger(item.internalApiRetries) &&
-        item.internalApiRetries >= 0,
-        "PUBLISHED_RETRY_COUNTER"
-      );
-
-      assert(
-        item.reason === "SPAWN_RESOURCE_UNAVAILABLE" ||
-        (
-          p === "claude" &&
-          ["CLAUDE_PREGEN_429", "CLAUDE_PREGEN_529"]
-            .includes(item.reason)
-        ),
-        "PUBLISHED_RETRY_REASON"
-      );
-
-      if (item.reason === "SPAWN_RESOURCE_UNAVAILABLE") {
-        assert.equal(item.internalApiRetries, 0);
-      }
-
-      retryApiEvents += item.internalApiRetries;
-
-      assert(
-        Number.isSafeInteger(retryApiEvents),
-        "PUBLISHED_RETRY_OVERFLOW"
-      );
-    }
-
-    retries += a.transportRetries;
+    mergeTransport(
+      transport,
+      p,
+      a.retries
+    );
 
     if (p === "codex") {
       assert.equal(
         a.identity,
         "explicit_cli_model_not_echoed"
       );
-
-      codexRetries += a.transportRetries;
     } else {
       assert.equal(
         a.identity,
@@ -661,8 +1126,6 @@ export function verifyRecordedTelemetry(
           "PUBLISHED_ZERO_TEXT_RESPONSE"
         );
       }
-
-      claudeRetries += a.transportRetries;
     }
 
     counts[p]++;
@@ -688,13 +1151,10 @@ export function verifyRecordedTelemetry(
     "PUBLISHED_USAGE_DRIFT"
   );
 
+  assertTransportTotals(transport);
+
   assert.deepEqual(
-    {
-      retries,
-      retryApiEvents,
-      codexRetries,
-      claudeRetries,
-    },
+    transport,
     rec.transport,
     "PUBLISHED_TRANSPORT_DRIFT"
   );
@@ -718,13 +1178,13 @@ export function verifyRecordedTelemetry(
 
   assert.deepEqual(
     rec.idleTimeoutMs,
-    V6_TRANSPORT_POLICY.idleTimeoutMs,
+    V7_TRANSPORT_POLICY.idleTimeoutMs,
     "PUBLISHED_IDLE_POLICY"
   );
 
   assert.equal(
     rec.gatewayTimeoutMs,
-    V6_TRANSPORT_POLICY.gatewayTimeoutMs,
+    V7_TRANSPORT_POLICY.gatewayTimeoutMs,
     "PUBLISHED_GATEWAY_TIMEOUT"
   );
 
@@ -736,7 +1196,7 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
   if (!existsSync(lock) && !existsSync(dir) && !pin) return null;
   const expected =
     pin ??
-    execFileSync("git", ["--no-replace-objects", "show", "HEAD:fixtures/ablation-3d-llm-cache/v6.sha256"], {
+    execFileSync("git", ["--no-replace-objects", "show", "HEAD:fixtures/ablation-3d-llm-cache/v7.sha256"], {
       cwd: repo,
       windowsHide: true,
       encoding: "utf8",
@@ -762,25 +1222,25 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
 
   assert(
     rec &&
-    rec.batch === "v6" &&
-    rec.timeoutMs === V6_TRANSPORT_POLICY.timeoutMs &&
+    rec.batch === "v7" &&
+    rec.timeoutMs === V7_TRANSPORT_POLICY.timeoutMs &&
     rec.gatewayTimeoutMs ===
-      V6_TRANSPORT_POLICY.gatewayTimeoutMs &&
-    rec.claudeLimit === V6_TRANSPORT_POLICY.claudeLimit &&
+      V7_TRANSPORT_POLICY.gatewayTimeoutMs &&
+    rec.claudeLimit === V7_TRANSPORT_POLICY.claudeLimit &&
     rec.logicalRequests === 336,
-    "V6_RECORDING_REQUIRED"
+    "V7_RECORDING_REQUIRED"
   );
 
   assert.deepEqual(
     rec.effort,
     { codex: "ultra", claude: "max" },
-    "V6_EFFORT_REQUIRED"
+    "V7_EFFORT_REQUIRED"
   );
 
   assert.deepEqual(
     rec.idleTimeoutMs,
-    V6_TRANSPORT_POLICY.idleTimeoutMs,
-    "V6_IDLE_POLICY_REQUIRED"
+    V7_TRANSPORT_POLICY.idleTimeoutMs,
+    "V7_IDLE_POLICY_REQUIRED"
   );
 
   const start = JSON.parse(
@@ -793,6 +1253,7 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
     "4c361507-7186-4404-974b-2137e2183c2c",
     "6f8e01c9-5deb-40b2-b08b-baa0c0f28c09",
     "914d734f-f45f-4aea-ac7c-fd63f52a815c",
+    "f54b5ef3-8e6b-48c8-a849-66ca86d2402f",
   ];
 
   const parentRegistries = [
@@ -801,11 +1262,12 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
     "2a95e900df7d33c004fe8bd7cfa4e473d3288e489c73feac508933f773999744",
     "128725baa3f04f5c5dde2eb84fc1b8be319472f05bae664abd381a142f033433",
     "90e95995ed0adac703a07c46f8c4d743c5e5664c446e2310187552332bf11888",
+    "fc4fb1f4497875310f04e4211ebdf0a870574ac7d0f04e631f540d814e412575",
   ];
 
   assert(
     start.version === 1 &&
-    start.batch === "v6" &&
+    start.batch === "v7" &&
     start.protocol === s.protocol &&
     start.registry === s.registry &&
     start.timeoutMs === rec.timeoutMs &&
@@ -817,14 +1279,14 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
     !parentRegistries.includes(start.registry) &&
     Number.isInteger(start.concurrency) &&
     start.concurrency >= 1 &&
-    start.concurrency <= V6_TRANSPORT_POLICY.globalLimit &&
+    start.concurrency <= V7_TRANSPORT_POLICY.globalLimit &&
     Number.isFinite(Date.parse(start.startedAt)),
     "PUBLISHED_START_MISMATCH"
   );
 
   assert.deepEqual(
     start.transportPolicy,
-    V6_TRANSPORT_POLICY,
+    V7_TRANSPORT_POLICY,
     "PUBLISHED_TRANSPORT_POLICY"
   );
 
@@ -868,8 +1330,9 @@ export function published(pin = process.env.VB3D_CACHE_SHA256, dir = cache): Stu
     );
   }
 
+  assertTransportTotals(rec.transport);
+
   assert(
-    rec.transport.retries <= 672 &&
     Array.isArray(rec.truncatedHashes) &&
     rec.truncatedHashes.length <= 72 &&
     new Set(rec.truncatedHashes).size ===
@@ -934,7 +1397,7 @@ export function render3D(s: Study | null) {
     "冻结真实 JLCEDA Pro 快照上的结构化决策、诊断与 ECO 提案评测，不是实际执行后的成板率。",
     "24 个预登记场景，三个业务域各 8 例；模型组每例三次独立调用试次。按业务域分层、场景级配对 Bootstrap 100000 次，95% 百分位区间；NA 表示不适用或分母为零。共享母板的场景不代表独立实物。",
     "A 仅评价原生门禁；C 为生产 off 路径；C_rules 为补充规则提取器。R/S 契约组采用确定性候选一致性仲裁，不自动补入答案。",
-    "v6 推理配置为 Codex gpt-6.3-astra (ultra) × Claude claude-opus-5-5 (max)。两端档位均通过 CLI 参数显式指定，并绑定请求 SHA-256 和审计记录。事件流不回显推理档位。Codex 型号采用 CLI 指定值，Claude 型号经 init、assistant、modelUsage 三处运行时核验。",
+    "v7 推理配置为 Codex gpt-6.3-astra (ultra) × Claude claude-opus-5-5 (max)。两端档位均通过 CLI 参数显式指定，并绑定请求 SHA-256 和审计记录。事件流不回显推理档位。Codex 型号采用 CLI 指定值，Claude 型号经 init、assistant、modelUsage 三处运行时核验。",
     `Hard-8 估算预算达标 ${met}/24，E=${total("E")}，D_self=${total("D_self")}。${met === 24 ? "全部配对达到预登记估算预算。" : "存在预算不足的配对，不作全组等预算结论。"}估算为各次输入输出 UTF-8 字节数分别除以 3 向上取整，不是计费 Token。`,
     `E-D_self 表示异构独立盲审与单模型双轮自审的架构联合效应。协议 ${s.protocol}，注册表 ${s.registry}。`,
   ];
@@ -981,32 +1444,43 @@ export function render3D(s: Study | null) {
     );
 
     notes.push(
-      "五次中断批次均保留独立内容摘要清单。" +
-      "累计保留 1137 个现场文件和 566 份历史回答，" +
-      "其中 Codex 546 份、Claude 20 份。" +
-      "全部排除于正式统计。" +
-      "v6 在独立空缓存内重新执行全部 336 次逻辑请求。" +
-      "24 个案例、Hard-8、真值、提示词、仲裁和评分算法保持不变。" +
-      "v1 至 v2 的推理配置升级已经预登记，" +
-      "v2 至 v6 延续 ultra × max。"
+      "第六次 v6 录制因 Claude 返回错误终态中断，" +
+      "错误码为 CLAUDE_RESULT_IS_ERROR。" +
+      "失败请求对应 R06、E 组盲审、样本 1。" +
+      "首次失败时已有 174 份回答落盘，" +
+      "在飞请求收尾后共保留 175 份 Codex 和 1 份 Claude 回答。" +
+      "另一个成功的 Claude 请求记录到 199599 ms 的 stdout 静默。" +
+      "独立 TCP 重置探针复现了空状态码及内部重试耗尽的错误终态。" +
+      "失败请求原始状态与用量未保存，无法确定其具体网络根因。" +
+      "该批次未汇总计分。"
     );
 
     notes.push(
-      "v6 全局并发上限为 4，Claude 并发上限为 2。" +
+      "六次中断批次累计保留 1490 个现场文件和 742 份历史回答，" +
+      "其中 Codex 721 份、Claude 21 份。" +
+      "上述回答全部排除于正式统计。" +
+      "v7 使用独立空缓存重新执行 336 次逻辑请求，不支持断点续录。" +
+      "24 个场景、Hard-8、真值、提示词、仲裁及评分算法保持不变。" +
+      "v2 至 v7 延续 ultra × max 配置。"
+    );
+
+    notes.push(
+      "v7 全局并发上限为 4，Claude 并发上限为 2。" +
       "每个 CLI 进程总时限为 120 分钟，" +
-      "Codex 连续 stdout 静默时限为 20 分钟，" +
-      "Claude 连续 stdout 静默时限为 30 分钟。" +
-      "仅非空 stdout 数据能够刷新静默时限。" +
-      "总时限与静默时限触发后均禁止重新采样。"
+      "Codex 静默时限为 20 分钟，Claude 静默时限为 30 分钟。" +
+      "仅非空 stdout 数据刷新静默计时器。" +
+      "任一超时均禁止外层重新采样。"
     );
 
     notes.push(
-      "网关逻辑请求预算为 365 分钟，" +
-      "覆盖已登记的外层尝试、退避及清理开销。" +
-      "Codex 显式关闭 shell_tool 与 multi_agent，" +
-      "Claude 禁用工具及会话持久化。" +
-      "外层重试仅适用于具备未生成证据的登记失败，" +
-      "最多两次，退避 5 秒和 15 秒。"
+      "网关逻辑请求预算为 500 分钟。" +
+      "每个逻辑请求至多三次额外尝试，依次退避 30、90、180 秒。" +
+      "Codex 外层恢复仅限进程未启动的资源错误。" +
+      "Claude 允许经严格校验的零生成观测瞬态失败恢复。" +
+      "发生输入计费、缓存活动或思考后，" +
+      "另须满足内部重试耗尽、零真实文本块、" +
+      "全部已报告输出均可由思考用量解释等要求。" +
+      "不得因模型答案内容、格式、正确率或输出上限而重采。"
     );
 
     for (const p of ["codex", "claude"] as const) {
@@ -1027,6 +1501,58 @@ export function render3D(s: Study | null) {
       `外层额外尝试 ${rec.transport.retries} 次，` +
       `其中 Codex ${rec.transport.codexRetries} 次、` +
       `Claude ${rec.transport.claudeRetries} 次。`
+    );
+
+    const tr = rec.transport;
+
+    notes.push(
+      `外层失败恢复分类。进程启动前资源错误 ` +
+      `${tr.spawnRetries} 次，` +
+      `Claude 零生成观测失败 ` +
+      `${tr.preGenerationRetries} 次，` +
+      `Claude 已开始执行后的流式失败 ` +
+      `${tr.streamLostRetries} 次。` +
+      `发生流式恢复的逻辑请求 ` +
+      `${tr.streamAffectedRequests}/72。` +
+      `终态状态码为空的恢复 ${tr.nullStatusRetries} 次。`
+    );
+
+    notes.push(
+      `被舍弃的外层尝试中，` +
+      `观测到思考心跳 ${tr.discardedThinkingEvents} 条，` +
+      `思考内容块 ${tr.discardedThinkingBlocks} 个。` +
+      `失败尝试累计耗时 ${tr.discardedAttemptMs} ms，` +
+      `登记退避合计 ${tr.backoffMs} ms。` +
+      "各并发请求的耗时相加不等于实验墙钟时间。"
+    );
+
+    notes.push(
+      `Claude 被舍弃外层尝试的原生计数字段合计。` +
+      `input=${tr.discardedInputTokens}，` +
+      `output=${tr.discardedOutputTokens}，` +
+      `reasoning=${tr.discardedReasoningTokens}，` +
+      `cacheRead=${tr.discardedCacheReadTokens}，` +
+      `cacheWrite=${tr.discardedCacheWriteTokens}。`
+    );
+
+    const cu = rec.usage.claude;
+
+    notes.push(
+      "Claude 最终成功进程与被舍弃外层尝试的已报告用量合计。" +
+      `input=${cu.input + tr.discardedInputTokens}，` +
+      `output=${cu.output + tr.discardedOutputTokens}，` +
+      `reasoning=${cu.reasoning + tr.discardedReasoningTokens}，` +
+      `cacheRead=${cu.cacheRead + tr.discardedCacheReadTokens}，` +
+      `cacheWrite=${cu.cacheWrite + tr.discardedCacheWriteTokens}。` +
+      "这些字段来自 CLI 报告，无法据此证明供应商完整计费量。"
+    );
+
+    notes.push(
+      "逻辑样本数量保持不变，传输恢复可能产生额外模型计算，" +
+      "且较长请求可能具有更高的中断暴露概率。" +
+      "正式结果保留所有符合预登记恢复条件的首次成功回答。" +
+      "Hard-8 原有可见输入输出估算预算不包含失败尝试的隐藏计算，" +
+      "因此不能据此宣称实际计算资源严格相等。"
     );
 
     const ct = rec.telemetry.codex;
@@ -1076,7 +1602,7 @@ export function render3D(s: Study | null) {
       const u = rec.usage[provider];
 
       notes.push(
-        `${provider} 原生用量字段合计：` +
+        `${provider} 最终成功 CLI 进程的原生用量字段合计。` +
         `input=${u.input}，output=${u.output}，` +
         `reasoning=${u.reasoning}，cacheRead=${u.cacheRead}，` +
         `cacheWrite=${u.cacheWrite}。`

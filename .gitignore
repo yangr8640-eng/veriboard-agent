@@ -33,3 +33,7 @@ project.md
 # Sprint 3D v5 interrupted before scoring.
 # Original 541 files retained locally; inventory committed under v6.
 /fixtures/ablation-3d-llm-cache/v5/
+
+# Sprint 3D v6 interrupted before scoring.
+# Original 353 files retained locally; inventory committed under v7.
+/fixtures/ablation-3d-llm-cache/v6/

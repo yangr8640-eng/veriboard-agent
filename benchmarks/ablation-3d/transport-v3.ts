@@ -5,17 +5,31 @@ import type { LlmRequest } from "../../packages/llm-gateway/src/index.ts";
 
 import {
   emptyTelemetry,
-  V6_TRANSPORT_POLICY,
+  V7_TRANSPORT_POLICY,
+
+  assertRetryProof,
+  validateRetries,
+  isRetryStatus,
+
   type TelemetryCounts,
   type CliTiming,
+  type Provider3D,
+  type RetryProof,
+  type RetryEvidence,
+  type RetryPulse,
+  type ClaudeRetryProof,
 } from "../../packages/eco-engine/src/measurement-3d.ts";
 
 export {
   emptyTelemetry,
+  validateRetries,
+
   type TelemetryCounts,
+  type RetryEvidence,
 };
 
-export const TRANSPORT_POLICY = V6_TRANSPORT_POLICY;
+export const TRANSPORT_POLICY =
+  V7_TRANSPORT_POLICY;
 
 export type CliTimeoutCode =
   | "CLI_TIMEOUT"
@@ -267,26 +281,61 @@ export function watchCli(
   };
 }
 
-export type RetryReason =
-  | "SPAWN_RESOURCE_UNAVAILABLE"
-  | "CLAUDE_PREGEN_429"
-  | "CLAUDE_PREGEN_529";
+export type RetryReason = RetryProof["reason"];
 
-export interface RetryEvidence {
-  reason: RetryReason;
-  delayMs: number;
-  internalApiRetries: number;
+/**
+ * 进程未启动，或完整事件流未观测到任何生成/计费证据。
+ */
+export class BeforeGenerationError extends Error {
+  readonly proof: RetryProof;
+
+  constructor(
+    source:
+      | "SPAWN_RESOURCE_UNAVAILABLE"
+      | ClaudeRetryProof
+  ) {
+    const proof: RetryProof =
+      source === "SPAWN_RESOURCE_UNAVAILABLE"
+        ? {
+            reason: source,
+            internalApiRetries: 0,
+          }
+        : source;
+
+    super(proof.reason);
+
+    assert(
+      proof.reason !== "CLAUDE_TRANSPORT_STREAM_LOST",
+      "TRANSPORT_WRONG_FAILURE_CLASS"
+    );
+
+    assertRetryProof(proof, "claude");
+
+    this.name = "BeforeGenerationError";
+    this.proof = proof;
+  }
 }
 
-export class BeforeGenerationError extends Error {
-  readonly reason: RetryReason;
-  readonly internalApiRetries: number;
+/**
+ * 已观测到输入计费、缓存或思考活动。
+ * 仅适用于内部重试耗尽且未产生可见回答的独立类别。
+ */
+export class ClaudeStreamLostError extends Error {
+  readonly proof: ClaudeRetryProof;
 
-  constructor(reason: RetryReason, internalApiRetries = 0) {
-    super(reason);
-    this.name = "BeforeGenerationError";
-    this.reason = reason;
-    this.internalApiRetries = internalApiRetries;
+  constructor(proof: ClaudeRetryProof) {
+    super(proof.reason);
+
+    assert.equal(
+      proof.reason,
+      "CLAUDE_TRANSPORT_STREAM_LOST",
+      "TRANSPORT_WRONG_FAILURE_CLASS"
+    );
+
+    assertRetryProof(proof, "claude");
+
+    this.name = "ClaudeStreamLostError";
+    this.proof = proof;
   }
 }
 
@@ -386,7 +435,7 @@ export function publicErrorCode(e: unknown): string {
   const first = e.message.split(/\r?\n/, 1)[0] ?? "";
 
   if (
-    /^(?:CLAUDE|CODEX|CLI|V3|V4|V5|V6|AUDIT|CACHE|BATCH|MODEL|REPLAY|TRANSPORT|PROTOCOL|REGISTRY|LIVE|USAGE|REQUEST|INVALID|FORBIDDEN|UNSAFE|MISSING|SECRET|SIGNED|EFFORT|TIMEOUT|TEMP|DUPLICATE|PUBLISHED|PUSH|HEAD|STATISTICAL|EXPERIMENT|UNCHANGED|ARMS|INCIDENT|TRIAL|BUNDLE|SEAL|INDEX|RECORD|REPOSITORY|PINS|PATH|V1|V2)_[A-Z0-9_]{1,150}$/.test(first)
+    /^(?:CLAUDE|CODEX|CLI|V3|V4|V5|V6|V7|AUDIT|CACHE|BATCH|MODEL|REPLAY|TRANSPORT|PROTOCOL|REGISTRY|LIVE|USAGE|REQUEST|INVALID|FORBIDDEN|UNSAFE|MISSING|SECRET|SIGNED|EFFORT|TIMEOUT|TEMP|DUPLICATE|PUBLISHED|PUSH|HEAD|STATISTICAL|EXPERIMENT|UNCHANGED|ARMS|INCIDENT|TRIAL|BUNDLE|SEAL|INDEX|RECORD|REPOSITORY|PINS|PATH|V1|V2)_[A-Z0-9_]{1,150}$/.test(first)
   ) {
     return first;
   }
@@ -1002,15 +1051,327 @@ export function decodeCodexTurn(
   };
 }
 
-/**
- * 只接受上游明确拒绝且没有任何生成迹象的失败。
- * 缺字段、超时、截断或无法判断的失败均不具备重试资格。
- */
-export function classifyPreGeneration(
-  events: EventObject[],
+function statusLabel(value: unknown): string {
+  if (value === null) return "NULL";
+
+  if (value === undefined) return "MISSING";
+
+  if (
+    typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value >= 100 &&
+    value <= 599
+  ) {
+    return String(value);
+  }
+
+  return "INVALID";
+}
+
+function countLabel(value: unknown): string {
+  if (!isCount(value)) return "U";
+  return value === 0 ? "0" : "1";
+}
+
+function diagnosticCount(
+  value: unknown
+): number | null {
+  return isCount(value) ? value : null;
+}
+
+export function claudeFailureDiagnostic(
+  events: readonly EventObject[],
+  exit: number | null
+) {
+  const last = events.at(-1);
+
+  const usage = isObject(last?.usage)
+    ? last.usage
+    : {};
+
+  const details = isObject(
+    usage.output_tokens_details
+  )
+    ? usage.output_tokens_details
+    : {};
+
+  let thinkingEvents = 0;
+  let thinkingBlocks = 0;
+  let realTextBlocks = 0;
+  let syntheticMessages = 0;
+
+  const retryStatuses: string[] = [];
+
+  for (const e of events) {
+    if (e.type === "system") {
+      if (e.subtype === "thinking_tokens") {
+        thinkingEvents++;
+      }
+
+      if (e.subtype === "api_retry") {
+        retryStatuses.push(
+          statusLabel(e.error_status)
+        );
+      }
+    }
+
+    if (e.type !== "assistant") continue;
+
+    const m = e.message;
+
+    if (!isObject(m)) continue;
+
+    if (
+      e.is_api_error_message === true &&
+      m.model === "<synthetic>"
+    ) {
+      syntheticMessages++;
+      continue;
+    }
+
+    if (!Array.isArray(m.content)) continue;
+
+    for (const c of m.content) {
+      if (!isObject(c)) continue;
+
+      if (c.type === "text") {
+        realTextBlocks++;
+      }
+
+      if (
+        c.type === "thinking" ||
+        c.type === "redacted_thinking"
+      ) {
+        thinkingBlocks++;
+      }
+    }
+  }
+
+  const status = statusLabel(
+    last?.api_error_status
+  );
+
+  const stop = safeTag(last?.stop_reason);
+
+  const retryCount = retryStatuses.length;
+
+  const exitTag = exit === 0
+    ? "0"
+    : exit === 1
+      ? "1"
+      : "OTHER";
+
+  const code =
+    "CLAUDE_RESULT_IS_ERROR" +
+    `_S${status}` +
+    `_STOP_${stop}` +
+    `_R${Math.min(retryCount, 9999)}` +
+    `_H${thinkingEvents > 0 ? 1 : 0}` +
+    `_T${countLabel(details.thinking_tokens)}` +
+    `_O${countLabel(usage.output_tokens)}` +
+    `_TEXT${realTextBlocks > 0 ? 1 : 0}` +
+    `_X${exitTag}`;
+
+  return {
+    code,
+
+    status,
+    stop,
+    exit: exitTag,
+
+    internalApiRetries: retryCount,
+
+    // 限制失败日志体积。
+    retryStatuses: retryStatuses.slice(-32),
+
+    thinkingEvents,
+    thinkingBlocks,
+    realTextBlocks,
+    syntheticMessages,
+
+    usage: {
+      input: diagnosticCount(
+        usage.input_tokens
+      ),
+
+      output: diagnosticCount(
+        usage.output_tokens
+      ),
+
+      reasoning: diagnosticCount(
+        details.thinking_tokens
+      ),
+
+      cacheRead: diagnosticCount(
+        usage.cache_read_input_tokens
+      ),
+
+      cacheWrite: diagnosticCount(
+        usage.cache_creation_input_tokens
+      ),
+    },
+  };
+}
+
+export class ClaudeResultError extends Error {
+  readonly diagnostic:
+    ReturnType<typeof claudeFailureDiagnostic>;
+
+  constructor(
+    events: readonly EventObject[],
+    exit: number | null
+  ) {
+    const diagnostic =
+      claudeFailureDiagnostic(events, exit);
+
+    super(diagnostic.code);
+
+    this.name = "ClaudeResultError";
+    this.diagnostic = diagnostic;
+  }
+}
+
+function assertRetryMetadata(
+  value: unknown,
+  depth = 0
+): void {
+  assert(depth <= 32, "TRANSPORT_METADATA_DEPTH");
+
+  if (value === null || typeof value !== "object") {
+    return;
+  }
+
+  if (Array.isArray(value)) {
+    for (const x of value) {
+      assertRetryMetadata(x, depth + 1);
+    }
+
+    return;
+  }
+
+  for (const [key, child] of Object.entries(value)) {
+    const k = normalized(key);
+
+    if (
+      k === "apierrorstatus" ||
+      k === "errorstatus"
+    ) {
+      assert(
+        isRetryStatus(child),
+        "TRANSPORT_PERMANENT_STATUS"
+      );
+    }
+
+    if (
+      (k === "status" || k === "statuscode") &&
+      typeof child === "number"
+    ) {
+      assert(
+        isRetryStatus(child),
+        "TRANSPORT_PERMANENT_STATUS"
+      );
+    }
+
+    if (k === "permissiondenials") {
+      assert(
+        Array.isArray(child) &&
+        child.length === 0,
+        "TRANSPORT_PERMISSION_DENIAL"
+      );
+    }
+
+    if (k === "safetystops") {
+      assert.equal(
+        child,
+        0,
+        "TRANSPORT_SAFETY_STOP"
+      );
+    }
+
+    if (
+      [
+        "command",
+        "commands",
+        "commandexecution",
+        "tool",
+        "toolcalls",
+        "functioncall",
+        "functioncalls",
+        "filechanges",
+        "websearch",
+        "webfetch",
+        "subagents",
+        "collabtoolcall",
+        "dynamictoolcall",
+      ].includes(k)
+    ) {
+      throw Error("TRANSPORT_EXECUTION_PAYLOAD");
+    }
+
+    if (
+      [
+        "type",
+        "subtype",
+        "code",
+        "errorcode",
+      ].includes(k) &&
+      typeof child === "string"
+    ) {
+      const tag = child
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, "");
+
+      assert(
+        !/(?:authentication|unauthorized|forbidden|invalidapikey|permissiondenied|invalidrequest|notfound|accessdenied|billingerror|insufficientquota|policyviolation|safetystop|modelmismatch|modelfallback|tooluse|toolcall|toolresult|commandexecution|functioncall|filechange|websearch|webfetch|computeruse|imagegeneration|subagent)/
+          .test(tag),
+        "TRANSPORT_PERMANENT_OR_EXECUTION"
+      );
+    }
+
+    assertRetryMetadata(child, depth + 1);
+  }
+}
+
+function validRetryDescriptor(
+  value: unknown
+): boolean {
+  // 某些版本只提供普通枚举，另一些提供错误对象。
+  if (value === undefined || value === null) {
+    return true;
+  }
+
+  const tag = isObject(value)
+    ? value.type
+    : value;
+
+  if (typeof tag !== "string") {
+    return false;
+  }
+
+  return [
+    "unknown",
+    "api_error",
+    "overloaded_error",
+    "rate_limit_error",
+    "server_error",
+    "connection_error",
+    "api_connection_error",
+    "timeout_error",
+    "network_error",
+    "timeout",
+    "overloaded",
+    "rate_limit",
+  ].includes(tag);
+}
+
+export function classifyClaudeFailure(
+  events: readonly EventObject[],
   exit: number | null,
   model: string
-): BeforeGenerationError | null {
+):
+  | BeforeGenerationError
+  | ClaudeStreamLostError
+  | null {
   try {
     const last = events.at(-1);
 
@@ -1018,34 +1379,31 @@ export function classifyPreGeneration(
       exit !== 1 ||
       !last ||
       last.type !== "result" ||
+      last.subtype !== "success" ||
       last.is_error !== true ||
-      ![429, 529].includes(Number(last.api_error_status))
-    ) {
-      return null;
-    }
-
-    const status = Number(last.api_error_status);
-    const usage = last.usage;
-
-    if (
-      !isObject(usage) ||
-      usage.input_tokens !== 0 ||
-      usage.output_tokens !== 0 ||
-      (usage.cache_creation_input_tokens ?? 0) !== 0 ||
-      (usage.cache_read_input_tokens ?? 0) !== 0 ||
-      !isObject(last.modelUsage) ||
-      Object.keys(last.modelUsage).length !== 0 ||
+      last.stop_reason !== "stop_sequence" ||
+      last.num_turns !== 1 ||
+      last.safety_stops !== 0 ||
       !Array.isArray(last.permission_denials) ||
       last.permission_denials.length !== 0 ||
-      (last.safety_stops ?? 0) !== 0 ||
-      !isCount(last.num_turns) ||
-      last.num_turns > 1
+      !Object.hasOwn(last, "api_error_status") ||
+      !isRetryStatus(last.api_error_status)
     ) {
       return null;
     }
 
-    const initializers = events.filter(
-      e => e.type === "system" && e.subtype === "init"
+    const status = last.api_error_status;
+
+    if (
+      events.filter(e => e.type === "result")
+        .length !== 1
+    ) {
+      return null;
+    }
+
+    const initializers = events.filter(e =>
+      e.type === "system" &&
+      e.subtype === "init"
     );
 
     if (initializers.length !== 1) return null;
@@ -1057,134 +1415,470 @@ export function classifyPreGeneration(
       typeof init.session_id !== "string" ||
       !init.session_id ||
       !Array.isArray(init.tools) ||
-      init.tools.length ||
+      init.tools.length !== 0 ||
       !Array.isArray(init.mcp_servers) ||
-      init.mcp_servers.length ||
-      !events.every(e => e.session_id === init.session_id)
+      init.mcp_servers.length !== 0 ||
+      !events.every(e =>
+        e.session_id === init.session_id
+      )
     ) {
       return null;
     }
 
-    const counters = emptyTelemetry();
+    const u = last.usage;
+
+    if (
+      !isObject(u) ||
+      !isObject(u.output_tokens_details) ||
+      !isObject(u.server_tool_use) ||
+      u.server_tool_use.web_search_requests !== 0 ||
+      u.server_tool_use.web_fetch_requests !== 0 ||
+      !allZero(u.server_tool_use)
+    ) {
+      return null;
+    }
+
+    const input = u.input_tokens;
+
+    const output = u.output_tokens;
+
+    const reasoning =
+      u.output_tokens_details.thinking_tokens;
+
+    const cacheRead = u.cache_read_input_tokens;
+    const cacheWrite = u.cache_creation_input_tokens;
+
+    if (
+      !isCount(input) ||
+      !isCount(output) ||
+      !isCount(reasoning) ||
+      !isCount(cacheRead) ||
+      !isCount(cacheWrite) ||
+      output !== reasoning
+    ) {
+      return null;
+    }
+
+    const usageMap = last.modelUsage;
+
+    if (!isObject(usageMap)) return null;
+
+    const models = Object.keys(usageMap);
+
+    let modelUsage: "empty" | "requested" = "empty";
+
+    if (models.length > 0) {
+      if (
+        models.length !== 1 ||
+        models[0] !== model
+      ) {
+        return null;
+      }
+
+      const m = usageMap[model];
+
+      if (
+        !isObject(m) ||
+        m.canonicalModel !== model ||
+        m.thinkingTokens !== reasoning ||
+        (
+          m.outputTokens !== undefined &&
+          m.outputTokens !== output
+        )
+      ) {
+        return null;
+      }
+
+      modelUsage = "requested";
+    }
+
+    const telemetry = emptyTelemetry();
+
+    const trace: RetryPulse[] = [];
+
+    let initialized = false;
+    let retriesAfterProgress = 0;
+
+    let thinkingBlocks = 0;
+
+    let syntheticMessages = 0;
+    let syntheticText = "";
 
     for (const e of events) {
       assertNoExecution(e);
+      assertRetryMetadata(e);
 
-      if (e === init || e === last) continue;
+      if (e === init) {
+        initialized = true;
+        continue;
+      }
+
+      if (e === last) continue;
 
       if (e.type === "assistant") {
+        if (!initialized) return null;
+
         const m = e.message;
 
         if (
-          e.is_api_error_message !== true ||
           !isObject(m) ||
-          m.model !== "<synthetic>" ||
           !Array.isArray(m.content) ||
-          !m.content.every(c =>
-            isObject(c) &&
-            c.type === "text" &&
-            typeof c.text === "string"
-          )
+          e.parent_tool_use_id != null
         ) {
           return null;
         }
 
+        if (e.is_api_error_message === true) {
+          if (
+            m.model !== "<synthetic>" ||
+            syntheticMessages !== 0 ||
+            !m.content.every(c =>
+              isObject(c) &&
+              c.type === "text" &&
+              typeof c.text === "string"
+            )
+          ) {
+            return null;
+          }
+
+          syntheticMessages++;
+
+          syntheticText = m.content
+            .map(c => String(c.text))
+            .join("");
+
+          continue;
+        }
+
+        // 合成错误之后不允许再次出现真实模型分片。
+        if (
+          syntheticMessages !== 0 ||
+          m.model !== model ||
+          m.stop_reason != null ||
+          m.content.length === 0
+        ) {
+          return null;
+        }
+
+        for (const c of m.content) {
+          if (
+            !isObject(c) ||
+            (
+              c.type !== "thinking" &&
+              c.type !== "redacted_thinking"
+            )
+          ) {
+            // 包括空文本块、尚未完成的 JSON、
+            // 真实拒答和所有非思考块。
+            return null;
+          }
+
+          thinkingBlocks++;
+        }
+
+        retriesAfterProgress = 0;
+
         continue;
       }
 
-      if (e.type === "system" && e.subtype === "api_retry") {
-        if (Number(e.error_status) !== status) return null;
+      if (
+        e.type === "system" &&
+        e.subtype === "api_retry"
+      ) {
+        if (
+          !initialized ||
+          syntheticMessages !== 0 ||
+          !Object.hasOwn(e, "error_status") ||
+          !isRetryStatus(e.error_status) ||
+          !isCount(e.attempt) ||
+          e.attempt < 1 ||
+          e.max_retries !==
+            TRANSPORT_POLICY.claudeExhaustionRetries ||
+          e.attempt > e.max_retries ||
+          !validRetryDescriptor(e.error)
+        ) {
+          return null;
+        }
+
+        trace.push({
+          attempt: e.attempt,
+          maxRetries: e.max_retries,
+          status: e.error_status,
+        });
+
+        retriesAfterProgress++;
       }
 
-      if (!acceptTelemetry(e, counters)) return null;
+      if (
+        e.type === "system" &&
+        e.subtype === "thinking_tokens"
+      ) {
+        if (!initialized || syntheticMessages !== 0) {
+          return null;
+        }
+
+        retriesAfterProgress = 0;
+      }
+
+      // 错误恢复路径采用已登记的系统事件集合。
+      // 成功回合继续沿用 v5/v6 的通用遥测兼容策略。
+      if (
+        e.type === "system" &&
+        ![
+          "api_retry",
+          "thinking_tokens",
+          "status",
+          "ui_invalidate",
+          "hook_started",
+          "hook_response",
+        ].includes(
+          typeof e.subtype === "string"
+            ? e.subtype
+            : ""
+        )
+      ) {
+        return null;
+      }
+
+      if (!acceptTelemetry(e, telemetry)) {
+        return null;
+      }
     }
 
-    if (counters.thinking !== 0) return null;
+    if (
+      !initialized ||
+      trace.length !== telemetry.apiRetry
+    ) {
+      return null;
+    }
 
-    return new BeforeGenerationError(
-      status === 429
-        ? "CLAUDE_PREGEN_429"
-        : "CLAUDE_PREGEN_529",
-      counters.apiRetry
-    );
+    let resultBinding:
+      | "empty"
+      | "synthetic_echo";
+
+    if (
+      last.result === undefined ||
+      last.result === null ||
+      last.result === ""
+    ) {
+      resultBinding = "empty";
+    } else if (
+      syntheticMessages === 1 &&
+      syntheticText.length > 0 &&
+      typeof last.result === "string" &&
+      last.result === syntheticText
+    ) {
+      resultBinding = "synthetic_echo";
+    } else {
+      // 任何未被唯一合成错误帧解释的 result 文本均拒绝。
+      return null;
+    }
+
+    const zeroObserved =
+      input === 0 &&
+      output === 0 &&
+      reasoning === 0 &&
+      cacheRead === 0 &&
+      cacheWrite === 0 &&
+      telemetry.thinking === 0 &&
+      thinkingBlocks === 0;
+
+    const proof: ClaudeRetryProof = {
+      reason: zeroObserved
+        ? "CLAUDE_PREGEN_TRANSIENT"
+        : "CLAUDE_TRANSPORT_STREAM_LOST",
+
+      exitCode: 1,
+      stopReason: "stop_sequence",
+
+      status,
+
+      internalApiRetries: telemetry.apiRetry,
+      retryTrace: trace,
+
+      retriesAfterProgress,
+      modelUsage,
+      resultBinding,
+      syntheticMessages,
+
+      realTextBlocks: 0,
+
+      discardedThinkingEvents:
+        telemetry.thinking,
+
+      discardedThinkingBlocks:
+        thinkingBlocks,
+
+      discardedInputTokens: input,
+      discardedOutputTokens: output,
+      discardedReasoningTokens: reasoning,
+
+      discardedCacheReadTokens:
+        cacheRead,
+
+      discardedCacheWriteTokens:
+        cacheWrite,
+    };
+
+    // 共用离线回放与发布验证器的资格校验。
+    assertRetryProof(proof, "claude");
+
+    return zeroObserved
+      ? new BeforeGenerationError(proof)
+      : new ClaudeStreamLostError(proof);
   } catch {
     return null;
   }
 }
 
-export function validateRetries(
-  records: readonly RetryEvidence[],
-  provider: "codex" | "claude"
-): void {
-  assert(
-    Array.isArray(records) &&
-    records.length <= TRANSPORT_POLICY.retryDelaysMs.length,
-    "TRANSPORT_RETRY_LIMIT"
+/**
+ * 保留原接口，避免其他调用方将流式失败
+ * 误归类为生成前失败。
+ */
+export function classifyPreGeneration(
+  events: EventObject[],
+  exit: number | null,
+  model: string
+): BeforeGenerationError | null {
+  const failure = classifyClaudeFailure(
+    events,
+    exit,
+    model
   );
 
-  records.forEach((r, i) => {
-    assert(
-      [
-        "SPAWN_RESOURCE_UNAVAILABLE",
-        "CLAUDE_PREGEN_429",
-        "CLAUDE_PREGEN_529",
-      ].includes(r.reason),
-      "TRANSPORT_RETRY_REASON"
-    );
+  return failure instanceof BeforeGenerationError
+    ? failure
+    : null;
+}
 
-    assert.equal(
-      r.delayMs,
-      TRANSPORT_POLICY.retryDelaysMs[i],
-      "TRANSPORT_RETRY_DELAY"
-    );
+export interface TransportFailureNotice {
+  attempt: number;
 
-    assert(isCount(r.internalApiRetries), "TRANSPORT_RETRY_COUNTER");
+  decision:
+    | "RETRY"
+    | "EXHAUSTED"
+    | "CANCELLED";
 
-    if (provider === "codex") {
-      assert.equal(
-        r.reason,
-        "SPAWN_RESOURCE_UNAVAILABLE",
-        "TRANSPORT_PROVIDER_MISMATCH"
-      );
-    }
+  delayMs: number | null;
 
-    if (r.reason === "SPAWN_RESOURCE_UNAVAILABLE") {
-      assert.equal(r.internalApiRetries, 0);
-    }
-  });
+  attemptMs: number;
+
+  proof: RetryProof;
 }
 
 export async function boundedTransport<T>(
   attempt: () => Promise<T>,
+
   cancelled: () => boolean = () => false,
+
   pause: (ms: number) => Promise<void> =
-    ms => new Promise<void>(resolve => setTimeout(resolve, ms))
-): Promise<{ value: T; retries: RetryEvidence[] }> {
+    ms => new Promise<void>(
+      resolve => setTimeout(resolve, ms)
+    ),
+
+  provider: Provider3D = "claude",
+
+  onFailure: (
+    notice: TransportFailureNotice
+  ) => void = () => {}
+): Promise<{
+  value: T;
+  retries: RetryEvidence[];
+}> {
   const retries: RetryEvidence[] = [];
 
   while (true) {
     assert(!cancelled(), "BATCH_ABORTED");
 
+    const started = monotonicMs();
+
     try {
       const value = await attempt();
+
+      validateRetries(retries, provider);
+
       return { value, retries };
     } catch (e) {
-      if (!(e instanceof BeforeGenerationError)) throw e;
-
-      const delayMs = TRANSPORT_POLICY.retryDelaysMs[retries.length];
-
-      if (delayMs === undefined) {
-        throw Error("TRANSPORT_RETRY_EXHAUSTED");
+      if (
+        !(e instanceof BeforeGenerationError) &&
+        !(e instanceof ClaudeStreamLostError)
+      ) {
+        throw e;
       }
 
-      retries.push({
-        reason: e.reason,
-        delayMs,
-        internalApiRetries: e.internalApiRetries,
+      const proof = e.proof;
+
+      assertRetryProof(proof, provider);
+
+      const attemptMs =
+        monotonicMs() - started;
+
+      const delayMs =
+        TRANSPORT_POLICY.retryDelaysMs[
+          retries.length
+        ];
+
+      const stopped = cancelled();
+
+      onFailure({
+        attempt: retries.length + 1,
+
+        decision: stopped
+          ? "CANCELLED"
+          : delayMs === undefined
+            ? "EXHAUSTED"
+            : "RETRY",
+
+        delayMs:
+          stopped || delayMs === undefined
+            ? null
+            : delayMs,
+
+        attemptMs,
+
+        proof,
       });
 
+      if (stopped) {
+        throw Error("BATCH_ABORTED");
+      }
+
+      if (delayMs === undefined) {
+        const suffix =
+          proof.reason === "SPAWN_RESOURCE_UNAVAILABLE"
+            ? "SPAWN"
+            : (
+                proof.reason ===
+                  "CLAUDE_TRANSPORT_STREAM_LOST"
+                  ? "STREAM"
+                  : "PREGEN"
+              ) +
+              "_S" +
+              statusLabel(proof.status) +
+              "_R" +
+              Math.min(proof.internalApiRetries, 9999);
+
+        throw Error(
+          "TRANSPORT_RETRY_EXHAUSTED_" + suffix
+        );
+      }
+
+      const row: RetryEvidence = {
+        ...proof,
+        delayMs,
+        attemptMs,
+      };
+
+      retries.push(row);
+
+      validateRetries(retries, provider);
+
       assert(!cancelled(), "BATCH_ABORTED");
+
       await pause(delayMs);
+
+      // 退避过程中其他请求可能已触发首次失败。
+      assert(!cancelled(), "BATCH_ABORTED");
     }
   }
 }

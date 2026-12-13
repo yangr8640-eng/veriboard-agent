@@ -34,7 +34,14 @@ import {
   assertTimingAudit,
   emptyTimingPeaks,
   mergeTiming,
+  V6_TRANSPORT_POLICY,
+  emptyTransport,
+  mergeTransport,
+  assertTransportTotals,
+  assertRetryProof,
   type TimingAudit,
+  type RetryEvidence,
+  type ClaudeRetryProof,
 } from "../../packages/eco-engine/src/measurement-3d.ts";
 import {
   callLlm,
@@ -51,8 +58,12 @@ import {
   V4,
   V5,
   V5_FAILED_REQUEST,
+  V6,
+  V6_FAILED_REQUEST,
+  V6_CLAUDE_COMPLETED,
   PARENTS,
   verifyFifthInventory,
+  verifySixthInventory,
   assertArmsDelta,
   preserveExperiment,
 } from "./registry.ts";
@@ -62,6 +73,11 @@ import {
   emptyTelemetry,
   isCodexReconnect,
   BeforeGenerationError,
+  ClaudeResultError,
+  ClaudeStreamLostError,
+  classifyClaudeFailure,
+  classifyPreGeneration,
+  claudeFailureDiagnostic,
   boundedTransport,
   dispatch,
   publicErrorCode,
@@ -121,6 +137,180 @@ const claResult = {
   modelUsage: { [B]: { canonicalModel: B, thinkingTokens: 0, webSearchRequests: 0 } },
 };
 const cla = [claInit, claAssistant, claResult] as const;
+
+function transportFailureStream(
+  options: {
+    status?: number | null;
+    retries?: number;
+    progress?: boolean;
+    synthetic?: boolean;
+  } = {}
+) {
+  const status =
+    options.status === undefined
+      ? null
+      : options.status;
+
+  const n = options.retries ?? 10;
+
+  const progress = options.progress ?? false;
+  const synthetic = options.synthetic ?? true;
+
+  const retryEvents = Array.from(
+    { length: n },
+    (_, i) => ({
+      type: "system",
+      subtype: "api_retry",
+      session_id: "s",
+
+      attempt: i + 1,
+      max_retries: 10,
+
+      error_status: status,
+      error: "unknown",
+    })
+  );
+
+  const terminal = {
+    type: "result",
+    subtype: "success",
+
+    session_id: "s",
+
+    is_error: true,
+    stop_reason: "stop_sequence",
+
+    api_error_status: status,
+    num_turns: 1,
+
+    usage: {
+      output_tokens_details: {
+        thinking_tokens: progress ? 32000 : 0,
+      },
+
+      input_tokens: progress ? 2 : 0,
+
+      cache_creation_input_tokens:
+        progress ? 7413 : 0,
+
+      cache_read_input_tokens: 0,
+
+      output_tokens: progress ? 32000 : 0,
+
+      server_tool_use: {
+        web_search_requests: 0,
+        web_fetch_requests: 0,
+      },
+    },
+
+    modelUsage: progress
+      ? {
+          [B]: {
+            canonicalModel: B,
+
+            thinkingTokens: 32000,
+            outputTokens: 32000,
+
+            webSearchRequests: 0,
+          },
+        }
+      : {},
+
+    permission_denials: [],
+
+    safety_stops: 0,
+
+    ...(synthetic
+      ? { result: "synthetic transport failure" }
+      : {}),
+  };
+
+  const events: Record<string, unknown>[] = [
+    claInit,
+  ];
+
+  if (progress) {
+    events.push(
+      {
+        type: "system",
+        subtype: "thinking_tokens",
+
+        session_id: "s",
+
+        estimated_tokens: 32000,
+        estimated_tokens_delta: 32,
+      },
+
+      {
+        type: "assistant",
+        session_id: "s",
+
+        parent_tool_use_id: null,
+
+        message: {
+          model: B,
+
+          content: [{
+            type: "thinking",
+            thinking: "synthetic hidden reasoning",
+          }],
+        },
+      }
+    );
+  }
+
+  events.push(...retryEvents);
+
+  if (synthetic) {
+    events.push({
+      type: "assistant",
+
+      session_id: "s",
+
+      is_api_error_message: true,
+
+      parent_tool_use_id: null,
+
+      message: {
+        model: "<synthetic>",
+
+        content: [{
+          type: "text",
+          text: "synthetic transport failure",
+        }],
+      },
+    });
+  }
+
+  events.push(terminal);
+
+  return events;
+}
+
+function replaceFailureTerminal(
+  events: Record<string, unknown>[],
+  patch: object
+) {
+  return [
+    ...events.slice(0, -1),
+    {
+      ...events.at(-1)!,
+      ...patch,
+    },
+  ];
+}
+
+function streamProof(): ClaudeRetryProof {
+  const failure = classifyClaudeFailure(
+    transportFailureStream({ progress: true }),
+    1,
+    B
+  );
+
+  assert(failure instanceof ClaudeStreamLostError);
+
+  return failure.proof;
+}
 
 test("Claude model, tool and result enforcement", () => {
   assert.equal(decodeEvents("claude", 0, lines([...cla])).actualModel, B);
@@ -463,7 +653,7 @@ test("Explicit ultra/max CLI and request identity", async () => {
 
   assert.equal(
     GATEWAY_TIMEOUT_MS,
-    21_900_000
+    30_000_000
   );
 
   const ca = invocation(request("codex"));
@@ -787,8 +977,9 @@ test("v3 unknown diagnostic labels cannot leak private text", () => {
   }
 });
 
-test("v3 retries only before-generation transient failures", async () => {
+test("v7 zero-observation recovery retains first returned answer", async () => {
   let attempts = 0;
+
   const delays: number[] = [];
 
   const result = await boundedTransport(
@@ -796,21 +987,33 @@ test("v3 retries only before-generation transient failures", async () => {
       attempts++;
 
       if (attempts < 3) {
-        throw new BeforeGenerationError(
-          "CLAUDE_PREGEN_529",
-          2
-        );
+        return decodeEvents(
+          "claude",
+          1,
+          lines(transportFailureStream({
+            status: 529,
+            retries: 2,
+          }))
+        ).rawText;
       }
 
       return "not JSON";
     },
+
     () => false,
-    async ms => { delays.push(ms); }
+
+    async ms => {
+      delays.push(ms);
+    },
+
+    "claude"
   );
 
   assert.equal(attempts, 3);
   assert.equal(result.value, "not JSON");
-  assert.deepEqual(delays, [5000, 15000]);
+
+  assert.deepEqual(delays, [30000, 90000]);
+
   assert.equal(result.retries.length, 2);
 
   validateRetries(result.retries, "claude");
@@ -834,6 +1037,8 @@ test("v3 ambiguous failures never trigger outer resampling", async () => {
     "MODEL_POLICY",
     "INVALID_JSONL",
     "CLAUDE_PREGEN_529",
+    "CLAUDE_PREGEN_TRANSIENT",
+    "CLAUDE_TRANSPORT_STREAM_LOST",
   ]) {
     let attempts = 0;
 
@@ -852,87 +1057,84 @@ test("v3 ambiguous failures never trigger outer resampling", async () => {
   }
 });
 
-test("v3 retry limit has exactly three outer attempts", async () => {
+test("v7 retry limit has exactly four outer attempts", async () => {
   let attempts = 0;
+
+  const delays: number[] = [];
 
   await assert.rejects(
     boundedTransport(
       async () => {
         attempts++;
+
         throw new BeforeGenerationError(
           "SPAWN_RESOURCE_UNAVAILABLE"
         );
       },
+
       () => false,
-      async () => {}
+
+      async ms => {
+        delays.push(ms);
+      },
+
+      "codex"
     ),
-    /TRANSPORT_RETRY_EXHAUSTED/
+
+    /TRANSPORT_RETRY_EXHAUSTED_SPAWN/
   );
 
-  assert.equal(attempts, 3);
+  assert.equal(attempts, 4);
+
+  assert.deepEqual(
+    delays,
+    [30000, 90000, 180000]
+  );
 });
 
-test("v3 rejects retry when genuine assistant output was observed", () => {
-  const failure = {
-    ...claResult,
-    is_error: true,
-    api_error_status: 529,
-    usage: {
-      input_tokens: 0,
-      output_tokens: 0,
-      cache_read_input_tokens: 0,
-      cache_creation_input_tokens: 0,
-    },
-    modelUsage: {},
-  };
-
-  const synthetic = {
-    type: "assistant",
-    session_id: "s",
-    is_api_error_message: true,
-    message: {
-      model: "<synthetic>",
-      content: [{ type: "text", text: "error" }],
-    },
-  };
+test("v7 genuine answer blocks all transport recovery", () => {
+  const events = transportFailureStream({
+    status: 529,
+    retries: 0,
+  });
 
   assert.throws(
-    () => decodeEvents(
-      "claude",
-      1,
-      lines([claInit, synthetic, failure])
-    ),
+    () => decodeEvents("claude", 1, lines(events)),
     BeforeGenerationError
   );
 
-  assert.throws(
-    () => decodeEvents(
-      "claude",
-      1,
-      lines([claInit, claAssistant, failure])
-    ),
-    /CLAUDE_RESULT_IS_ERROR/
-  );
+  for (const text of [
+    "",
+    "{}",
+    '{"d":"KEEP"',
+    "not JSON",
+  ]) {
+    const real = {
+      ...claAssistant,
 
-  assert.throws(
-    () => decodeEvents(
-      "claude",
-      1,
-      lines([
-        claInit,
-        {
-          type: "system",
-          subtype: "thinking_tokens",
-          estimated_tokens: 100,
-          estimated_tokens_delta: 100,
-          session_id: "s",
-        },
-        synthetic,
-        failure,
-      ])
-    ),
-    /CLAUDE_RESULT_IS_ERROR/
-  );
+      message: {
+        model: B,
+
+        content: [{
+          type: "text",
+          text,
+        }],
+      },
+    };
+
+    assert.throws(
+      () => decodeEvents(
+        "claude",
+        1,
+        lines([
+          events[0],
+          real,
+          ...events.slice(1),
+        ])
+      ),
+      ClaudeResultError
+    );
+  }
 });
 
 test("v3 max_tokens preserves genuine response and invalidates candidate", () => {
@@ -1078,7 +1280,7 @@ test("v4 Codex CLI disables shell and multi-agent", () => {
     ["shell_tool", "multi_agent"]
   );
 
-  assert.equal(TRANSPORT_POLICY.version, 6);
+  assert.equal(TRANSPORT_POLICY.version, 7);
 
   assert.equal(
     TRANSPORT_POLICY.codexNoticePolicy,
@@ -1501,7 +1703,7 @@ test("v4 Codex diagnostics retain safe event and item labels", () => {
   }
 });
 
-test("v6 five-parent inheritance and immutable scoring", () => {
+test("v7 six-parent inheritance and immutable scoring", () => {
   const z = process.env.VB3D_REGISTRY_SHA256
     ? load()
     : generate(
@@ -1516,11 +1718,12 @@ test("v6 five-parent inheritance and immutable scoring", () => {
       V3.registry,
       V4.registry,
       V5.registry,
+      V6.registry,
     ]).size,
-    5
+    6
   );
 
-  assert.equal(PARENTS.length, 5);
+  assert.equal(PARENTS.length, 6);
 
   preserveExperiment(z);
 
@@ -1567,16 +1770,16 @@ test("v6 five-parent inheritance and immutable scoring", () => {
     preserveExperiment(hardDrift), /EXPERIMENT_CONTENT_CHANGED/
   );
 
-  for (let i = 1; i <= 5; i++) {
+  for (let i = 1; i <= 6; i++) {
     const missing = structuredClone(z);
 
     delete missing.code[
-      `../../fixtures/ablation-3d/v6/v${i}-abort.json`
+      `../../fixtures/ablation-3d/v7/v${i}-abort.json`
     ];
 
     assert.throws(
       () => preserveExperiment(missing),
-      /V6_CODE_SCOPE_DRIFT/
+      /V7_CODE_SCOPE_DRIFT/
     );
   }
 });
@@ -2400,7 +2603,7 @@ function manualClock() {
 test("v6 frozen concurrency and timeout budgets", () => {
   const p = TRANSPORT_POLICY;
 
-  assert.equal(p.version, 6);
+  assert.equal(p.version, 7);
 
   assert.equal(p.globalLimit, 4);
   assert.equal(p.claudeLimit, 2);
@@ -2412,7 +2615,7 @@ test("v6 frozen concurrency and timeout budgets", () => {
     claude: 1_800_000,
   });
 
-  assert.equal(p.gatewayTimeoutMs, 21_900_000);
+  assert.equal(p.gatewayTimeoutMs, 30_000_000);
 
   assert.equal(
     p.timeoutRetryPolicy,
@@ -2432,7 +2635,7 @@ test("v6 frozen concurrency and timeout budgets", () => {
   assert(
     p.gatewayTimeoutMs >=
       worstAttempts +
-      3 * p.terminationGraceMs
+      4 * p.terminationGraceMs
   );
 
   assert(p.idleTimeoutMs.codex > 925436);
@@ -3183,5 +3386,979 @@ test("v6 128000 output tokens with end_turn remain a genuine answer", () => {
   assert.equal(
     x.telemetry.zeroTextTruncations,
     0
+  );
+});
+
+test("v7 loopback TCP reset signature permits bounded recovery", () => {
+  const events = transportFailureStream({
+    status: null,
+    retries: 10,
+    synthetic: false,
+  });
+
+  const failure = classifyPreGeneration(
+    events,
+    1,
+    B
+  );
+
+  assert(failure instanceof BeforeGenerationError);
+
+  const proof = failure.proof;
+
+  assert.equal(
+    proof.reason,
+    "CLAUDE_PREGEN_TRANSIENT"
+  );
+
+  assert.equal(proof.status, null);
+
+  assert.equal(proof.internalApiRetries, 10);
+
+  assert.equal(
+    proof.retriesAfterProgress,
+    10
+  );
+
+  assert.equal(proof.realTextBlocks, 0);
+
+  assert.equal(proof.discardedInputTokens, 0);
+  assert.equal(proof.discardedOutputTokens, 0);
+
+  assertRetryProof(proof, "claude");
+
+  assert.throws(
+    () => decodeEvents("claude", 1, lines(events)),
+    BeforeGenerationError
+  );
+});
+
+test("v7 transient status allowlist is exact and type-safe", () => {
+  for (const status of [
+    408,
+    429,
+    500,
+    502,
+    503,
+    504,
+    529,
+  ]) {
+    const e = classifyPreGeneration(
+      transportFailureStream({
+        status,
+        retries: 0,
+      }),
+      1,
+      B
+    );
+
+    assert(e instanceof BeforeGenerationError);
+  }
+
+  for (const status of [
+    0,
+    400,
+    401,
+    403,
+    404,
+    422,
+    501,
+    "503",
+    "null",
+    false,
+    undefined,
+  ]) {
+    const events = replaceFailureTerminal(
+      transportFailureStream(),
+      { api_error_status: status }
+    );
+
+    assert.equal(
+      classifyClaudeFailure(events, 1, B),
+      null
+    );
+  }
+});
+
+test("v7 explicit null requires complete retry exhaustion", () => {
+  for (const retries of [0, 1, 2, 9]) {
+    const events = transportFailureStream({
+      status: null,
+      retries,
+    });
+
+    assert.equal(
+      classifyClaudeFailure(events, 1, B),
+      null
+    );
+  }
+
+  for (const patch of [
+    { attempt: 9 },
+    { max_retries: 11 },
+    { error_status: 401 },
+    { error_status: undefined },
+    { error_status: "503" },
+    { error: "authentication_error" },
+    {
+      error: {
+        type: "permission_denied",
+      },
+    },
+  ]) {
+    const events = transportFailureStream();
+
+    events[5] = {
+      ...events[5],
+      ...patch,
+    };
+
+    assert.equal(
+      classifyClaudeFailure(events, 1, B),
+      null
+    );
+  }
+});
+
+test("v7 mixed transient statuses remain recoverable", () => {
+  const events = transportFailureStream();
+
+  const statuses = [
+    null, 503, 502, 504, 429,
+    null, 408, 500, 529, null,
+  ];
+
+  for (let i = 0; i < 10; i++) {
+    events[i + 1] = {
+      ...events[i + 1],
+      error_status: statuses[i],
+    };
+  }
+
+  const e = classifyPreGeneration(
+    events,
+    1,
+    B
+  );
+
+  assert(e instanceof BeforeGenerationError);
+
+  const proof = e.proof;
+
+  assert.equal(
+    proof.reason,
+    "CLAUDE_PREGEN_TRANSIENT"
+  );
+
+  assert.deepEqual(
+    proof.retryTrace.map(r => r.status),
+    statuses
+  );
+});
+
+test("v7 exhausted thinking-only failure is a separate retry class", () => {
+  const events = transportFailureStream({
+    progress: true,
+  });
+
+  const e = classifyClaudeFailure(
+    events,
+    1,
+    B
+  );
+
+  assert(e instanceof ClaudeStreamLostError);
+
+  assert(!(e instanceof BeforeGenerationError));
+
+  assert.equal(
+    classifyPreGeneration(events, 1, B),
+    null
+  );
+
+  const proof = e.proof;
+
+  assert.equal(
+    proof.reason,
+    "CLAUDE_TRANSPORT_STREAM_LOST"
+  );
+
+  assert.equal(proof.internalApiRetries, 10);
+
+  assert.equal(proof.discardedThinkingEvents, 1);
+  assert.equal(proof.discardedThinkingBlocks, 1);
+
+  assert.equal(proof.discardedInputTokens, 2);
+  assert.equal(proof.discardedOutputTokens, 32000);
+  assert.equal(proof.discardedReasoningTokens, 32000);
+  assert.equal(proof.discardedCacheWriteTokens, 7413);
+
+  assert.equal(proof.realTextBlocks, 0);
+
+  assert(!JSON.stringify(proof).includes("synthetic hidden"));
+  assert(!JSON.stringify(proof).includes("transport failure"));
+
+  assertRetryProof(proof, "claude");
+});
+
+test("v7 progress after the retry sequence invalidates exhaustion", () => {
+  const events = transportFailureStream({
+    progress: true,
+  });
+
+  events.splice(events.length - 2, 0, {
+    type: "system",
+    subtype: "thinking_tokens",
+    session_id: "s",
+    estimated_tokens: 33000,
+    estimated_tokens_delta: 32,
+  });
+
+  assert.equal(
+    classifyClaudeFailure(events, 1, B),
+    null
+  );
+});
+
+test("v7 contradictions and visible output prevent stream retry", () => {
+  const original = transportFailureStream({
+    progress: true,
+  });
+
+  const terminal = original.at(-1)!;
+
+  for (const patch of [
+    { is_error: false },
+    { stop_reason: "end_turn" },
+    { stop_reason: "max_tokens" },
+    { stop_reason: "refusal" },
+    { num_turns: 2 },
+    { safety_stops: 1 },
+    { safety_stops: undefined },
+    { permission_denials: [{}] },
+    { result: '{"d":"KEEP"}' },
+    { modelUsage: { "wrong-model": {} } },
+    { subagent_stats: { spawned: 1 } },
+
+    {
+      usage: {
+        ...(terminal.usage as object),
+        output_tokens: 32001,
+      },
+    },
+
+    {
+      usage: {
+        ...(terminal.usage as object),
+
+        output_tokens_details: {
+          thinking_tokens: 31999,
+        },
+      },
+    },
+
+    {
+      usage: {
+        ...(terminal.usage as object),
+
+        server_tool_use: {
+          web_search_requests: 1,
+          web_fetch_requests: 0,
+        },
+      },
+    },
+  ]) {
+    const events = replaceFailureTerminal(
+      original,
+      patch
+    );
+
+    assert.equal(
+      classifyClaudeFailure(events, 1, B),
+      null
+    );
+  }
+
+  assert.equal(
+    classifyClaudeFailure(original, 0, B),
+    null
+  );
+
+  assert.equal(
+    classifyClaudeFailure(original, null, B),
+    null
+  );
+});
+
+test("v7 error path rejects tools, unknown frames and foreign sessions", () => {
+  for (const extra of [
+    {
+      type: "user",
+      session_id: "s",
+    },
+
+    {
+      type: "system",
+      subtype: "task_started",
+      session_id: "s",
+    },
+
+    {
+      type: "system",
+      subtype: "status",
+      session_id: "foreign",
+    },
+
+    {
+      type: "assistant",
+      session_id: "s",
+
+      message: {
+        model: B,
+
+        content: [{
+          type: "tool_use",
+        }],
+      },
+    },
+
+    {
+      type: "assistant",
+      session_id: "s",
+
+      message: {
+        model: B,
+
+        content: [{
+          type: "text",
+          text: "",
+        }],
+      },
+    },
+
+    {
+      type: "system",
+      subtype: "status",
+      session_id: "s",
+      nested: {
+        command: "unused",
+      },
+    },
+
+    {
+      type: "system",
+      subtype: "unknown_failure_metadata",
+      session_id: "s",
+    },
+  ]) {
+    const events = transportFailureStream({
+      progress: true,
+    });
+
+    events.splice(1, 0, extra);
+
+    assert.equal(
+      classifyClaudeFailure(events, 1, B),
+      null
+    );
+  }
+});
+
+test("v7 stream recovery records discarded work and retains the first success", async () => {
+  let attempts = 0;
+
+  const delays: number[] = [];
+
+  const decisions: string[] = [];
+
+  const result = await boundedTransport(
+    async () => {
+      attempts++;
+
+      if (attempts <= 2) {
+        return decodeEvents(
+          "claude",
+          1,
+          lines(transportFailureStream({
+            progress: true,
+          }))
+        );
+      }
+
+      return decodeEvents(
+        "claude",
+        0,
+        lines([
+          claInit,
+
+          {
+            ...claAssistant,
+
+            message: {
+              model: B,
+
+              content: [{
+                type: "text",
+                text: "invalid JSON",
+              }],
+            },
+          },
+
+          {
+            ...claResult,
+            result: "invalid JSON",
+          },
+        ])
+      );
+    },
+
+    () => false,
+
+    async ms => {
+      delays.push(ms);
+    },
+
+    "claude",
+
+    notice => {
+      decisions.push(notice.decision);
+    }
+  );
+
+  assert.equal(attempts, 3);
+
+  assert.equal(
+    result.value.rawText,
+    "invalid JSON"
+  );
+
+  assert.deepEqual(
+    delays,
+    [30000, 90000]
+  );
+
+  assert.deepEqual(
+    decisions,
+    ["RETRY", "RETRY"]
+  );
+
+  const totals = emptyTransport();
+
+  mergeTransport(
+    totals,
+    "claude",
+    result.retries
+  );
+
+  assert.equal(totals.retries, 2);
+
+  assert.equal(totals.streamLostRetries, 2);
+
+  assert.equal(
+    totals.streamAffectedRequests,
+    1
+  );
+
+  assert.equal(totals.retryApiEvents, 20);
+  assert.equal(totals.nullStatusRetries, 2);
+
+  assert.equal(totals.backoffMs, 120000);
+
+  assert.equal(totals.discardedInputTokens, 4);
+
+  assert.equal(
+    totals.discardedOutputTokens,
+    64000
+  );
+
+  assert.equal(
+    totals.discardedReasoningTokens,
+    64000
+  );
+
+  assert.equal(
+    totals.discardedCacheWriteTokens,
+    14826
+  );
+
+  assertTransportTotals(totals);
+});
+
+test("v7 retry evidence cannot be replayed with forged counters", () => {
+  const proof = streamProof();
+
+  const original: RetryEvidence = {
+    ...proof,
+    delayMs: 30000,
+    attemptMs: 183000,
+  };
+
+  validateRetries([original], "claude");
+
+  for (const patch of [
+    { delayMs: 5000 },
+    { attemptMs: -1 },
+    { internalApiRetries: 9 },
+    { retriesAfterProgress: 9 },
+    { realTextBlocks: 1 },
+    { discardedOutputTokens: 32001 },
+    { status: 401 },
+    { reason: "CLAUDE_PREGEN_TRANSIENT" },
+    { retryTrace: [] },
+    { message: "must never enter audit" },
+  ]) {
+    assert.throws(() =>
+      validateRetries(
+        [
+          {
+            ...original,
+            ...patch,
+          } as RetryEvidence,
+        ],
+        "claude"
+      )
+    );
+  }
+
+  assert.throws(() =>
+    validateRetries([original], "codex")
+  );
+
+  const badTrace = structuredClone(proof);
+
+  badTrace.retryTrace[3]!.attempt = 2;
+
+  assert.throws(() =>
+    assertRetryProof(badTrace, "claude")
+  );
+});
+
+test("v7 retry exhaustion and cancellation never create a fifth attempt", async () => {
+  const decisions: string[] = [];
+
+  let attempts = 0;
+
+  await assert.rejects(
+    boundedTransport(
+      async () => {
+        attempts++;
+
+        return decodeEvents(
+          "claude",
+          1,
+          lines(transportFailureStream({
+            progress: true,
+          }))
+        );
+      },
+
+      () => false,
+
+      async () => {},
+
+      "claude",
+
+      notice => {
+        decisions.push(notice.decision);
+      }
+    ),
+
+    /TRANSPORT_RETRY_EXHAUSTED_STREAM_SNULL_R10/
+  );
+
+  assert.equal(attempts, 4);
+
+  assert.deepEqual(decisions, [
+    "RETRY",
+    "RETRY",
+    "RETRY",
+    "EXHAUSTED",
+  ]);
+
+  let stopped = false;
+
+  attempts = 0;
+
+  await assert.rejects(
+    boundedTransport(
+      async () => {
+        attempts++;
+
+        throw new ClaudeStreamLostError(
+          streamProof()
+        );
+      },
+
+      () => stopped,
+
+      async () => {
+        stopped = true;
+      },
+
+      "claude"
+    ),
+
+    /BATCH_ABORTED/
+  );
+
+  assert.equal(attempts, 1);
+});
+
+test("v7 Claude error diagnostic is precise and contains no raw content", () => {
+  const events = transportFailureStream({
+    progress: true,
+  });
+
+  const bad = replaceFailureTerminal(
+    events,
+    {
+      api_error_status: 403,
+      result: "private diagnostic content",
+    }
+  );
+
+  const d = claudeFailureDiagnostic(
+    bad,
+    1
+  );
+
+  assert.equal(
+    d.code,
+    "CLAUDE_RESULT_IS_ERROR" +
+    "_S403_STOP_STOP_SEQUENCE" +
+    "_R10_H1_T1_O1_TEXT0_X1"
+  );
+
+  assert.equal(d.internalApiRetries, 10);
+
+  assert.equal(d.usage.output, 32000);
+
+  const encoded = JSON.stringify(d);
+
+  assert(!encoded.includes("private diagnostic"));
+  assert(!encoded.includes("synthetic hidden"));
+  assert(!encoded.includes("transport failure"));
+
+  try {
+    decodeEvents("claude", 1, lines(bad));
+
+    assert.fail("EXPECTED_REJECTION");
+  } catch (e) {
+    assert(e instanceof ClaudeResultError);
+
+    assert.equal(
+      publicErrorCode(e),
+      d.code
+    );
+  }
+});
+
+test("v7 max_tokens is never resampled even after transport recovery", async () => {
+  let attempts = 0;
+
+  const r = await boundedTransport(
+    async () => {
+      attempts++;
+
+      if (attempts === 1) {
+        throw new ClaudeStreamLostError(
+          streamProof()
+        );
+      }
+
+      return decodeEvents(
+        "claude",
+        0,
+        lines(zeroTextClaudeStream(null))
+      );
+    },
+
+    () => false,
+
+    async () => {},
+
+    "claude"
+  );
+
+  assert.equal(attempts, 2);
+
+  assert.equal(r.retries.length, 1);
+
+  assert.equal(r.value.finish, "max_tokens");
+
+  assert.equal(r.value.rawText, "");
+
+  assert.equal(
+    r.value.telemetry.zeroTextTruncations,
+    1
+  );
+});
+
+test("v7 binds v6 historical inventory and original timing policy", () => {
+  const bytes = readFileSync(
+    new URL(
+      "../../fixtures/ablation-3d/v7/v6-abort.json",
+      import.meta.url
+    )
+  );
+
+  const incident = JSON.parse(
+    bytes.toString("utf8")
+  );
+
+  assert.equal(incident.runId, V6.runId);
+
+  assert.equal(incident.registry, V6.registry);
+  assert.equal(incident.protocol, V6.protocol);
+
+  assert.equal(
+    incident.observedFailure.requestHash,
+    V6_FAILED_REQUEST
+  );
+
+  assert.equal(
+    incident.observedFailure.persistedCallsAtFailure,
+    174
+  );
+
+  assert.equal(
+    incident.completedClaude.requestHash,
+    V6_CLAUDE_COMPLETED
+  );
+
+  assert.equal(
+    incident.exactTrigger,
+    "NOT_PRESERVED"
+  );
+
+  assert.equal(
+    incident.persistedTimingPeaks.claude.maxSilenceMs,
+    199599
+  );
+
+  assert.equal(
+    incident.persistedTimingPeaks.codex.elapsedMs,
+    91687
+  );
+
+  assert.equal(incident.scored, false);
+  assert.equal(incident.reusedByV7, false);
+
+  assert.equal(
+    Object.keys(incident.files).length,
+    353
+  );
+
+  verifySixthInventory(incident.files);
+
+  const changed = {
+    ...incident.files,
+  };
+
+  delete changed[
+    `audit/${V6_CLAUDE_COMPLETED}.json`
+  ];
+
+  assert.throws(() =>
+    verifySixthInventory(changed)
+  );
+
+  const oldTiming: TimingAudit = {
+    ...mockTiming("claude"),
+
+    gatewayTimeoutMs:
+      V6_TRANSPORT_POLICY.gatewayTimeoutMs,
+
+    timing: incident.completedClaude.timing,
+  };
+
+  assertTimingAudit(
+    "claude",
+    oldTiming,
+    V6_TRANSPORT_POLICY
+  );
+
+  assert.throws(() =>
+    assertTimingAudit(
+      "claude",
+      oldTiming
+    )
+  );
+});
+
+test("v7 independently reconstructs the two v6 Claude request identities", async () => {
+  const z = process.env.VB3D_REGISTRY_SHA256
+    ? load()
+    : generate(
+        process.env.VB3D_DEV_KEY!,
+        process.env.VB3D_DEV_RECEIPT!
+      );
+
+  for (const [id, sample, expected] of [
+    ["R06", 1, V6_FAILED_REQUEST],
+    ["R08", 3, V6_CLAUDE_COMPLETED],
+  ] as const) {
+    const c = z.cases.find(
+      c => c.id === id
+    );
+
+    assert(c);
+
+    const calls: LlmRequest[] = [];
+
+    await play(
+      c.id,
+      c.x,
+      "E",
+      sample,
+
+      async q => {
+        calls.push(q);
+
+        return JSON.stringify(
+          answer("HOLD")
+        );
+      }
+    );
+
+    assert.equal(calls.length, 2);
+
+    const first = calls[0]!;
+    const blind = calls[1]!;
+
+    assert.equal(
+      blind.providerId,
+      "claude"
+    );
+
+    assert.equal(
+      blind.purpose,
+      `vb3d-${id}-E-blind`
+    );
+
+    assert.equal(blind.sampleId, sample);
+
+    assert.equal(
+      first.prompt,
+      blind.prompt
+    );
+
+    assert.deepEqual(
+      blind.params,
+      { reasoningEffort: "max" }
+    );
+
+    if (id === "R06") {
+      assert.equal(
+        Buffer.byteLength(blind.prompt, "utf8"),
+        6850
+      );
+    }
+
+    assert.equal(
+      computeRequestHash(blind),
+      expected
+    );
+  }
+});
+
+test("v7 execution audit binds and validates recovered attempts", () => {
+  const q: LlmRequest = {
+    ...request("claude"),
+    purpose: "vb3d-R06-E-blind",
+  };
+
+  const cfg = invocation(q);
+
+  const row: RetryEvidence = {
+    ...streamProof(),
+
+    delayMs: 30000,
+    attemptMs: 183000,
+  };
+
+  const audit: Audit = {
+    hash: computeRequestHash(q),
+
+    responseSha256: digest("{}"),
+
+    model: B,
+    identity: "init_assistant_modelUsage",
+
+    reasoningEffort: "max",
+
+    effortSource:
+      "explicit_cli_argument_not_echoed",
+
+    argvSha256: cfg.argvSha256,
+
+    ...mockTiming("claude"),
+
+    exitCode: 0,
+    toolEvents: 0,
+
+    usage: {
+      input: 2,
+      output: 10,
+      reasoning: 1,
+      cacheRead: 0,
+      cacheWrite: 20,
+    },
+
+    telemetry: emptyTelemetry(),
+
+    finish: "end_turn",
+
+    transportRetries: 1,
+
+    retries: [row],
+  };
+
+  verifyExecution(q, "{}", audit);
+
+  assert.throws(() =>
+    verifyExecution(q, "{}", {
+      ...audit,
+      transportRetries: 0,
+    })
+  );
+
+  assert.throws(() =>
+    verifyExecution(q, "{}", {
+      ...audit,
+
+      retries: [{
+        ...row,
+        discardedOutputTokens: 33000,
+      } as RetryEvidence],
+    })
+  );
+
+  assert.throws(() =>
+    verifyExecution(q, "changed", audit)
+  );
+
+  const stored = JSON.parse(
+    JSON.stringify(audit)
+  ) as Audit;
+
+  verifyExecution(q, "{}", stored);
+
+  const totals = emptyTransport();
+
+  mergeTransport(
+    totals,
+    "claude",
+    stored.retries
+  );
+
+  assert.equal(
+    totals.streamAffectedRequests,
+    1
+  );
+
+  assert.equal(
+    totals.discardedReasoningTokens,
+    32000
   );
 });

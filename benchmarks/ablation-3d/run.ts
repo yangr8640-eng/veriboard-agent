@@ -23,6 +23,9 @@ import {
   codexStreamUpdates,
   emptyTimingPeaks,
   mergeTiming,
+  emptyTransport,
+  mergeTransport,
+  assertTransportTotals,
   type Study,
 } from "../../packages/eco-engine/src/measurement-3d.ts";
 import { checkFrozenCode } from "../../scripts/3c/frozen-code.ts";
@@ -93,13 +96,13 @@ function preflight(
     assert.notEqual(
       protocol,
       parent.protocol,
-      "V6_PROTOCOL_REQUIRED"
+      "V7_PROTOCOL_REQUIRED"
     );
 
     assert.notEqual(
       registry,
       parent.registry,
-      "V6_REGISTRY_REQUIRED"
+      "V7_REGISTRY_REQUIRED"
     );
 
     git("merge-base", "--is-ancestor", parent.protocol, protocol);
@@ -131,7 +134,7 @@ function preflight(
         fileURLToPath(new URL(k, import.meta.url))
       ).replaceAll("\\", "/")
     ),
-    ...Array.from({ length: 6 }, (_, i) => [
+    ...Array.from({ length: 7 }, (_, i) => [
       `fixtures/ablation-3d/v${i + 1}/registry.json`,
       `fixtures/ablation-3d/v${i + 1}/registry.sha256`,
     ]).flat(),
@@ -202,7 +205,7 @@ export class TruncationLedger {
     prompt: string,
     rawText: string
   ): void {
-    assert(!this.entries.has(hash), "V6_DUPLICATE_TRUNCATION");
+    assert(!this.entries.has(hash), "V7_DUPLICATE_TRUNCATION");
 
     this.entries.set(hash, {
       outputChars: [...rawText].length,
@@ -226,7 +229,7 @@ export class TruncationLedger {
           i === 1 &&
           result.drafts[i] === null &&
           !seen.has(call.hash),
-          "V6_TRUNCATION_BINDING"
+          "V7_TRUNCATION_BINDING"
         );
 
         call.outputChars = real.outputChars;
@@ -238,7 +241,7 @@ export class TruncationLedger {
     assert.equal(
       seen.size,
       this.entries.size,
-      "V6_TRUNCATION_UNACCOUNTED"
+      "V7_TRUNCATION_UNACCOUNTED"
     );
 
     return [...seen].sort();
@@ -270,12 +273,7 @@ export async function batch(
 
   const timingPeaks = emptyTimingPeaks();
 
-  const transport = {
-    retries: 0,
-    retryApiEvents: 0,
-    codexRetries: 0,
-    claudeRetries: 0,
-  };
+  const transport = emptyTransport();
 
   const usage = {
     codex: { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 },
@@ -429,24 +427,10 @@ export async function batch(
         audit.timing
       );
 
-      transport.retries += audit.transportRetries;
-
-      transport.retryApiEvents += audit.retries.reduce(
-        (n, item) => n + item.internalApiRetries,
-        0
-      );
-
-      if (p === "codex") {
-        transport.codexRetries += audit.transportRetries;
-      } else {
-        transport.claudeRetries += audit.transportRetries;
-      }
-
-      assert(
-        Object.values(transport).every(
-          n => Number.isSafeInteger(n) && n >= 0
-        ),
-        "TRANSPORT_TOTAL_INVALID"
+      mergeTransport(
+        transport,
+        p,
+        audit.retries
       );
 
       for (const k of TELEMETRY_FIELDS) {
@@ -455,7 +439,7 @@ export async function batch(
         assert(
           Number.isSafeInteger(telemetry[p][k]) &&
           telemetry[p][k] >= 0,
-          "V6_TELEMETRY_OVERFLOW"
+          "V7_TELEMETRY_OVERFLOW"
         );
       }
 
@@ -501,6 +485,23 @@ export async function batch(
             audit.timing.stdoutChunks,
           finish: audit.finish,
           transportRetries: audit.transportRetries,
+          streamLostRetries:
+            audit.retries.filter(
+              r => r.reason ===
+                "CLAUDE_TRANSPORT_STREAM_LOST"
+            ).length,
+
+          discardedOutputTokens:
+            audit.retries.reduce(
+              (sum, r) =>
+                sum + (
+                  r.reason ===
+                    "SPAWN_RESOURCE_UNAVAILABLE"
+                    ? 0
+                    : r.discardedOutputTokens
+                ),
+              0
+            ),
 
           ...(p === "codex"
             ? {
@@ -523,14 +524,14 @@ export async function batch(
         assert(
           p === "claude" &&
           /^vb3d-[FRS]0[1-8]-E-blind$/.test(q.purpose),
-          "V6_TRUNCATION_SCOPE"
+          "V7_TRUNCATION_SCOPE"
         );
 
         if (audit.telemetry.zeroTextTruncations === 1) {
           assert.equal(
             r.rawText,
             "",
-            "V6_ZERO_TEXT_CACHE_DRIFT"
+            "V7_ZERO_TEXT_CACHE_DRIFT"
           );
         }
 
@@ -572,14 +573,11 @@ export async function batch(
 
   const truncatedHashes = truncations.restoreAccounting(zs);
 
-  assert.equal(
-    transport.codexRetries + transport.claudeRetries,
-    transport.retries,
-    "TRANSPORT_RETRY_TOTAL"
-  );
+  assertTransportTotals(transport);
 
   assert(
-    transport.retries <= 672,
+    transport.retries <=
+      336 * TRANSPORT_POLICY.retryDelaysMs.length,
     "TRANSPORT_RETRY_BOUND"
   );
 
@@ -598,20 +596,20 @@ export async function batch(
     telemetry.codex.thinking === 0 &&
     telemetry.codex.rateLimit === 0 &&
     telemetry.codex.zeroTextTruncations === 0,
-    "V6_CODEX_TELEMETRY_SCOPE"
+    "V7_CODEX_TELEMETRY_SCOPE"
   );
 
   assert(
     telemetry.claude.noticeErrors === 0 &&
     telemetry.claude.noticeWarnings === 0,
-    "V6_CLAUDE_TELEMETRY_SCOPE"
+    "V7_CLAUDE_TELEMETRY_SCOPE"
   );
 
   assert(
     telemetry.claude.zeroTextTruncations <=
       truncatedHashes.length &&
     truncatedHashes.length <= 72,
-    "V6_TRUNCATION_TOTAL"
+    "V7_TRUNCATION_TOTAL"
   );
 
   codexStreamUpdates(telemetry.codex);
@@ -619,12 +617,12 @@ export async function batch(
   for (const p of ["codex", "claude"] as const) {
     const peak = timingPeaks[p];
 
-    assert(peak.elapsedMs < TIMEOUT_MS, "V6_TIMING_PEAK_WALL");
+    assert(peak.elapsedMs < TIMEOUT_MS, "V7_TIMING_PEAK_WALL");
 
     assert(
       peak.maxSilenceMs <
         TRANSPORT_POLICY.idleTimeoutMs[p],
-      "V6_TIMING_PEAK_IDLE"
+      "V7_TIMING_PEAK_IDLE"
     );
   }
 
@@ -692,7 +690,7 @@ async function main() {
     const runId = randomUUID();
     put(start, {
       version: 1,
-      batch: "v6",
+      batch: "v7",
 
       parentAbortedRuns:
         PARENTS.map(p => p.runId),
@@ -733,7 +731,7 @@ async function main() {
     typeof info.runId === "string" &&
     /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
       .test(info.runId),
-    "V6_START_IDENTITY"
+    "V7_START_IDENTITY"
   );
 
   const parentRuns: string[] =
@@ -743,7 +741,7 @@ async function main() {
     PARENTS.map(p => p.registry);
 
   assert(
-    info.batch === "v6" &&
+    info.batch === "v7" &&
     !parentRuns.includes(info.runId) &&
     !parentRegistries.includes(registry) &&
     info.timeoutMs === TIMEOUT_MS &&
@@ -758,7 +756,7 @@ async function main() {
   assert.deepEqual(
     info.idleTimeoutMs,
     TRANSPORT_POLICY.idleTimeoutMs,
-    "V6_IDLE_TIMEOUT_DRIFT"
+    "V7_IDLE_TIMEOUT_DRIFT"
   );
 
   assert.deepEqual(
@@ -833,7 +831,7 @@ async function main() {
     registry,
     files,
     recording: {
-      batch: "v6",
+      batch: "v7",
 
       effort: EFFORT,
 
@@ -873,7 +871,7 @@ async function main() {
   writeFileSync(join(out, "report.md"), md + "\n");
   console.log(JSON.stringify({
     verified: true,
-    batch: "v6",
+    batch: "v7",
     runId: info.runId,
     ...first.counts,
     effort: EFFORT,
@@ -889,6 +887,22 @@ async function main() {
     transport: first.transport,
     logicalRequests: 336,
     outerAttempts: 336 + first.transport.retries,
+    streamAffectedRequests:
+      first.transport.streamAffectedRequests,
+
+    discardedThinkingEvents:
+      first.transport.discardedThinkingEvents,
+
+    discardedOutputTokens:
+      first.transport.discardedOutputTokens,
+
+    discardedReasoningTokens:
+      first.transport.discardedReasoningTokens,
+
+    discardedAttemptMs:
+      first.transport.discardedAttemptMs,
+
+    resumeCount: 0,
     truncatedClaudeCandidates: first.truncatedHashes.length,
     zeroTextClaudeCandidates:
       first.telemetry.claude.zeroTextTruncations,
@@ -918,7 +932,7 @@ if (
   await main().catch(e => {
     console.error(JSON.stringify({
       verified: false,
-      batch: "v6",
+      batch: "v7",
       code: publicErrorCode(e),
     }));
 

@@ -21,7 +21,8 @@ import {
   emptyTelemetry,
   acceptTelemetry,
   assertNoExecution,
-  classifyPreGeneration,
+  classifyClaudeFailure,
+  ClaudeResultError,
   BeforeGenerationError,
   boundedTransport,
   validateRetries,
@@ -206,11 +207,18 @@ export function decodeEvents(
     );
 
     if (last.is_error === true) {
-      const retry = classifyPreGeneration(ev, exit, B);
+      const retry = classifyClaudeFailure(
+        ev,
+        exit,
+        B
+      );
 
       if (retry) throw retry;
 
-      throw Error("CLAUDE_RESULT_IS_ERROR");
+      throw new ClaudeResultError(
+        ev,
+        exit
+      );
     }
 
     assert.equal(last.is_error, false, "CLAUDE_RESULT_ERROR_FLAG");
@@ -896,6 +904,7 @@ export function strictProvider(
 
     const root = realpathSync(tmpdir());
     const started = monotonicMs();
+    const requestHash = computeRequestHash(q);
 
     const attempt = async () => {
       const cwd = mkdtempSync(
@@ -913,16 +922,32 @@ export function strictProvider(
           onFatal
         );
 
-        const decoded = decodeEvents(
-          cfg.provider,
-          r.exit,
-          r.stdout
-        );
+        try {
+          const decoded = decodeEvents(
+            cfg.provider,
+            r.exit,
+            r.stdout
+          );
 
-        return {
-          ...decoded,
-          timing: r.timing,
-        };
+          return {
+            ...decoded,
+            timing: r.timing,
+          };
+        } catch (e) {
+          if (e instanceof ClaudeResultError) {
+            console.error(JSON.stringify({
+              event: "CLAUDE_TERMINAL_FAILURE",
+              provider: cfg.provider,
+              requestHash,
+
+              diagnostic: e.diagnostic,
+
+              timing: r.timing,
+            }));
+          }
+
+          throw e;
+        }
       } catch (e) {
         if (e instanceof CliCloseUnconfirmedError) {
           cleanupAllowed = false;
@@ -953,11 +978,29 @@ export function strictProvider(
       retries,
     } = await boundedTransport(
       attempt,
-      cancelled
+
+      cancelled,
+
+      undefined,
+
+      cfg.provider,
+
+      notice => {
+        // 每次符合恢复资格的失败均在下一次调用之前输出证据。
+        console.error(JSON.stringify({
+          event: "TRANSPORT_ATTEMPT_FAILURE",
+
+          provider: cfg.provider,
+
+          requestHash,
+
+          ...notice,
+        }));
+      }
     );
 
     const audit: Audit = {
-      hash: computeRequestHash(q),
+      hash: requestHash,
       responseSha256: digest(x.rawText),
 
       model: x.actualModel,
