@@ -18,6 +18,7 @@
 </p>
 
 <p>
+  <a href="#sec-video"><b>🎬 宣传演示视频 (02:54)</b></a> ·
   <a href="#sec-scorecard"><b>实测总成绩单</b></a> ·
   <a href="#sec-gallery"><b>真机视觉画廊</b></a> ·
   <a href="#sec-arch"><b>系统架构与 16 核心包</b></a> ·
@@ -28,6 +29,36 @@
 </p>
 
 </div>
+
+---
+
+<a id="sec-video"></a>
+
+## 旗舰宣传与技术演示片：《零错误之后》（`02:54` · `1080p` 普通话有声）
+
+> **“原生设计规则检查，零错误。这样的板，你会直接打样吗？”**  
+> 全片 174 秒、20 幕实证分镜，完整呈现 VeriBoard 从发现 `DRC = 0` 隐性硬伤、去模板化三族电路合成、双模型盲审与原位手术回滚、跨封装语义换料与实物热筛查 `HOLD`，到 90 场景独立密码学裁判与双打样制造包 CAM 复核的全链路工程证据。（视频托管于本仓库 **GitHub Releases**，保持源码树零大体积二进制膨胀与秒级 `git clone`。）
+
+<div align="center">
+  <a href="https://github.com/yangr8640-eng/veriboard-agent/releases/tag/v0.3.0-preview">
+    <img src="./docs/assets/promo-video-card.jpg" alt="点击观看 VeriBoard 1080p 有声宣传演示片《零错误之后》" width="100%" />
+  </a>
+  <p>
+    <a href="https://github.com/yangr8640-eng/veriboard-agent/releases/tag/v0.3.0-preview"><b>🎬 打开 GitHub Release 视频专页</b></a> ·
+    <a href="https://github.com/yangr8640-eng/veriboard-agent/releases/download/v0.3.0-preview/VeriBoard-Promo-1080p-Lite.mp4"><b>⚡ 直链下载 1080p 轻量速览版 (MP4 · 15.7 MB)</b></a> ·
+    <a href="https://github.com/yangr8640-eng/veriboard-agent/releases/download/v0.3.0-preview/VeriBoard-Promo-1080p.mp4"><b>⬇️ 直链下载 1080p 原画母带版 (MP4 · 60.6 MB · -16 LUFS)</b></a> ·
+    <a href="https://github.com/yangr8640-eng/veriboard-agent/releases/download/v0.3.0-preview/VeriBoard-Promo.zh-CN.srt"><b>📝 独立中文字幕 (.srt)</b></a>
+  </p>
+</div>
+
+<details>
+<summary><b>点击展开预览：全片 20 幕核心实证分镜九宫格总览</b></summary>
+<br/>
+<div align="center">
+  <img src="./docs/assets/promo-contact-sheet.jpg" alt="《零错误之后》全片核心分镜九宫格总览" width="100%" />
+  <sub><i>涵盖：01 原生 DRC=0 vs 11 项高优违规 · 04 三大异构拓扑族真机 PCB · 06 冻结陌生需求 11/13 成板 · 09 去耦焊盘 2.034mm 比例尺 · 12 SOT-223→SOT-23-5 角色映射 · 14 C82942 实物热放行 HOLD · 16 90 场景 88/90 与 0 不安全放行 · 17 两例留出失败坦诚披露 · 18 E2 单变量双打样板 20/20 零移动对照。</i></sub>
+</div>
+</details>
 
 ---
 
