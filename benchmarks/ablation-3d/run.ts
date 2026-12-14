@@ -102,13 +102,13 @@ function preflight(
     assert.notEqual(
       protocol,
       parent.protocol,
-      "V9_PROTOCOL_REQUIRED"
+      "V10_PROTOCOL_REQUIRED"
     );
 
     assert.notEqual(
       registry,
       parent.registry,
-      "V9_REGISTRY_REQUIRED"
+      "V10_REGISTRY_REQUIRED"
     );
 
     git("merge-base", "--is-ancestor", parent.protocol, protocol);
@@ -140,7 +140,7 @@ function preflight(
         fileURLToPath(new URL(k, import.meta.url))
       ).replaceAll("\\", "/")
     ),
-    ...Array.from({ length: 9 }, (_, i) => [
+    ...Array.from({ length: 10 }, (_, i) => [
       `fixtures/ablation-3d/v${i + 1}/registry.json`,
       `fixtures/ablation-3d/v${i + 1}/registry.sha256`,
     ]).flat(),
@@ -211,7 +211,7 @@ export class TruncationLedger {
     prompt: string,
     rawText: string
   ): void {
-    assert(!this.entries.has(hash), "V9_DUPLICATE_TRUNCATION");
+    assert(!this.entries.has(hash), "V10_DUPLICATE_TRUNCATION");
 
     this.entries.set(hash, {
       outputChars: [...rawText].length,
@@ -235,7 +235,7 @@ export class TruncationLedger {
           i === 1 &&
           result.drafts[i] === null &&
           !seen.has(call.hash),
-          "V9_TRUNCATION_BINDING"
+          "V10_TRUNCATION_BINDING"
         );
 
         call.outputChars = real.outputChars;
@@ -247,7 +247,7 @@ export class TruncationLedger {
     assert.equal(
       seen.size,
       this.entries.size,
-      "V9_TRUNCATION_UNACCOUNTED"
+      "V10_TRUNCATION_UNACCOUNTED"
     );
 
     return [...seen].sort();
@@ -276,7 +276,7 @@ export function candidateForPlay(
   assert(
     q.providerId === "claude" &&
     /^vb3d-[FRS]0[1-8]-E-blind$/.test(q.purpose),
-    "V9_INVALIDATED_SCOPE"
+    "V10_INVALIDATED_SCOPE"
   );
 
   assert(
@@ -285,14 +285,14 @@ export function candidateForPlay(
       audit.cli.cliTurns > 1 ||
       audit.cli.terminal === "max_tokens"
     ),
-    "V9_INVALIDATED_EVIDENCE"
+    "V10_INVALIDATED_EVIDENCE"
   );
 
   if (audit.telemetry.zeroTextTruncations === 1) {
     assert.equal(
       rawText,
       "",
-      "V9_ZERO_TEXT_CACHE_DRIFT"
+      "V10_ZERO_TEXT_CACHE_DRIFT"
     );
   }
 
@@ -491,7 +491,7 @@ export async function batch(
       if (p === "claude") {
         assert(
           audit.cli,
-          "V9_CLAUDE_CLI_MISSING"
+          "V10_CLAUDE_CLI_MISSING"
         );
 
         mergeClaudeTurns(
@@ -531,7 +531,7 @@ export async function batch(
         assert(
           Number.isSafeInteger(telemetry[p][k]) &&
           telemetry[p][k] >= 0,
-          "V9_TELEMETRY_OVERFLOW"
+          "V10_TELEMETRY_OVERFLOW"
         );
       }
 
@@ -624,6 +624,49 @@ export async function batch(
               }
             : {}),
           transportRetries: audit.transportRetries,
+          recoveryProfiles:
+            audit.retries.map(r =>
+              r.reason ===
+                "SPAWN_RESOURCE_UNAVAILABLE"
+                ? "spawn"
+                : r.profile
+            ),
+
+          discardedModelOutputTokens:
+            audit.retries.reduce(
+              (sum, r) =>
+                sum + (
+                  r.reason ===
+                    "SPAWN_RESOURCE_UNAVAILABLE"
+                    ? 0
+                    : r.discardedModelOutputTokens ??
+                      0
+                ),
+
+              0
+            ),
+
+          discardedModelUnreportedAttempts:
+            audit.retries.filter(r =>
+              r.reason !==
+                "SPAWN_RESOURCE_UNAVAILABLE" &&
+
+              r.discardedModelOutputTokens === null
+            ).length,
+
+          discardedStartLikeTokens:
+            audit.retries.reduce(
+              (sum, r) =>
+                sum + (
+                  r.reason ===
+                    "SPAWN_RESOURCE_UNAVAILABLE"
+                    ? 0
+                    : r.discardedOutputTokens -
+                      r.discardedReasoningTokens
+                ),
+
+              0
+            ),
           streamLostRetries:
             audit.retries.filter(
               r => r.reason ===
@@ -710,13 +753,13 @@ export async function batch(
     claudeOutput.multiGapRequests <=
       72 - singles,
 
-    "V9_OUTPUT_TURN_SCOPE"
+    "V10_OUTPUT_TURN_SCOPE"
   );
 
   assert.equal(
     claudeTurns.invalidated,
     truncatedHashes.length,
-    "V9_INVALIDATED_LEDGER_DRIFT"
+    "V10_INVALIDATED_LEDGER_DRIFT"
   );
 
   assert(
@@ -724,10 +767,58 @@ export async function batch(
       usage.claude.output &&
     claudeTurns.multiTurnReasoningTokens <=
       usage.claude.reasoning,
-    "V9_MULTITURN_USAGE"
+    "V10_MULTITURN_USAGE"
   );
 
   assertTransportTotals(transport);
+
+  assert.equal(
+    transport.discardedOutputTokens -
+      transport.discardedReasoningTokens,
+
+    transport.discardedStartLikeTokens,
+
+    "V10_DISCARDED_PRIMARY_ACCOUNTING"
+  );
+
+  assert.equal(
+    transport.discardedModelOutputTokens -
+      (
+        transport.discardedOutputTokens -
+        transport.discardedUnpairedOutputTokens
+      ),
+
+    transport.discardedModelDeltaTokens,
+
+    "V10_DISCARDED_SECONDARY_ACCOUNTING"
+  );
+
+  for (const n of [
+    usage.claude.input +
+      transport.discardedInputTokens,
+
+    usage.claude.output +
+      transport.discardedOutputTokens,
+
+    usage.claude.reasoning +
+      transport.discardedReasoningTokens,
+
+    usage.claude.cacheRead +
+      transport.discardedCacheReadTokens,
+
+    usage.claude.cacheWrite +
+      transport.discardedCacheWriteTokens,
+
+    claudeOutput.modelUsageOutputTokens +
+      transport.discardedModelOutputTokens,
+  ]) {
+    assert(
+      Number.isSafeInteger(n) &&
+      n >= 0,
+
+      "V10_COMBINED_USAGE_OVERFLOW"
+    );
+  }
 
   assert(
     transport.retries <=
@@ -750,20 +841,20 @@ export async function batch(
     telemetry.codex.thinking === 0 &&
     telemetry.codex.rateLimit === 0 &&
     telemetry.codex.zeroTextTruncations === 0,
-    "V9_CODEX_TELEMETRY_SCOPE"
+    "V10_CODEX_TELEMETRY_SCOPE"
   );
 
   assert(
     telemetry.claude.noticeErrors === 0 &&
     telemetry.claude.noticeWarnings === 0,
-    "V9_CLAUDE_TELEMETRY_SCOPE"
+    "V10_CLAUDE_TELEMETRY_SCOPE"
   );
 
   assert(
     telemetry.claude.zeroTextTruncations <=
       truncatedHashes.length &&
     truncatedHashes.length <= 72,
-    "V9_TRUNCATION_TOTAL"
+    "V10_TRUNCATION_TOTAL"
   );
 
   codexStreamUpdates(telemetry.codex);
@@ -771,12 +862,12 @@ export async function batch(
   for (const p of ["codex", "claude"] as const) {
     const peak = timingPeaks[p];
 
-    assert(peak.elapsedMs < TIMEOUT_MS, "V9_TIMING_PEAK_WALL");
+    assert(peak.elapsedMs < TIMEOUT_MS, "V10_TIMING_PEAK_WALL");
 
     assert(
       peak.maxSilenceMs <
         TRANSPORT_POLICY.idleTimeoutMs[p],
-      "V9_TIMING_PEAK_IDLE"
+      "V10_TIMING_PEAK_IDLE"
     );
   }
 
@@ -846,7 +937,7 @@ async function main() {
     const runId = randomUUID();
     put(start, {
       version: 1,
-      batch: "v9",
+      batch: "v10",
 
       parentAbortedRuns:
         PARENTS.map(p => p.runId),
@@ -887,7 +978,7 @@ async function main() {
     typeof info.runId === "string" &&
     /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
       .test(info.runId),
-    "V9_START_IDENTITY"
+    "V10_START_IDENTITY"
   );
 
   const parentRuns: string[] =
@@ -897,7 +988,7 @@ async function main() {
     PARENTS.map(p => p.registry);
 
   assert(
-    info.batch === "v9" &&
+    info.batch === "v10" &&
     !parentRuns.includes(info.runId) &&
     !parentRegistries.includes(registry) &&
     info.timeoutMs === TIMEOUT_MS &&
@@ -912,7 +1003,7 @@ async function main() {
   assert.deepEqual(
     info.idleTimeoutMs,
     TRANSPORT_POLICY.idleTimeoutMs,
-    "V9_IDLE_TIMEOUT_DRIFT"
+    "V10_IDLE_TIMEOUT_DRIFT"
   );
 
   assert.deepEqual(
@@ -999,7 +1090,7 @@ async function main() {
     registry,
     files,
     recording: {
-      batch: "v9",
+      batch: "v10",
 
       effort: EFFORT,
 
@@ -1041,7 +1132,7 @@ async function main() {
   writeFileSync(join(out, "report.md"), md + "\n");
   console.log(JSON.stringify({
     verified: true,
-    batch: "v9",
+    batch: "v10",
     runId: info.runId,
     ...first.counts,
     effort: EFFORT,
@@ -1061,6 +1152,24 @@ async function main() {
     outerAttempts: 336 + first.transport.retries,
     streamAffectedRequests:
       first.transport.streamAffectedRequests,
+
+    interruptedStartRetries:
+      first.transport.interruptedStartRetries,
+
+    discardedStartLikeTokens:
+      first.transport.discardedStartLikeTokens,
+
+    discardedModelOutputTokens:
+      first.transport.discardedModelOutputTokens,
+
+    discardedModelDeltaTokens:
+      first.transport.discardedModelDeltaTokens,
+
+    discardedModelReportedAttempts:
+      first.transport.discardedModelReportedAttempts,
+
+    discardedModelUnreportedAttempts:
+      first.transport.discardedModelUnreportedAttempts,
 
     discardedThinkingEvents:
       first.transport.discardedThinkingEvents,
@@ -1116,7 +1225,7 @@ if (
   await main().catch(e => {
     console.error(JSON.stringify({
       verified: false,
-      batch: "v9",
+      batch: "v10",
       code: publicErrorCode(e),
     }));
 

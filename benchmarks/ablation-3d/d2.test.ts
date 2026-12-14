@@ -42,6 +42,12 @@ import {
   V6_TRANSPORT_POLICY,
   V7_TRANSPORT_POLICY,
   V8_TRANSPORT_POLICY,
+  V9_TRANSPORT_POLICY,
+  isRetryTrace,
+  exhaustedRetryBudget,
+  hasExhaustedRetries,
+  deriveRetryProfile,
+  emptyV9Transport,
   singleClaudeCli,
   isUnemittedClaudeReply,
   unobservedClaudeBoundaries,
@@ -61,6 +67,8 @@ import {
   type TimingAudit,
   type RetryEvidence,
   type ClaudeRetryProof,
+  type RetryPulse,
+  type RetryProfile,
 } from "../../packages/eco-engine/src/measurement-3d.ts";
 import {
   callLlm,
@@ -86,11 +94,17 @@ import {
   V8,
   V8_FAILED_REQUEST,
   V8_CLAUDE_AUDITS,
+  V9,
+  V9_FAILED_REQUEST,
+  V9_CONCURRENT_FAILED_REQUEST,
+  V9_FAILURES,
+  V9_CLAUDE_AUDITS,
   PARENTS,
   verifyFifthInventory,
   verifySixthInventory,
   verifySeventhInventory,
   verifyEighthInventory,
+  verifyNinthInventory,
   assertArmsDelta,
   preserveExperiment,
 } from "./registry.ts";
@@ -1334,7 +1348,7 @@ test("v4 Codex CLI disables shell and multi-agent", () => {
     ["shell_tool", "multi_agent"]
   );
 
-  assert.equal(TRANSPORT_POLICY.version, 9);
+  assert.equal(TRANSPORT_POLICY.version, 10);
 
   assert.equal(
     TRANSPORT_POLICY.codexNoticePolicy,
@@ -1759,7 +1773,7 @@ test("v4 Codex diagnostics retain safe event and item labels", () => {
   }
 });
 
-test("v9 eight-parent inheritance and immutable scoring", () => {
+test("v10 nine-parent inheritance and immutable scoring", () => {
   const z = process.env.VB3D_REGISTRY_SHA256
     ? load()
     : generate(
@@ -1777,14 +1791,16 @@ test("v9 eight-parent inheritance and immutable scoring", () => {
       V6.registry,
       V7.registry,
       V8.registry,
+      V9.registry,
     ]).size,
 
-    8
+    9
   );
 
   assert.equal(
     PARENTS.length,
-    8
+
+    9
   );
 
   preserveExperiment(z);
@@ -1824,6 +1840,20 @@ test("v9 eight-parent inheritance and immutable scoring", () => {
     /UNCHANGED_CODE|IMMUTABLE/
   );
 
+  assert.throws(() =>
+    preserveExperiment({
+      ...z,
+
+      code: {
+        ...z.code,
+
+        "provider.ts": "0".repeat(64),
+      },
+    }),
+
+    /UNCHANGED_CODE/
+  );
+
   const hardDrift = structuredClone(z);
 
   hardDrift.cases[0]!.hard = !hardDrift.cases[0]!.hard;
@@ -1832,17 +1862,18 @@ test("v9 eight-parent inheritance and immutable scoring", () => {
     preserveExperiment(hardDrift), /EXPERIMENT_CONTENT_CHANGED/
   );
 
-  for (let i = 1; i <= 8; i++) {
-    const missing = structuredClone(z);
+  for (let i = 1; i <= 9; i++) {
+    const missing =
+      structuredClone(z);
 
     delete missing.code[
-      `../../fixtures/ablation-3d/v9/v${i}-abort.json`
+      `../../fixtures/ablation-3d/v10/v${i}-abort.json`
     ];
 
     assert.throws(
       () => preserveExperiment(missing),
 
-      /V9_CODE_SCOPE_DRIFT/
+      /V10_CODE_SCOPE_DRIFT/
     );
   }
 });
@@ -2668,7 +2699,7 @@ function manualClock() {
 test("v6 frozen concurrency and timeout budgets", () => {
   const p = TRANSPORT_POLICY;
 
-  assert.equal(p.version, 9);
+  assert.equal(p.version, 10);
 
   assert.equal(p.globalLimit, 4);
   assert.equal(p.claudeLimit, 2);
@@ -4674,7 +4705,7 @@ function continuedTransportStream():
 }
 
 test("v8 freezes rejection of CLI continuation answers", () => {
-  assert.equal(TRANSPORT_POLICY.version, 9);
+  assert.equal(TRANSPORT_POLICY.version, 10);
 
   assert.equal(
     TRANSPORT_POLICY.continuationPolicy,
@@ -7631,7 +7662,7 @@ test("v9 output accounting never weakens thinking-token consistency", () => {
   }
 });
 
-test("v9 output gaps in failed streams never authorize resampling", async () => {
+test("v10 unexplained failed-stream output gaps never authorize resampling", async () => {
   for (const [primary, secondary] of [
     [32001, 33333],
 
@@ -8268,7 +8299,7 @@ test("v9 pins v8 aborted inventory without scoring historical responses", () => 
   assert.equal(
     TRANSPORT_POLICY.version,
 
-    9
+    10
   );
 });
 
@@ -8398,6 +8429,1990 @@ test("v9 reconstructs v8 S06 and all nine persisted Claude identities", async ()
         ),
 
         29618
+      );
+    }
+  }
+});
+
+type InterruptedVariant =
+  | "D1"
+  | "P1"
+  | "D2"
+  | "P2"
+  | "E2a"
+  | "E2b"
+  | "E3a"
+  | "E3b";
+
+function v10Pulse(
+  attempt: number,
+
+  max: number,
+
+  status: number | null
+): SyntheticFrame {
+  return {
+    type: "system",
+
+    subtype: "api_retry",
+
+    session_id: "s",
+
+    attempt,
+
+    max_retries: max,
+
+    error_status: status,
+
+    error:
+      status === null
+        ? "unknown"
+        : "server_error",
+  };
+}
+
+function v10Thinking(
+  i: number
+): SyntheticFrame {
+  return {
+    type: "system",
+
+    subtype: "thinking_tokens",
+
+    session_id: "s",
+
+    estimated_tokens:
+      (i + 1) * 16,
+
+    estimated_tokens_delta: 16,
+  };
+}
+
+function v10Interrupted(
+  variant: InterruptedVariant,
+
+  options: {
+    heartbeats?: number;
+
+    modelOutput?: number;
+
+    cacheWrite?: number;
+  } = {}
+): SyntheticFrame[] {
+  const closed =
+    variant === "D2" ||
+    variant === "P2" ||
+    variant === "E2b" ||
+    variant === "E3b";
+
+  const gateway =
+    variant === "D1" ||
+    variant === "P1" ||
+    variant === "D2" ||
+    variant === "P2";
+
+  const starts =
+    variant === "E2a"
+      ? 11
+      : variant === "E2b" ||
+          variant === "E3b"
+        ? 3
+        : closed
+          ? 1
+          : 2;
+
+  const heartbeatCount =
+    options.heartbeats ??
+    (
+      variant === "E2a"
+        ? 11
+        : closed
+          ? 0
+          : 2
+    );
+
+  const modelOutput =
+    options.modelOutput ??
+    1333 * starts;
+
+  const events: SyntheticFrame[] = [
+    claInit,
+  ];
+
+  if (variant === "D1" || variant === "P1") {
+    assert(heartbeatCount >= 2);
+
+    events.push(v10Thinking(0));
+
+    events.push(v10Pulse(1, 10, null));
+
+    for (
+      let i = 1;
+      i < heartbeatCount;
+      i++
+    ) {
+      events.push(v10Thinking(i));
+    }
+
+    if (variant === "D1") {
+      events.push(
+        v10Pulse(2, 10, null)
+      );
+    }
+
+    for (let i = 1; i <= 8; i++) {
+      events.push(
+        v10Pulse(
+          i,
+
+          8,
+
+          i === 1 ? 502 : 503
+        )
+      );
+    }
+  } else if (
+    variant === "D2" ||
+    variant === "P2"
+  ) {
+    events.push(
+      roundMessage("thinking-0", null)
+    );
+
+    for (let i = 1; i <= 9; i++) {
+      events.push(
+        v10Pulse(
+          i,
+
+          9,
+
+          i === 1 ? 502 : 503
+        )
+      );
+    }
+  } else if (variant === "E2a") {
+    for (let i = 1; i <= 10; i++) {
+      events.push(v10Thinking(i));
+
+      events.push(
+        v10Pulse(i, 10, null)
+      );
+    }
+
+    // 最新一轮的生成活动位于最后一次内部重试之后。
+    events.push(v10Thinking(11));
+  } else if (variant === "E3a") {
+    events.push(
+      v10Thinking(0),
+
+      v10Pulse(1, 10, null),
+
+      v10Thinking(1)
+    );
+  } else {
+    for (let i = 0; i < 3; i++) {
+      events.push(
+        roundMessage(
+          "thinking-" + i,
+
+          null
+        )
+      );
+    }
+  }
+
+  const apiError = gateway
+    ? "server_error"
+    : variant === "E3a"
+      ? "unexpected_response"
+      : "connection_failed";
+
+  const syntheticText =
+    "synthetic transport failure";
+
+  events.push({
+    type: "assistant",
+
+    session_id: "s",
+
+    parent_tool_use_id: null,
+
+    is_api_error_message: true,
+
+    error: "server_error",
+
+    api_error: apiError,
+
+    message: {
+      role: "assistant",
+
+      model: "<synthetic>",
+
+      content: [{
+        type: "text",
+
+        text: syntheticText,
+      }],
+    },
+  });
+
+  events.push({
+    type: "result",
+
+    subtype: "success",
+
+    session_id: "s",
+
+    is_error: true,
+
+    num_turns: 1,
+
+    stop_reason: "stop_sequence",
+
+    terminal_reason: "api_error",
+
+    api_error: apiError,
+
+    api_error_status:
+      gateway ? 503 : null,
+
+    result: syntheticText,
+
+    permission_denials: [],
+
+    safety_stops: 0,
+
+    usage: {
+      input_tokens: 2 * starts,
+
+      output_tokens: starts,
+
+      output_tokens_details: {
+        thinking_tokens: 0,
+      },
+
+      cache_creation_input_tokens:
+        options.cacheWrite ?? 40170,
+
+      cache_read_input_tokens: 0,
+
+      server_tool_use: {
+        web_search_requests: 0,
+
+        web_fetch_requests: 0,
+      },
+    },
+
+    modelUsage: {
+      [B]: {
+        canonicalModel: B,
+
+        thinkingTokens: 0,
+
+        outputTokens: modelOutput,
+
+        webSearchRequests: 0,
+      },
+    },
+  });
+
+  return events;
+}
+
+function v10Proof(
+  variant: InterruptedVariant
+): ClaudeRetryProof {
+  const failure =
+    classifyClaudeFailure(
+      v10Interrupted(variant),
+
+      1,
+
+      B
+    );
+
+  assert(
+    failure instanceof ClaudeStreamLostError
+  );
+
+  return failure.proof;
+}
+
+test("v10 frozen recovery policy preserves v9 experiment limits", () => {
+  assert.equal(
+    TRANSPORT_POLICY.version,
+    10
+  );
+
+  assert.equal(
+    V9_TRANSPORT_POLICY.version,
+    9
+  );
+
+  assert.equal(
+    TRANSPORT_POLICY.globalLimit,
+    4
+  );
+
+  assert.equal(
+    TRANSPORT_POLICY.claudeLimit,
+    2
+  );
+
+  assert.equal(
+    TRANSPORT_POLICY.timeoutMs,
+    7_200_000
+  );
+
+  assert.equal(
+    TRANSPORT_POLICY.gatewayTimeoutMs,
+    30_000_000
+  );
+
+  assert.deepEqual(
+    TRANSPORT_POLICY.retryDelaysMs,
+
+    [30000, 90000, 180000]
+  );
+
+  assert.equal(
+    TRANSPORT_POLICY.resumePolicy,
+
+    "forbidden"
+  );
+
+  assert.equal(
+    TRANSPORT_POLICY.claudeShortExhaustionPolicy,
+
+    "reject_unproven_zero_or_one_retry"
+  );
+});
+
+test("v10 S07 and S08 production diagnostics match D1 reconstruction", () => {
+  for (const row of V9_FAILURES) {
+    const expected = row.diagnostic;
+
+    const events = v10Interrupted(
+      "D1",
+
+      {
+        heartbeats:
+          expected.thinkingEvents,
+
+        modelOutput:
+          expected.outputAccounting
+            .modelUsageOutputTokens,
+
+        cacheWrite:
+          expected.usage.cacheWrite,
+      }
+    );
+
+    const diagnostic =
+      claudeFailureDiagnostic(
+        events,
+        1
+      );
+
+    assert.equal(
+      diagnostic.code,
+
+      expected.code
+    );
+
+    assert.deepEqual(
+      diagnostic.retryStatuses,
+
+      expected.retryStatuses
+    );
+
+    assert.deepEqual(
+      diagnostic.usage,
+
+      expected.usage
+    );
+
+    assert.deepEqual(
+      diagnostic.outputAccounting,
+
+      expected.outputAccounting
+    );
+
+    assert.equal(
+      diagnostic.thinkingEvents,
+
+      expected.thinkingEvents
+    );
+
+    assert.equal(
+      diagnostic.thinkingBlocks,
+      0
+    );
+
+    assert.equal(
+      diagnostic.realTextBlocks,
+      0
+    );
+
+    assert.equal(
+      diagnostic.syntheticMessages,
+      1
+    );
+
+    assert.equal(
+      diagnostic.retriesAfterProgress,
+      9
+    );
+
+    const e =
+      classifyClaudeFailure(
+        events,
+
+        1,
+
+        B
+      );
+
+    assert(e instanceof ClaudeStreamLostError);
+
+    assert.equal(
+      e.proof.profile,
+
+      "remaining_8_two_notices"
+    );
+
+    assert.equal(
+      e.proof.retryTrace.length,
+
+      10
+    );
+
+    assert.equal(
+      e.proof.discardedModelOutputTokens,
+
+      expected.outputAccounting
+        .modelUsageOutputTokens
+    );
+
+    assert.equal(
+      e.proof.discardedModelDeltaTokens,
+
+      expected.outputAccounting
+        .deltaTokens
+    );
+
+    assertRetryProof(
+      e.proof,
+
+      "claude"
+    );
+  }
+});
+
+test("v10 segmented retry budgets recognize D1 P1 D2 and P2", () => {
+  const rows: {
+    variant: InterruptedVariant;
+
+    length: number;
+
+    after: number;
+
+    budget: number;
+
+    primary: number;
+
+    profile: RetryProfile;
+  }[] = [
+    {
+      variant: "D1",
+
+      length: 10,
+      after: 9,
+      budget: 8,
+
+      primary: 2,
+
+      profile:
+        "remaining_8_two_notices",
+    },
+
+    {
+      variant: "P1",
+
+      length: 9,
+      after: 8,
+      budget: 8,
+
+      primary: 2,
+
+      profile:
+        "remaining_8_one_notice",
+    },
+
+    {
+      variant: "D2",
+
+      length: 9,
+      after: 9,
+      budget: 9,
+
+      primary: 1,
+
+      profile:
+        "remaining_9_no_prefix",
+    },
+
+    {
+      variant: "P2",
+
+      length: 9,
+      after: 9,
+      budget: 9,
+
+      primary: 1,
+
+      profile:
+        "remaining_9_no_prefix",
+    },
+  ];
+
+  for (const row of rows) {
+    const p = v10Proof(row.variant);
+
+    assert.equal(
+      p.profile,
+
+      row.profile
+    );
+
+    assert.equal(
+      p.internalApiRetries,
+
+      row.length
+    );
+
+    assert.equal(
+      p.retriesAfterProgress,
+
+      row.after
+    );
+
+    assert.equal(
+      p.discardedOutputTokens,
+
+      row.primary
+    );
+
+    assert.equal(
+      p.discardedReasoningTokens,
+
+      0
+    );
+
+    assert.equal(
+      exhaustedRetryBudget(
+        p.retryTrace,
+
+        p.retriesAfterProgress
+      ),
+
+      row.budget
+    );
+
+    assert.equal(
+      hasExhaustedRetries(
+        p.retryTrace,
+
+        p.retriesAfterProgress
+      ),
+
+      true
+    );
+
+    assert.equal(
+      deriveRetryProfile(p),
+
+      row.profile
+    );
+
+    assertRetryProof(
+      p,
+
+      "claude"
+    );
+  }
+});
+
+test("v10 E2a preserves progress after the tenth retry", () => {
+  const p = v10Proof("E2a");
+
+  assert.equal(
+    p.profile,
+
+    "eleven_interrupted_streams"
+  );
+
+  assert.equal(p.status, null);
+
+  assert.equal(
+    p.terminalApiError,
+
+    "connection_failed"
+  );
+
+  assert.equal(
+    p.internalApiRetries,
+
+    10
+  );
+
+  assert.equal(
+    p.retriesAfterProgress,
+
+    0
+  );
+
+  assert.equal(
+    p.discardedInputTokens,
+
+    22
+  );
+
+  assert.equal(
+    p.discardedOutputTokens,
+
+    11
+  );
+
+  assert.equal(
+    p.discardedReasoningTokens,
+
+    0
+  );
+
+  assert.equal(
+    p.discardedModelOutputTokens,
+
+    14663
+  );
+
+  assert.equal(
+    p.discardedModelDeltaTokens,
+
+    14652
+  );
+
+  // 普通末段耗尽判定不成立。
+  // 独立的十一条流特征才允许该失败恢复。
+  assert.equal(
+    hasExhaustedRetries(
+      p.retryTrace,
+
+      p.retriesAfterProgress
+    ),
+
+    false
+  );
+
+  assertRetryProof(
+    p,
+
+    "claude"
+  );
+});
+
+test("v10 E2b E3a and E3b remain non-retryable", async () => {
+  for (const variant of [
+    "E2b",
+    "E3a",
+    "E3b",
+  ] as const) {
+    const events =
+      v10Interrupted(variant);
+
+    assert.equal(
+      classifyClaudeFailure(
+        events,
+
+        1,
+
+        B
+      ),
+
+      null
+    );
+
+    let attempts = 0;
+
+    await assert.rejects(
+      boundedTransport(
+        async () => {
+          attempts++;
+
+          return decodeEvents(
+            "claude",
+
+            1,
+
+            lines(events)
+          );
+        },
+
+        () => false,
+
+        async () =>
+          assert.fail("LOW_RETRY_RESAMPLED"),
+
+        "claude"
+      ),
+
+      ClaudeResultError
+    );
+
+    assert.equal(attempts, 1);
+  }
+});
+
+test("v10 segmented trace rejects invented budgets and skipped attempts", () => {
+  const valid =
+    v10Proof("D1").retryTrace;
+
+  assert(isRetryTrace(valid));
+
+  for (const [index, patch] of [
+    [0, { attempt: 2 }],
+
+    [1, { attempt: 3 }],
+
+    [2, { maxRetries: 9 }],
+
+    [3, { maxRetries: 10 }],
+
+    [4, { attempt: 1 }],
+
+    [5, { status: 401 }],
+
+    [6, { status: "503" }],
+
+    [7, { maxRetries: 0 }],
+
+    [8, { maxRetries: 8.5 }],
+
+    [9, { attempt: 7 }],
+
+    [9, { maxRetries: 11 }],
+
+    [9, { message: "unregistered" }],
+  ] as const) {
+    const changed =
+      structuredClone(valid);
+
+    changed[index] = {
+      ...changed[index]!,
+      ...patch,
+    } as RetryPulse;
+
+    assert.equal(
+      isRetryTrace(changed),
+
+      false
+    );
+  }
+
+  assert.equal(
+    hasExhaustedRetries(
+      valid,
+      7
+    ),
+
+    false
+  );
+
+  assert.equal(
+    hasExhaustedRetries(
+      valid.slice(0, -1),
+
+      8
+    ),
+
+    false
+  );
+
+  assert.equal(
+    hasExhaustedRetries(
+      [
+        {
+          attempt: 1,
+
+          maxRetries: 1,
+
+          status: 503,
+        },
+      ],
+
+      1
+    ),
+
+    false
+  );
+});
+
+test("v10 new interrupted profiles cannot bypass security and identity checks", () => {
+  const original =
+    v10Interrupted("D1");
+
+  for (const patch of [
+    { api_error_status: 400 },
+
+    { api_error_status: 401 },
+
+    { api_error_status: 403 },
+
+    { api_error_status: 404 },
+
+    { api_error_status: 422 },
+
+    { api_error_status: null },
+
+    { api_error: "max_output_tokens" },
+
+    { api_error: "empty_completion" },
+
+    { api_error: "authentication_error" },
+
+    { api_error: "insufficient_quota" },
+
+    { api_error: "model_fallback" },
+
+    { stop_reason: "end_turn" },
+
+    { stop_reason: "max_tokens" },
+
+    { result: '{"d":"KEEP"}' },
+
+    { safety_stops: 1 },
+
+    { permission_denials: [{}] },
+
+    { subagent_stats: { spawned: 1 } },
+
+    { num_turns: 2 },
+
+    { is_error: false },
+
+    { modelUsage: { other: {} } },
+  ]) {
+    const changed =
+      replaceFailureTerminal(
+        original,
+
+        patch
+      );
+
+    assert.equal(
+      classifyClaudeFailure(
+        changed,
+
+        1,
+
+        B
+      ),
+
+      null
+    );
+  }
+
+  for (const extra of [
+    {
+      type: "user",
+
+      session_id: "s",
+
+      isSynthetic: true,
+    },
+
+    {
+      type: "system",
+
+      subtype: "status",
+
+      session_id: "foreign",
+    },
+
+    {
+      type: "assistant",
+
+      session_id: "s",
+
+      message: {
+        model: B,
+
+        content: [{
+          type: "tool_use",
+        }],
+      },
+    },
+
+    {
+      type: "assistant",
+
+      session_id: "s",
+
+      message: {
+        model: "other",
+
+        content: [{
+          type: "thinking",
+        }],
+      },
+    },
+
+    {
+      type: "system",
+
+      subtype: "status",
+
+      session_id: "s",
+
+      nested: {
+        command: "unused",
+      },
+    },
+  ]) {
+    const events =
+      structuredClone(original);
+
+    events.splice(1, 0, extra);
+
+    assert.equal(
+      classifyClaudeFailure(
+        events,
+
+        1,
+
+        B
+      ),
+
+      null
+    );
+  }
+});
+
+test("v10 first real text block forbids interrupted-stream recovery", () => {
+  for (const text of [
+    "",
+
+    "{",
+
+    '{"d":',
+
+    '{"d":"KEEP"}',
+
+    "refusal",
+
+    "invalid JSON",
+  ]) {
+    const events =
+      v10Interrupted("D1");
+
+    events.splice(
+      1,
+
+      0,
+
+      roundMessage(
+        "real-message",
+
+        text
+      )
+    );
+
+    assert.equal(
+      classifyClaudeFailure(
+        events,
+
+        1,
+
+        B
+      ),
+
+      null
+    );
+
+    assert.throws(
+      () => decodeEvents(
+        "claude",
+
+        1,
+
+        lines(events)
+      ),
+
+      ClaudeResultError
+    );
+  }
+});
+
+test("v10 P3 P4 D3 D4 continuation failures never cause outer recovery", async () => {
+  for (const [name, closed] of [
+    ["P3", false],
+    ["P4", true],
+    ["D3", false],
+    ["D4", true],
+  ] as const) {
+    const events =
+      continuedTransportStream();
+
+    if (!closed) {
+      // 未闭合 text_delta 不一定形成 assistant text 块。
+      // 保留已观测的真实首轮思考及合成续写边界。
+      events.splice(2, 1);
+    }
+
+    const retryEvents =
+      events.filter(e =>
+        e.type === "system" &&
+        e.subtype === "api_retry"
+      );
+
+    for (const [i, e] of retryEvents.entries()) {
+      e.error_status =
+        i === 0 ? 502 : 503;
+
+      e.error = "server_error";
+    }
+
+    const synthetic = events.at(-2)!;
+
+    synthetic.error = "server_error";
+
+    synthetic.api_error = "server_error";
+
+    const terminal = events.at(-1)!;
+
+    terminal.api_error = "server_error";
+
+    terminal.api_error_status = 503;
+
+    assert.equal(
+      classifyClaudeFailure(
+        events,
+
+        1,
+
+        B
+      ),
+
+      null,
+
+      name
+    );
+
+    let attempts = 0;
+
+    const result =
+      await boundedTransport(
+        async () => {
+          attempts++;
+
+          return decodeEvents(
+            "claude",
+
+            1,
+
+            lines(events)
+          );
+        },
+
+        () => false,
+
+        async () =>
+          assert.fail(
+            "CONTINUATION_RESAMPLED"
+          ),
+
+        "claude"
+      );
+
+    assert.equal(
+      attempts,
+
+      1,
+
+      name
+    );
+
+    assert.equal(
+      result.retries.length,
+
+      0,
+
+      name
+    );
+
+    const x = result.value;
+
+    assert(x.cli);
+
+    assert.equal(
+      x.cli.cliTurns,
+
+      2,
+
+      name
+    );
+
+    assert.equal(
+      x.cli.terminal,
+
+      "continuation_transport",
+
+      name
+    );
+
+    assert.equal(
+      x.finish,
+
+      "max_tokens",
+
+      name
+    );
+
+    assert.equal(
+      x.rawText,
+
+      closed ? '{"d":' : "",
+
+      name
+    );
+
+    assert.equal(
+      x.telemetry.zeroTextTruncations,
+
+      closed ? 0 : 1,
+
+      name
+    );
+  }
+});
+
+test("v10 two production-shaped recoveries close discarded accounting", () => {
+  const totals =
+    emptyTransport();
+
+  for (const row of V9_FAILURES) {
+    const d = row.diagnostic;
+
+    const events = v10Interrupted(
+      "D1",
+
+      {
+        heartbeats:
+          d.thinkingEvents,
+
+        modelOutput:
+          d.outputAccounting.modelUsageOutputTokens,
+
+        cacheWrite:
+          d.usage.cacheWrite,
+      }
+    );
+
+    const e =
+      classifyClaudeFailure(
+        events,
+
+        1,
+
+        B
+      );
+
+    assert(e instanceof ClaudeStreamLostError);
+
+    const record: RetryEvidence = {
+      ...e.proof,
+
+      delayMs: 30000,
+
+      attemptMs:
+        row.timing.elapsedMs,
+    };
+
+    mergeTransport(
+      totals,
+
+      "claude",
+
+      [record]
+    );
+  }
+
+  assertTransportTotals(totals);
+
+  assert.equal(totals.retries, 2);
+
+  assert.equal(totals.claudeRetries, 2);
+
+  assert.equal(totals.streamLostRetries, 2);
+
+  assert.equal(
+    totals.streamAffectedRequests,
+
+    2
+  );
+
+  assert.equal(
+    totals.interruptedStartRetries,
+
+    2
+  );
+
+  assert.equal(
+    totals.remaining8TwoNoticeRetries,
+
+    2
+  );
+
+  assert.equal(
+    totals.retryApiEvents,
+
+    20
+  );
+
+  assert.equal(
+    totals.discardedThinkingEvents,
+
+    4668
+  );
+
+  assert.equal(
+    totals.discardedInputTokens,
+
+    8
+  );
+
+  assert.equal(
+    totals.discardedCacheWriteTokens,
+
+    80306
+  );
+
+  assert.equal(
+    totals.discardedOutputTokens,
+
+    4
+  );
+
+  assert.equal(
+    totals.discardedReasoningTokens,
+
+    0
+  );
+
+  assert.equal(
+    totals.discardedStartLikeTokens,
+
+    4
+  );
+
+  assert.equal(
+    totals.discardedModelOutputTokens,
+
+    252072
+  );
+
+  assert.equal(
+    totals.discardedModelDeltaTokens,
+
+    252068
+  );
+
+  assert.equal(
+    totals.discardedModelReportedAttempts,
+
+    2
+  );
+
+  assert.equal(
+    totals.discardedModelUnreportedAttempts,
+
+    0
+  );
+
+  assert.equal(
+    totals.discardedAttemptMs,
+
+    2206506
+  );
+
+  assert.equal(
+    totals.backoffMs,
+
+    60000
+  );
+});
+
+test("v10 altered segmented recovery evidence fails replay", () => {
+  const original = v10Proof("D1");
+
+  const row: RetryEvidence = {
+    ...original,
+
+    delayMs: 30000,
+
+    attemptMs: 887742,
+  };
+
+  validateRetries(
+    [row],
+
+    "claude"
+  );
+
+  for (const patch of [
+    { profile: "strict_thinking" },
+
+    { profile: "remaining_9_no_prefix" },
+
+    { cliTurns: 2 },
+
+    { userFrames: 1 },
+
+    { realTextBlocks: 1 },
+
+    { syntheticMessages: 0 },
+
+    { retriesAfterProgress: 7 },
+
+    { discardedInputTokens: 6 },
+
+    { discardedOutputTokens: 3 },
+
+    { discardedReasoningTokens: 1 },
+
+    { discardedThinkingEvents: 0 },
+
+    { discardedThinkingBlocks: 1 },
+
+    { discardedModelOutputTokens: 1 },
+
+    { discardedModelOutputTokens: null },
+
+    { discardedModelDeltaTokens: 0 },
+
+    { terminalApiError: "authentication_error" },
+
+    { syntheticApiError: "permission_denied" },
+
+    { unregistered: "field" },
+  ]) {
+    assert.throws(() =>
+      validateRetries(
+        [
+          {
+            ...row,
+            ...patch,
+          } as RetryEvidence,
+        ],
+
+        "claude"
+      )
+    );
+  }
+
+  const changed =
+    structuredClone(original);
+
+  changed.retryTrace[3]!.maxRetries = 10;
+
+  assert.throws(() =>
+    assertRetryProof(
+      changed,
+
+      "claude"
+    )
+  );
+
+  assert.throws(() =>
+    validateRetries(
+      [row],
+
+      "codex"
+    )
+  );
+});
+
+test("v10 transport totals reject inconsistent new accounting fields", () => {
+  const totals =
+    emptyTransport();
+
+  for (const variant of [
+    "D1",
+    "P1",
+    "D2",
+    "E2a",
+  ] as const) {
+    const proof =
+      v10Proof(variant);
+
+    mergeTransport(
+      totals,
+
+      "claude",
+
+      [{
+        ...proof,
+
+        delayMs: 30000,
+
+        attemptMs: 1,
+      }]
+    );
+  }
+
+  assert.equal(
+    totals.discardedStartLikeTokens,
+
+    16
+  );
+
+  assert.equal(
+    totals.interruptedStartRetries,
+
+    4
+  );
+
+  assert.equal(
+    totals.discardedModelReportedAttempts,
+
+    4
+  );
+
+  assertTransportTotals(totals);
+
+  for (const patch of [
+    { interruptedStartRetries: 3 },
+
+    { discardedStartLikeTokens: 15 },
+
+    { discardedModelReportedAttempts: 3 },
+
+    { discardedModelUnreportedAttempts: 1 },
+
+    { discardedModelDeltaTokens: 0 },
+
+    { discardedModelOutputTokens: 0 },
+
+    { remaining9Retries: 2 },
+
+    { elevenStreamRetries: 2 },
+
+    { discardedUnpairedOutputTokens: 1 },
+
+    { strictThinkingRetries: 1 },
+
+    { discardedAttemptMs: -1 },
+  ]) {
+    assert.throws(() =>
+      assertTransportTotals({
+        ...totals,
+        ...patch,
+      })
+    );
+  }
+});
+
+test("v10 segmented transport recovery preserves first returned answer", async () => {
+  const delays: number[] = [];
+
+  let attempts = 0;
+
+  const result =
+    await boundedTransport(
+      async () => {
+        attempts++;
+
+        if (attempts === 1) {
+          return decodeEvents(
+            "claude",
+
+            1,
+
+            lines(
+              v10Interrupted("D1")
+            )
+          );
+        }
+
+        if (attempts === 2) {
+          return decodeEvents(
+            "claude",
+
+            1,
+
+            lines(
+              v10Interrupted("P1")
+            )
+          );
+        }
+
+        return decodeEvents(
+          "claude",
+
+          0,
+
+          lines([
+            claInit,
+
+            {
+              ...claAssistant,
+
+              message: {
+                model: B,
+
+                content: [{
+                  type: "text",
+
+                  text: "invalid JSON",
+                }],
+              },
+            },
+
+            {
+              ...claResult,
+
+              result: "invalid JSON",
+            },
+          ])
+        );
+      },
+
+      () => false,
+
+      async ms => {
+        delays.push(ms);
+      },
+
+      "claude"
+    );
+
+  assert.equal(attempts, 3);
+
+  assert.equal(
+    result.value.rawText,
+
+    "invalid JSON"
+  );
+
+  assert.deepEqual(
+    delays,
+
+    [30000, 90000]
+  );
+
+  assert.equal(
+    result.retries.length,
+
+    2
+  );
+
+  const totals =
+    emptyTransport();
+
+  mergeTransport(
+    totals,
+
+    "claude",
+
+    result.retries
+  );
+
+  assert.equal(
+    totals.streamAffectedRequests,
+
+    1
+  );
+
+  assert.equal(
+    totals.interruptedStartRetries,
+
+    2
+  );
+
+  const q: LlmRequest = {
+    ...request("claude"),
+
+    purpose:
+      "vb3d-S07-E-blind",
+  };
+
+  const audit = makeExecutionAudit(
+    q,
+
+    result.value,
+
+    mockTiming("claude").timing,
+
+    result.retries
+  );
+
+  const restored = JSON.parse(
+    JSON.stringify(audit)
+  ) as Audit;
+
+  verifyExecution(
+    q,
+
+    result.value.rawText,
+
+    restored
+  );
+
+  assert.equal(
+    candidateForPlay(
+      q,
+
+      result.value.rawText,
+
+      restored,
+
+      new TruncationLedger()
+    ),
+
+    "invalid JSON"
+  );
+});
+
+test("v10 verifies 553 historical v9 files and both failed requests", () => {
+  const previous = readFileSync(
+    new URL(
+      "../../fixtures/ablation-3d/v10/v8-abort.json",
+
+      import.meta.url
+    )
+  );
+
+  assert.equal(
+    digest(previous),
+
+    "a883a74282960afee65e60ec4ac44b827eb0f4afae48808b6c5212f2a2f104b1"
+  );
+
+  const bytes = readFileSync(
+    new URL(
+      "../../fixtures/ablation-3d/v10/v9-abort.json",
+
+      import.meta.url
+    )
+  );
+
+  const incident = JSON.parse(
+    bytes.toString("utf8")
+  );
+
+  assert.equal(
+    incident.runId,
+
+    V9.runId
+  );
+
+  assert.equal(
+    incident.registry,
+
+    V9.registry
+  );
+
+  assert.equal(
+    incident.protocol,
+
+    V9.protocol
+  );
+
+  assert.equal(
+    incident.scored,
+
+    false
+  );
+
+  assert.equal(
+    incident.reusedByV10,
+
+    false
+  );
+
+  assert.equal(
+    incident.persistedCodexRecords,
+
+    264
+  );
+
+  assert.equal(
+    incident.persistedClaudeRecords,
+
+    12
+  );
+
+  assert.equal(
+    incident.observedFailure.requestHash,
+
+    V9_FAILED_REQUEST
+  );
+
+  assert.equal(
+    incident.concurrentFailure.requestHash,
+
+    V9_CONCURRENT_FAILED_REQUEST
+  );
+
+  assert.equal(
+    incident.observedFailure
+      .persistedCallsAtFailure,
+
+    276
+  );
+
+  assert.equal(
+    incident.persistedClaudeOutput
+      .deltaTokens,
+
+    627894
+  );
+
+  assert.equal(
+    incident.persistedClaudeOutput
+      .maxDeltaTokens,
+
+    212267
+  );
+
+  assert.equal(
+    incident.persistedClaudeTurns
+      .discardedVisibleBytes,
+
+    337
+  );
+
+  assert.deepEqual(
+    incident.persistedTransport,
+
+    emptyV9Transport()
+  );
+
+  const files: Record<string, string> =
+    incident.files;
+
+  assert.equal(
+    Object.keys(files).length,
+
+    553
+  );
+
+  verifyNinthInventory(files);
+
+  for (const row of V9_CLAUDE_AUDITS) {
+    assert(
+      Object.hasOwn(
+        files,
+
+        `audit/${row.hash}.json`
+      )
+    );
+  }
+
+  for (const failure of V9_FAILURES) {
+    assert(
+      !Object.hasOwn(
+        files,
+
+        `audit/${failure.requestHash}.json`
+      )
+    );
+
+    const forged = {
+      ...files,
+    };
+
+    const path = Object.keys(files).find(
+      k => k.startsWith("records/")
+    )!;
+
+    const original =
+      path.split("/").at(-1)!
+        .replace(/\.json$/, "");
+
+    forged[
+      path.replace(
+        original,
+
+        failure.requestHash
+      )
+    ] = files[path]!;
+
+    forged[
+      `audit/${failure.requestHash}.json`
+    ] = files[`audit/${original}.json`]!;
+
+    delete forged[path];
+
+    delete forged[`audit/${original}.json`];
+
+    assert.throws(
+      () => verifyNinthInventory(forged),
+
+      /V9_FAILED_REQUEST_PRESENT/
+    );
+  }
+});
+
+test("v10 reconstructs all twelve v9 Claude records and both failures", async () => {
+  const z = process.env.VB3D_REGISTRY_SHA256
+    ? load()
+    : generate(
+        process.env.VB3D_DEV_KEY!,
+
+        process.env.VB3D_DEV_RECEIPT!
+      );
+
+  const rows: {
+    caseId: string;
+
+    sampleId: number;
+
+    hash: string;
+
+    promptBytes?: number;
+
+    hard?: boolean;
+  }[] = [
+    ...V9_CLAUDE_AUDITS,
+
+    ...V9_FAILURES.map(row => ({
+      caseId: row.caseId,
+
+      sampleId: row.sampleId,
+
+      hash: row.requestHash,
+
+      promptBytes: row.promptBytes,
+
+      hard: row.hard,
+    })),
+  ];
+
+  assert.equal(
+    rows.length,
+
+    14
+  );
+
+  assert.equal(
+    new Set(
+      rows.map(row => row.hash)
+    ).size,
+
+    14
+  );
+
+  for (const row of rows) {
+    const c = z.cases.find(
+      c => c.id === row.caseId
+    );
+
+    assert(c);
+
+    const received: LlmRequest[] = [];
+
+    await play(
+      c.id,
+
+      c.x,
+
+      "E",
+
+      row.sampleId,
+
+      async q => {
+        received.push(q);
+
+        return JSON.stringify(
+          answer("HOLD")
+        );
+      }
+    );
+
+    assert.equal(
+      received.length,
+
+      2
+    );
+
+    const first = received[0]!;
+
+    const blind = received[1]!;
+
+    assert.equal(
+      first.providerId,
+
+      "codex"
+    );
+
+    assert.equal(
+      blind.providerId,
+
+      "claude"
+    );
+
+    assert.equal(
+      blind.model,
+
+      B
+    );
+
+    assert.equal(
+      blind.purpose,
+
+      `vb3d-${row.caseId}-E-blind`
+    );
+
+    assert.equal(
+      blind.sampleId,
+
+      row.sampleId
+    );
+
+    assert.deepEqual(
+      blind.params,
+
+      { reasoningEffort: "max" }
+    );
+
+    assert.equal(
+      first.prompt,
+
+      blind.prompt
+    );
+
+    assert.equal(
+      computeRequestHash(blind),
+
+      row.hash
+    );
+
+    if (row.promptBytes !== undefined) {
+      assert.equal(
+        Buffer.byteLength(
+          blind.prompt,
+
+          "utf8"
+        ),
+
+        row.promptBytes
+      );
+
+      assert.equal(
+        c.hard,
+
+        row.hard
       );
     }
   }

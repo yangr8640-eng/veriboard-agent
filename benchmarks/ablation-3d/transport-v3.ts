@@ -5,10 +5,12 @@ import type { LlmRequest } from "../../packages/llm-gateway/src/index.ts";
 
 import {
   emptyTelemetry,
-  V9_TRANSPORT_POLICY,
+  V10_TRANSPORT_POLICY,
   readClaudeOutput,
   assertCliOutcome,
   hasExhaustedRetries,
+  deriveRetryProfile,
+  isClaudeFailureTag,
 
   assertRetryProof,
   validateRetries,
@@ -25,6 +27,7 @@ import {
   type ClaudeTurnEvidence,
   type ClaudeTerminal,
   type RetryStatus,
+  type ClaudeFailureTag,
 } from "../../packages/eco-engine/src/measurement-3d.ts";
 
 export {
@@ -36,7 +39,7 @@ export {
 };
 
 export const TRANSPORT_POLICY =
-  V9_TRANSPORT_POLICY;
+  V10_TRANSPORT_POLICY;
 
 export type CliTimeoutCode =
   | "CLI_TIMEOUT"
@@ -445,7 +448,7 @@ export function publicErrorCode(e: unknown): string {
   const first = e.message.split(/\r?\n/, 1)[0] ?? "";
 
   if (
-    /^(?:CLAUDE|CODEX|CLI|V3|V4|V5|V6|V7|V8|V9|AUDIT|CACHE|BATCH|MODEL|REPLAY|TRANSPORT|PROTOCOL|REGISTRY|LIVE|USAGE|REQUEST|INVALID|FORBIDDEN|UNSAFE|MISSING|SECRET|SIGNED|EFFORT|TIMEOUT|TEMP|DUPLICATE|PUBLISHED|PUSH|HEAD|STATISTICAL|EXPERIMENT|UNCHANGED|ARMS|INCIDENT|TRIAL|BUNDLE|SEAL|INDEX|RECORD|REPOSITORY|PINS|PATH|V1|V2)_[A-Z0-9_]{1,150}$/.test(first)
+    /^(?:CLAUDE|CODEX|CLI|V3|V4|V5|V6|V7|V8|V9|V10|AUDIT|CACHE|BATCH|MODEL|REPLAY|TRANSPORT|PROTOCOL|REGISTRY|LIVE|USAGE|REQUEST|INVALID|FORBIDDEN|UNSAFE|MISSING|SECRET|SIGNED|EFFORT|TIMEOUT|TEMP|DUPLICATE|PUBLISHED|PUSH|HEAD|STATISTICAL|EXPERIMENT|UNCHANGED|ARMS|INCIDENT|TRIAL|BUNDLE|SEAL|INDEX|RECORD|REPOSITORY|PINS|PATH|V1|V2)_[A-Z0-9_]{1,150}$/.test(first)
   ) {
     return first;
   }
@@ -1151,16 +1154,45 @@ export function claudeFailureDiagnostic(
 
   const retryStatuses: string[] = [];
 
+  const retryBudgetTrace: {
+    attempt: number | null;
+    maxRetries: number | null;
+    status: string;
+  }[] = [];
+
+  let retriesAfterProgress = 0;
+
+  let userFrames = 0;
+
   for (const e of events) {
+    if (e.type === "user") {
+      userFrames++;
+    }
+
     if (e.type === "system") {
       if (e.subtype === "thinking_tokens") {
         thinkingEvents++;
+
+        retriesAfterProgress = 0;
       }
 
       if (e.subtype === "api_retry") {
-        retryStatuses.push(
-          statusLabel(e.error_status)
-        );
+        const status =
+          statusLabel(e.error_status);
+
+        retryStatuses.push(status);
+
+        retryBudgetTrace.push({
+          attempt:
+            diagnosticCount(e.attempt),
+
+          maxRetries:
+            diagnosticCount(e.max_retries),
+
+          status,
+        });
+
+        retriesAfterProgress++;
       }
     }
 
@@ -1179,6 +1211,8 @@ export function claudeFailureDiagnostic(
     }
 
     if (!Array.isArray(m.content)) continue;
+
+    retriesAfterProgress = 0;
 
     for (const c of m.content) {
       if (!isObject(c)) continue;
@@ -1232,6 +1266,23 @@ export function claudeFailureDiagnostic(
 
     // 限制失败日志体积。
     retryStatuses: retryStatuses.slice(-32),
+
+    retryBudgetTrace:
+      retryBudgetTrace.slice(-32),
+
+    retriesAfterProgress,
+
+    userFrames,
+
+    cliTurns:
+      diagnosticCount(last?.num_turns),
+
+    terminalApiError:
+      isClaudeFailureTag(last?.api_error)
+        ? last.api_error
+        : last?.api_error == null
+          ? null
+          : "UNRECOGNIZED",
 
     thinkingEvents,
     thinkingBlocks,
@@ -2598,9 +2649,68 @@ export function decodeClaudeContinuation(
   return decoded;
 }
 
+function readFailureTag(
+  value: unknown
+): ClaudeFailureTag | null {
+  if (
+    value === undefined ||
+    value === null
+  ) {
+    return null;
+  }
+
+  const tag = isObject(value)
+    ? value.type
+    : value;
+
+  assert(
+    isClaudeFailureTag(tag),
+
+    "CLAUDE_FAILURE_DESCRIPTOR"
+  );
+
+  return tag;
+}
+
+function readFailurePulse(
+  e: EventObject
+): RetryPulse {
+  const max = e.max_retries;
+
+  const attempt = e.attempt;
+
+  assert(
+    Object.hasOwn(e, "error_status") &&
+
+    isRetryStatus(e.error_status) &&
+
+    isCount(max) &&
+    max >= 1 &&
+    max <= TRANSPORT_POLICY.claudeExhaustionRetries &&
+
+    isCount(attempt) &&
+    attempt >= 1 &&
+    attempt <= max &&
+
+    validRetryDescriptor(e.error),
+
+    "CLAUDE_RETRY_PULSE_INVALID"
+  );
+
+  return {
+    attempt,
+
+    maxRetries: max,
+
+    status: e.error_status,
+  };
+}
+
 export function classifyClaudeFailure(
   events: readonly EventObject[],
+
   exit: number | null,
+
   model: string
 ):
   | BeforeGenerationError
@@ -2609,22 +2719,58 @@ export function classifyClaudeFailure(
   try {
     const last = events.at(-1);
 
-    // 明确的模型输出上限、空回复及续写不能进入外层恢复。
-    // 即使同时存在完整内部 api_retry 序列也不得重新采样。
-    if (events.some(e => {
-      const tag = e.api_error;
-      const error = e.error;
+    if (
+      exit !== 1 ||
 
-      const params = isObject(e.api_error_params)
-        ? e.api_error_params
-        : undefined;
+      !last ||
+
+      last.type !== "result" ||
+
+      last.subtype !== "success" ||
+
+      last.is_error !== true ||
+
+      last.stop_reason !== "stop_sequence" ||
+
+      last.num_turns !== 1 ||
+
+      last.safety_stops !== 0 ||
+
+      !Array.isArray(last.permission_denials) ||
+
+      last.permission_denials.length !== 0 ||
+
+      !Object.hasOwn(last, "api_error_status") ||
+
+      !isRetryStatus(last.api_error_status)
+    ) {
+      return null;
+    }
+
+    if (
+      events.filter(e =>
+        e.type === "result"
+      ).length !== 1
+    ) {
+      return null;
+    }
+
+    // 续写、上限截断及空回复严禁进入传输恢复。
+    if (events.some(e => {
+      const params =
+        isObject(e.api_error_params)
+          ? e.api_error_params
+          : undefined;
 
       return (
         e.type === "user" ||
-        tag === "max_output_tokens" ||
-        tag === "empty_completion" ||
-        error === "max_output_tokens" ||
-        error === "empty_completion" ||
+
+        e.api_error === "max_output_tokens" ||
+        e.api_error === "empty_completion" ||
+
+        e.error === "max_output_tokens" ||
+        e.error === "empty_completion" ||
+
         params?.cut === "output_limit"
       );
     })) {
@@ -2632,28 +2778,22 @@ export function classifyClaudeFailure(
     }
 
     if (
-      exit !== 1 ||
-      !last ||
-      last.type !== "result" ||
-      last.subtype !== "success" ||
-      last.is_error !== true ||
-      last.stop_reason !== "stop_sequence" ||
-      last.num_turns !== 1 ||
-      last.safety_stops !== 0 ||
-      !Array.isArray(last.permission_denials) ||
-      last.permission_denials.length !== 0 ||
-      !Object.hasOwn(last, "api_error_status") ||
-      !isRetryStatus(last.api_error_status)
+      last.terminal_reason !== undefined &&
+      last.terminal_reason !== null &&
+      last.terminal_reason !== "api_error"
     ) {
       return null;
     }
 
+    const terminalApiError =
+      readFailureTag(last.api_error);
+
     const status = last.api_error_status;
 
     if (
-      events.filter(e => e.type === "result")
-        .length !== 1
+      terminalApiError === "unexpected_response"
     ) {
+      // E3a 的低重试耗尽形态目前不具备恢复资格。
       return null;
     }
 
@@ -2662,18 +2802,25 @@ export function classifyClaudeFailure(
       e.subtype === "init"
     );
 
-    if (initializers.length !== 1) return null;
+    if (initializers.length !== 1) {
+      return null;
+    }
 
     const init = initializers[0]!;
 
     if (
       init.model !== model ||
+
       typeof init.session_id !== "string" ||
+
       !init.session_id ||
+
       !Array.isArray(init.tools) ||
       init.tools.length !== 0 ||
+
       !Array.isArray(init.mcp_servers) ||
       init.mcp_servers.length !== 0 ||
+
       !events.every(e =>
         e.session_id === init.session_id
       )
@@ -2681,54 +2828,67 @@ export function classifyClaudeFailure(
       return null;
     }
 
-    const u = last.usage;
+    const usage = last.usage;
 
     if (
-      !isObject(u) ||
-      !isObject(u.output_tokens_details) ||
-      !isObject(u.server_tool_use) ||
-      u.server_tool_use.web_search_requests !== 0 ||
-      u.server_tool_use.web_fetch_requests !== 0 ||
-      !allZero(u.server_tool_use)
+      !isObject(usage) ||
+
+      !isObject(usage.output_tokens_details) ||
+
+      !isObject(usage.server_tool_use) ||
+
+      usage.server_tool_use.web_search_requests !== 0 ||
+
+      usage.server_tool_use.web_fetch_requests !== 0 ||
+
+      !allZero(usage.server_tool_use)
     ) {
       return null;
     }
 
-    const input = u.input_tokens;
+    const input = usage.input_tokens;
 
-    const output = u.output_tokens;
+    const output = usage.output_tokens;
 
     const reasoning =
-      u.output_tokens_details.thinking_tokens;
+      usage.output_tokens_details.thinking_tokens;
 
-    const cacheRead = u.cache_read_input_tokens;
-    const cacheWrite = u.cache_creation_input_tokens;
+    const cacheRead =
+      usage.cache_read_input_tokens;
 
-    // v9 的双轨计数兼容仅适用于已取得明确可录制终态的过程。
-    //
-    // 在单轮 is_error 传输恢复判定中，缺少可见文本块
-    // 仍不足以解释额外输出 token 的来源。
-    //
-    // 保持 output === reasoning。
-    // 当 modelUsage.outputTokens 存在时仍要求与 output 相等。
+    const cacheWrite =
+      usage.cache_creation_input_tokens;
+
     if (
       !isCount(input) ||
+
       !isCount(output) ||
+
       !isCount(reasoning) ||
+
       !isCount(cacheRead) ||
+
       !isCount(cacheWrite) ||
-      output !== reasoning
+
+      output < reasoning
     ) {
       return null;
     }
 
     const usageMap = last.modelUsage;
 
-    if (!isObject(usageMap)) return null;
+    if (!isObject(usageMap)) {
+      return null;
+    }
 
     const models = Object.keys(usageMap);
 
-    let modelUsage: "empty" | "requested" = "empty";
+    let modelUsage:
+      | "empty"
+      | "requested" = "empty";
+
+    let modelOutput:
+      number | undefined;
 
     if (models.length > 0) {
       if (
@@ -2742,51 +2902,91 @@ export function classifyClaudeFailure(
 
       if (
         !isObject(m) ||
+
         m.canonicalModel !== model ||
+
         m.thinkingTokens !== reasoning ||
-        (
-          m.outputTokens !== undefined &&
-          m.outputTokens !== output
-        )
+
+        (m.webSearchRequests ?? 0) !== 0 ||
+
+        (m.webFetchRequests ?? 0) !== 0
       ) {
         return null;
       }
 
+      const secondary =
+        readClaudeOutput(
+          output,
+          m.outputTokens
+        );
+
+      modelOutput =
+        secondary.modelUsageOutputTokens ??
+        undefined;
+
       modelUsage = "requested";
     }
 
-    const telemetry = emptyTelemetry();
+    const accounting =
+      readClaudeOutput(
+        output,
+        modelOutput
+      );
+
+    const telemetry =
+      emptyTelemetry();
 
     const trace: RetryPulse[] = [];
 
     let initialized = false;
+
     let retriesAfterProgress = 0;
 
     let thinkingBlocks = 0;
 
     let syntheticMessages = 0;
+
     let syntheticText = "";
 
+    let syntheticApiError:
+      ClaudeFailureTag | null = null;
+
     for (const e of events) {
+      // 覆盖 init、result、系统遥测及全部 assistant。
       assertNoExecution(e);
+
       assertRetryMetadata(e);
+
+      assertContinuationMetadata(e);
 
       if (e === init) {
         initialized = true;
+
         continue;
       }
 
-      if (e === last) continue;
+      if (e === last) {
+        continue;
+      }
 
       if (e.type === "assistant") {
-        if (!initialized) return null;
+        if (!initialized) {
+          return null;
+        }
 
         const m = e.message;
 
         if (
           !isObject(m) ||
+
           !Array.isArray(m.content) ||
-          e.parent_tool_use_id != null
+
+          e.parent_tool_use_id != null ||
+
+          (
+            m.role !== undefined &&
+            m.role !== "assistant"
+          )
         ) {
           return null;
         }
@@ -2794,11 +2994,28 @@ export function classifyClaudeFailure(
         if (e.is_api_error_message === true) {
           if (
             m.model !== "<synthetic>" ||
+
             syntheticMessages !== 0 ||
+
+            m.content.length === 0 ||
+
             !m.content.every(c =>
               isObject(c) &&
+
               c.type === "text" &&
+
               typeof c.text === "string"
+            )
+          ) {
+            return null;
+          }
+
+          syntheticApiError =
+            readFailureTag(e.api_error);
+
+          if (
+            !validContinuationDescriptor(
+              e.error
             )
           ) {
             return null;
@@ -2813,11 +3030,17 @@ export function classifyClaudeFailure(
           continue;
         }
 
-        // 合成错误之后不允许再次出现真实模型分片。
+        // 只允许目标模型的真实思考块。
+        // 任意真实文本块，即使为空字符串，也拒绝重采。
         if (
           syntheticMessages !== 0 ||
+
+          e.isSynthetic === true ||
+
           m.model !== model ||
+
           m.stop_reason != null ||
+
           m.content.length === 0
         ) {
           return null;
@@ -2826,13 +3049,12 @@ export function classifyClaudeFailure(
         for (const c of m.content) {
           if (
             !isObject(c) ||
+
             (
               c.type !== "thinking" &&
               c.type !== "redacted_thinking"
             )
           ) {
-            // 包括空文本块、尚未完成的 JSON、
-            // 真实拒答和所有非思考块。
             return null;
           }
 
@@ -2850,24 +3072,21 @@ export function classifyClaudeFailure(
       ) {
         if (
           !initialized ||
-          syntheticMessages !== 0 ||
-          !Object.hasOwn(e, "error_status") ||
-          !isRetryStatus(e.error_status) ||
-          !isCount(e.attempt) ||
-          e.attempt < 1 ||
-          e.max_retries !==
-            TRANSPORT_POLICY.claudeExhaustionRetries ||
-          e.attempt > e.max_retries ||
-          !validRetryDescriptor(e.error)
+          syntheticMessages !== 0
         ) {
           return null;
         }
 
-        trace.push({
-          attempt: e.attempt,
-          maxRetries: e.max_retries,
-          status: e.error_status,
-        });
+        trace.push(
+          readFailurePulse(e)
+        );
+
+        if (
+          trace.length >
+            TRANSPORT_POLICY.claudeExhaustionRetries
+        ) {
+          return null;
+        }
 
         retriesAfterProgress++;
       }
@@ -2876,17 +3095,20 @@ export function classifyClaudeFailure(
         e.type === "system" &&
         e.subtype === "thinking_tokens"
       ) {
-        if (!initialized || syntheticMessages !== 0) {
+        if (
+          !initialized ||
+          syntheticMessages !== 0
+        ) {
           return null;
         }
 
+        // 保留真实观测值，不能在判定耗尽后修正为预算上限。
         retriesAfterProgress = 0;
       }
 
-      // 错误恢复路径采用已登记的系统事件集合。
-      // 成功回合继续沿用 v5/v6 的通用遥测兼容策略。
       if (
         e.type === "system" &&
+
         ![
           "api_retry",
           "thinking_tokens",
@@ -2910,6 +3132,7 @@ export function classifyClaudeFailure(
 
     if (
       !initialized ||
+
       trace.length !== telemetry.apiRetry
     ) {
       return null;
@@ -2921,19 +3144,23 @@ export function classifyClaudeFailure(
 
     if (
       last.result === undefined ||
+
       last.result === null ||
+
       last.result === ""
     ) {
       resultBinding = "empty";
     } else if (
       syntheticMessages === 1 &&
+
       syntheticText.length > 0 &&
+
       typeof last.result === "string" &&
+
       last.result === syntheticText
     ) {
       resultBinding = "synthetic_echo";
     } else {
-      // 任何未被唯一合成错误帧解释的 result 文本均拒绝。
       return null;
     }
 
@@ -2946,22 +3173,39 @@ export function classifyClaudeFailure(
       telemetry.thinking === 0 &&
       thinkingBlocks === 0;
 
-    const proof: ClaudeRetryProof = {
+    const base: Omit<
+      ClaudeRetryProof,
+      "profile"
+    > = {
       reason: zeroObserved
         ? "CLAUDE_PREGEN_TRANSIENT"
         : "CLAUDE_TRANSPORT_STREAM_LOST",
 
+      cliTurns: 1,
+
+      userFrames: 0,
+
       exitCode: 1,
+
       stopReason: "stop_sequence",
 
       status,
 
-      internalApiRetries: telemetry.apiRetry,
+      terminalApiError,
+
+      syntheticApiError,
+
+      internalApiRetries:
+        telemetry.apiRetry,
+
       retryTrace: trace,
 
       retriesAfterProgress,
+
       modelUsage,
+
       resultBinding,
+
       syntheticMessages,
 
       realTextBlocks: 0,
@@ -2972,19 +3216,39 @@ export function classifyClaudeFailure(
       discardedThinkingBlocks:
         thinkingBlocks,
 
-      discardedInputTokens: input,
-      discardedOutputTokens: output,
-      discardedReasoningTokens: reasoning,
+      discardedInputTokens:
+        input,
+
+      discardedOutputTokens:
+        output,
+
+      discardedReasoningTokens:
+        reasoning,
 
       discardedCacheReadTokens:
         cacheRead,
 
       discardedCacheWriteTokens:
         cacheWrite,
+
+      discardedModelOutputTokens:
+        accounting.modelUsageOutputTokens,
+
+      discardedModelDeltaTokens:
+        accounting.deltaTokens,
     };
 
-    // 共用离线回放与发布验证器的资格校验。
-    assertRetryProof(proof, "claude");
+    const proof: ClaudeRetryProof = {
+      ...base,
+
+      profile:
+        deriveRetryProfile(base),
+    };
+
+    assertRetryProof(
+      proof,
+      "claude"
+    );
 
     return zeroObserved
       ? new BeforeGenerationError(proof)

@@ -27,14 +27,20 @@ import {
   V7_TRANSPORT_POLICY,
   V8_TRANSPORT_POLICY,
   V9_TRANSPORT_POLICY,
+  V10_TRANSPORT_POLICY,
   assertTimingAudit,
   emptyTimingPeaks,
   mergeTiming,
   emptyClaudeTurns,
   mergeClaudeTurns,
   assertClaudeTurnTotals,
+  emptyV9Transport,
   emptyTransport,
   mergeTransport,
+  emptyClaudeOutputTotals,
+  mergeClaudeOutput,
+  assertClaudeOutput,
+  assertClaudeOutputTotals,
   assertCliOutcome,
 } from "../../packages/eco-engine/src/measurement-3d.ts";
 import { verifyEvidence } from "../stress-3c/src/verify-evidence.ts";
@@ -46,7 +52,10 @@ import { answer, audited, sha, type Answer, type Input } from "./arms.ts";
 
 export const RUN = "e5875847-13d3-43cd-b8f4-417fe620bf8a",
   root = fileURLToPath(
-    new URL("../../fixtures/ablation-3d/v9/", import.meta.url)
+    new URL(
+      "../../fixtures/ablation-3d/v10/",
+      import.meta.url
+    )
   ),
   hard = ["F03", "F04", "R01", "R02", "R03", "S02", "S06", "S07"];
 
@@ -150,6 +159,26 @@ export const V8 = Object.freeze({
 export const V8_FAILED_REQUEST =
   "5c798eadd81aa1b2e5fac22e41a5a30aeda006495b96690cee16b51a95bca9bc";
 
+export const V9 = Object.freeze({
+  protocol:
+    "2a7b8925452555038e2587a4b8cd4f75ccab7dab",
+
+  registry:
+    "850ff071909b9921e96a8223710789e7ebdaba6533be1c7c9cfc48655440fec2",
+
+  runId:
+    "e8985aff-f31d-4437-8d16-bf2af4b22c61",
+
+  startedAt:
+    "2026-12-13T23:21:56.983Z",
+});
+
+export const V9_FAILED_REQUEST =
+  "690cfd44843e81ec1ca13ae4cfdaeb27d591f11078d0a8ba1ff42384a15c3765";
+
+export const V9_CONCURRENT_FAILED_REQUEST =
+  "13dd7e967232bf1239a6b54ff17874431de04c9d6dbcd1c92274bf23290a9144";
+
 export const PARENTS = Object.freeze([
   V1,
   V2,
@@ -159,6 +188,7 @@ export const PARENTS = Object.freeze([
   V6,
   V7,
   V8,
+  V9,
 ] as const);
 
 export const V5_FAILED_REQUEST =
@@ -172,6 +202,7 @@ const PREVIOUS_INCIDENT_SHA = Object.freeze([
   "8a57810c52fd004c12cb61d8bed0ba8499c1e3f2a23bbf66049e64ec2577683d",
   "4759df9eb60f3839316b9cfe5ffaeb685b8c7831b06f20cb14da3b2201be2c31",
   "582ea43bcd89345d8f0a2524beec4d4eb94ae827111f5470530215d8b0ea8b3a",
+  "a883a74282960afee65e60ec4ac44b827eb0f4afae48808b6c5212f2a2f104b1",
 ] as const);
 
 const HISTORY_COUNTS = [
@@ -183,6 +214,7 @@ const HISTORY_COUNTS = [
   { codex: 175, claude: 1, files: 353 },
   { codex: 264, claude: 4, files: 537 },
   { codex: 264, claude: 9, files: 547 },
+  { codex: 264, claude: 12, files: 553 },
 ] as const;
 
 const registryDir = (version: number) =>
@@ -209,11 +241,10 @@ const incidentKeys = (batch: number) =>
     (_, i) => incidentKey(batch, i + 1)
   );
 
-const V9_INCIDENTS = incidentKeys(9);
+const V10_INCIDENTS = incidentKeys(10);
 
 const CHANGE_ALLOWLIST = new Set([
   "registry.ts",
-  "provider.ts",
   "transport-v3.ts",
   "run.ts",
   "d2.test.ts",
@@ -1921,156 +1952,1108 @@ export function verifyEighthInventory(
   }
 }
 
-function eighthIncident(
+export const V9_CLAUDE_AUDITS = [
+  {
+    caseId: "R03",
+    sampleId: 1,
+
+    hash:
+      "6b40f9cba7fddc58e89990e4159a6439728dbb347d0b3c50f28b51c0c4a77af8",
+
+    cliTurns: 1,
+
+    output: 57374,
+    modelOutput: 181842,
+    delta: 124468,
+
+    apiRetry: 2,
+  },
+
+  {
+    caseId: "R04",
+    sampleId: 1,
+
+    hash: V5_FAILED_REQUEST,
+
+    cliTurns: 1,
+
+    output: 97034,
+    modelOutput: 97034,
+    delta: 0,
+
+    apiRetry: 0,
+  },
+
+  {
+    caseId: "R04",
+    sampleId: 2,
+
+    hash:
+      "77afc61ba9a07256ea4f65a75f4fffa69b2bcc25f1e9150da3fa05b012fd2b83",
+
+    cliTurns: 1,
+
+    output: 54210,
+    modelOutput: 54210,
+    delta: 0,
+
+    apiRetry: 0,
+  },
+
+  {
+    caseId: "R04",
+    sampleId: 3,
+
+    hash:
+      "3f37c424ed015265c3031e113ed4937f611c313e760fd6b40e6f8cfa23e0c14a",
+
+    cliTurns: 1,
+
+    output: 58747,
+    modelOutput: 102486,
+    delta: 43739,
+
+    apiRetry: 1,
+  },
+
+  {
+    caseId: "R06",
+    sampleId: 1,
+
+    hash: V6_FAILED_REQUEST,
+
+    cliTurns: 1,
+
+    output: 80143,
+    modelOutput: 111947,
+    delta: 31804,
+
+    apiRetry: 3,
+  },
+
+  {
+    caseId: "R06",
+    sampleId: 2,
+
+    hash:
+      "384a08a02d359e2914b3c1f3352ff5ab14496e428981e10520c6bec84ff9ebe8",
+
+    cliTurns: 1,
+
+    output: 113468,
+    modelOutput: 113468,
+    delta: 0,
+
+    apiRetry: 0,
+  },
+
+  {
+    caseId: "R07",
+    sampleId: 2,
+
+    hash:
+      "312c883d1f7f5883ccf9cb3d5131a68413865e1f210726185fe6e8fcaf351e33",
+
+    cliTurns: 1,
+
+    output: 117461,
+    modelOutput: 162388,
+    delta: 44927,
+
+    apiRetry: 1,
+  },
+
+  {
+    caseId: "R08",
+    sampleId: 1,
+
+    hash:
+      "c118db48575e19663e6a06c5cc2e2d0880d166d20f9889199e256a8ace3a1b32",
+
+    cliTurns: 1,
+
+    output: 30713,
+    modelOutput: 30713,
+    delta: 0,
+
+    apiRetry: 0,
+  },
+
+  {
+    caseId: "R08",
+    sampleId: 3,
+
+    hash: V6_CLAUDE_COMPLETED,
+
+    cliTurns: 1,
+
+    output: 58699,
+    modelOutput: 270966,
+    delta: 212267,
+
+    apiRetry: 8,
+  },
+
+  {
+    caseId: "S01",
+    sampleId: 1,
+
+    hash: V7_FAILED_REQUEST,
+
+    cliTurns: 1,
+
+    output: 128000,
+    modelOutput: 128000,
+    delta: 0,
+
+    apiRetry: 0,
+  },
+
+  {
+    caseId: "S02",
+    sampleId: 2,
+
+    hash: V7_S02_COMPLETED,
+
+    cliTurns: 2,
+
+    output: 225868,
+    modelOutput: 396557,
+    delta: 170689,
+
+    apiRetry: 5,
+
+    discardedVisibleBytes: 337,
+  },
+
+  {
+    caseId: "S06",
+    sampleId: 3,
+
+    hash: V8_FAILED_REQUEST,
+
+    cliTurns: 1,
+
+    output: 115334,
+    modelOutput: 115334,
+    delta: 0,
+
+    apiRetry: 0,
+  },
+] as const;
+
+const V9_USAGE = {
+  codex: {
+    input: 7219337,
+    output: 97224,
+    reasoning: 78907,
+    cacheRead: 4759808,
+    cacheWrite: 0,
+  },
+
+  claude: {
+    input: 62,
+    output: 1137051,
+    reasoning: 1134609,
+    cacheRead: 86938,
+    cacheWrite: 265187,
+  },
+};
+
+const V9_TELEMETRY = {
+  codex: {
+    ...emptyTelemetry(),
+
+    apiRetry: 2,
+
+    noticeErrors: 2,
+  },
+
+  claude: {
+    ...emptyTelemetry(),
+
+    thinking: 27094,
+    apiRetry: 20,
+    otherSystem: 24,
+    zeroTextTruncations: 1,
+  },
+};
+
+const V9_TIMING_PEAKS = {
+  codex: {
+    elapsedMs: 50407,
+    maxSilenceMs: 48150,
+  },
+
+  claude: {
+    elapsedMs: 3088764,
+    maxSilenceMs: 580355,
+  },
+};
+
+const V9_TRANSPORT =
+  emptyV9Transport();
+
+const V9_CLAUDE_TURNS = {
+  ...emptyClaudeTurns(),
+
+  singleEnd: 11,
+
+  continuedEnd: 1,
+
+  reportedTurns: 13,
+  extraTurns: 1,
+
+  syntheticUserBoundaries: 1,
+
+  discardedTextBlocks: 1,
+  discardedVisibleBytes: 337,
+
+  multiTurnOutputTokens: 225868,
+  multiTurnReasoningTokens: 225620,
+
+  invalidated: 1,
+};
+
+const V9_CLAUDE_OUTPUT = {
+  reportedRequests: 12,
+  unreportedRequests: 0,
+
+  singleGapRequests: 5,
+  multiGapRequests: 1,
+
+  pairedUsageOutputTokens: 1137051,
+  unpairedUsageOutputTokens: 0,
+
+  modelUsageOutputTokens: 1764945,
+
+  deltaTokens: 627894,
+  maxDeltaTokens: 212267,
+};
+
+const V9_FAILURE_CODE =
+  "CLAUDE_RESULT_IS_ERROR_S503_STOP_STOP_SEQUENCE_R10_H1_T0_O1_TEXT0_X1";
+
+const V9_FAILURE_STATUSES = [
+  "NULL",
+  "NULL",
+  "502",
+  "503",
+  "503",
+  "503",
+  "503",
+  "503",
+  "503",
+  "503",
+] as const;
+
+export const V9_FAILURES = [
+  {
+    role: "primary",
+
+    requestHash: V9_FAILED_REQUEST,
+
+    caseId: "S07",
+    hard: true,
+
+    arm: "E",
+    stage: "blind",
+    sampleId: 1,
+
+    purpose: "vb3d-S07-E-blind",
+
+    promptBytes: 29680,
+
+    persistedCallsAtFailure: 276,
+
+    diagnostic: {
+      code: V9_FAILURE_CODE,
+
+      status: "503",
+      stop: "STOP_SEQUENCE",
+      exit: "1",
+
+      internalApiRetries: 10,
+
+      retryStatuses: V9_FAILURE_STATUSES,
+
+      thinkingEvents: 2086,
+      thinkingBlocks: 0,
+
+      realTextBlocks: 0,
+
+      syntheticMessages: 1,
+
+      outputAccounting: {
+        usageOutputTokens: 2,
+        modelUsageOutputTokens: 112644,
+        deltaTokens: 112642,
+
+        relation: "MODEL_GREATER",
+      },
+
+      usage: {
+        input: 4,
+        output: 2,
+        reasoning: 0,
+        cacheRead: 0,
+        cacheWrite: 40170,
+      },
+    },
+
+    timing: {
+      elapsedMs: 887742,
+      maxSilenceMs: 137201,
+      lastSilenceMs: 917,
+      stdoutBytes: 420686,
+      stdoutChunks: 2087,
+    },
+  },
+
+  {
+    role: "concurrent_in_flight",
+
+    requestHash:
+      V9_CONCURRENT_FAILED_REQUEST,
+
+    caseId: "S08",
+    hard: false,
+
+    arm: "E",
+    stage: "blind",
+    sampleId: 2,
+
+    purpose: "vb3d-S08-E-blind",
+
+    promptBytes: 29652,
+
+    diagnostic: {
+      code: V9_FAILURE_CODE,
+
+      status: "503",
+      stop: "STOP_SEQUENCE",
+      exit: "1",
+
+      internalApiRetries: 10,
+
+      retryStatuses: V9_FAILURE_STATUSES,
+
+      thinkingEvents: 2582,
+      thinkingBlocks: 0,
+
+      realTextBlocks: 0,
+
+      syntheticMessages: 1,
+
+      outputAccounting: {
+        usageOutputTokens: 2,
+
+        modelUsageOutputTokens: 139428,
+
+        deltaTokens: 139426,
+
+        relation: "MODEL_GREATER",
+      },
+
+      usage: {
+        input: 4,
+        output: 2,
+        reasoning: 0,
+        cacheRead: 0,
+        cacheWrite: 40136,
+      },
+    },
+
+    timing: {
+      elapsedMs: 1318764,
+      maxSilenceMs: 375644,
+      lastSilenceMs: 909,
+      stdoutBytes: 518369,
+      stdoutChunks: 2587,
+    },
+  },
+] as const;
+
+export function verifyNinthInventory(
+  files: Record<string, string>,
+
+  dir?: string
+): void {
+  assert(
+    files &&
+    typeof files === "object" &&
+    !Array.isArray(files) &&
+    Object.keys(files).length === 553,
+
+    "V9_FILE_COUNT"
+  );
+
+  const expected = new Set(["start.json"]);
+
+  const hashes = new Set<string>();
+
+  const stages = new Map<string, number>();
+
+  const peaks = emptyTimingPeaks();
+
+  const turns = emptyClaudeTurns();
+
+  const output = emptyClaudeOutputTotals();
+
+  const telemetry = {
+    codex: emptyTelemetry(),
+
+    claude: emptyTelemetry(),
+  };
+
+  const usage = {
+    codex: {
+      input: 0,
+      output: 0,
+      reasoning: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+    },
+
+    claude: {
+      input: 0,
+      output: 0,
+      reasoning: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+    },
+  };
+
+  const usageKeys = [
+    "cacheRead",
+    "cacheWrite",
+    "input",
+    "output",
+    "reasoning",
+  ] as const;
+
+  let codex = 0;
+
+  let claude = 0;
+
+  for (const [path, digest] of Object.entries(files)) {
+    assert(
+      typeof digest === "string" &&
+      /^[a-f0-9]{64}$/.test(digest),
+
+      "V9_HISTORICAL_DIGEST"
+    );
+
+    if (!path.startsWith("records/")) {
+      continue;
+    }
+
+    const match =
+      /^records\/(vb3d-([FRS]0[1-8])-((?:B|D|E)-p1|D_self-(?:p1|review)|E-blind))\/([a-f0-9]{64})\.json$/
+        .exec(path);
+
+    assert(
+      match,
+      "V9_HISTORICAL_RECORD_PATH"
+    );
+
+    const purpose = match[1]!;
+    const caseId = match[2]!;
+    const stage = match[3]!;
+    const h = match[4]!;
+
+    assert(
+      !hashes.has(h),
+
+      "V9_DUPLICATE_HASH"
+    );
+
+    assert(
+      h !== V9_FAILED_REQUEST &&
+
+      h !== V9_CONCURRENT_FAILED_REQUEST,
+
+      "V9_FAILED_REQUEST_PRESENT"
+    );
+
+    hashes.add(h);
+
+    const auditPath =
+      `audit/${h}.json`;
+
+    assert(
+      Object.hasOwn(files, auditPath),
+
+      "V9_MISSING_AUDIT"
+    );
+
+    expected.add(path);
+
+    expected.add(auditPath);
+
+    const p = stage === "E-blind"
+      ? "claude"
+      : "codex";
+
+    const known = V9_CLAUDE_AUDITS.find(
+      row => row.hash === h
+    );
+
+    if (p === "claude") {
+      claude++;
+
+      assert(
+        known &&
+
+        known.caseId === caseId &&
+
+        purpose ===
+          `vb3d-${known.caseId}-E-blind`,
+
+        "V9_CLAUDE_IDENTITY"
+      );
+    } else {
+      codex++;
+
+      assert(
+        !known,
+
+        "V9_CODEX_IDENTITY"
+      );
+
+      if (stage.startsWith("D_self-")) {
+        assert(
+          hard.includes(caseId),
+
+          "V9_HARD_SCOPE"
+        );
+      }
+
+      const count =
+        (stages.get(purpose) ?? 0) + 1;
+
+      assert(
+        count <= 3,
+
+        "V9_STAGE_REPLICATES"
+      );
+
+      stages.set(purpose, count);
+    }
+
+    // 历史原件只在冻结和 live 预检时核验。
+    if (dir === undefined) {
+      continue;
+    }
+
+    const ab = regular(
+      join(dir, auditPath)
+    );
+
+    assert.equal(
+      sha(ab),
+
+      files[auditPath],
+
+      "V9_HISTORICAL_AUDIT_DIGEST"
+    );
+
+    const a = JSON.parse(
+      ab.toString("utf8")
+    );
+
+    assert(
+      a.hash === h &&
+
+      a.model === (
+        p === "claude"
+          ? "claude-opus-5-5"
+          : "gpt-6.3-astra"
+      ) &&
+
+      a.reasoningEffort === (
+        p === "claude"
+          ? "max"
+          : "ultra"
+      ) &&
+
+      a.identity === (
+        p === "claude"
+          ? "init_assistant_modelUsage"
+          : "explicit_cli_model_not_echoed"
+      ) &&
+
+      a.effortSource ===
+        "explicit_cli_argument_not_echoed" &&
+
+      a.exitCode === 0 &&
+
+      a.toolEvents === 0 &&
+
+      a.transportRetries === 0 &&
+
+      Array.isArray(a.retries) &&
+
+      a.retries.length === 0,
+
+      "V9_HISTORICAL_AUDIT_BINDING"
+    );
+
+    for (const field of [
+      "argvSha256",
+      "responseSha256",
+    ]) {
+      assert(
+        typeof a[field] === "string" &&
+        /^[a-f0-9]{64}$/.test(a[field]),
+
+        "V9_HISTORICAL_AUDIT_HASH"
+      );
+    }
+
+    assertTimingAudit(
+      p,
+
+      a,
+
+      V9_TRANSPORT_POLICY
+    );
+
+    mergeTiming(
+      peaks,
+
+      p,
+
+      a.timing
+    );
+
+    assertTelemetryRow(
+      p,
+
+      a.telemetry,
+
+      a.finish,
+
+      a.responseSha256
+    );
+
+    assert.deepEqual(
+      Object.keys(a.usage ?? {}).sort(),
+
+      [...usageKeys],
+
+      "V9_HISTORICAL_USAGE_FIELDS"
+    );
+
+    for (const k of usageKeys) {
+      const value = a.usage[k];
+
+      assert(
+        Number.isSafeInteger(value) &&
+        value >= 0,
+
+        "V9_HISTORICAL_USAGE_VALUE"
+      );
+
+      usage[p][k] += value;
+
+      assert(
+        Number.isSafeInteger(usage[p][k]),
+
+        "V9_HISTORICAL_USAGE_OVERFLOW"
+      );
+    }
+
+    for (const k of TELEMETRY_FIELDS) {
+      telemetry[p][k] += a.telemetry[k];
+
+      assert(
+        Number.isSafeInteger(
+          telemetry[p][k]
+        ),
+
+        "V9_HISTORICAL_TELEMETRY_OVERFLOW"
+      );
+    }
+
+    assertClaudeOutput(
+      p,
+
+      a.usage.output,
+
+      a.claudeOutput
+    );
+
+    if (p === "codex") {
+      assert(
+        a.cli === null &&
+
+        a.finish === "turn_completed",
+
+        "V9_HISTORICAL_CODEX_FINISH"
+      );
+
+      continue;
+    }
+
+    assert(
+      known &&
+
+      a.cli &&
+
+      a.cli.cliTurns === known.cliTurns &&
+
+      a.cli.terminal === "end_turn" &&
+
+      a.cli.stopReason === "end_turn" &&
+
+      a.cli.isError === false &&
+
+      a.cli.syntheticErrors === 0 &&
+
+      a.cli.apiErrorStatus === null &&
+
+      Array.isArray(a.cli.retryTail) &&
+
+      a.cli.retryTail.length === 0 &&
+
+      Array.isArray(a.cli.turns) &&
+
+      a.cli.turns.length === known.cliTurns &&
+
+      a.cli.turns[0]?.boundary === "first" &&
+
+      a.telemetry.apiRetry === known.apiRetry &&
+
+      a.usage.output === known.output,
+
+      "V9_HISTORICAL_CLAUDE_BINDING"
+    );
+
+    assert.deepEqual(
+      a.claudeOutput,
+
+      {
+        usageOutputTokens:
+          known.output,
+
+        modelUsageOutputTokens:
+          known.modelOutput,
+
+        deltaTokens:
+          known.delta,
+      },
+
+      "V9_HISTORICAL_DUAL_OUTPUT"
+    );
+
+    if (known.cliTurns === 2) {
+      assert(
+        a.finish === "max_tokens" &&
+
+        a.telemetry.zeroTextTruncations === 1 &&
+
+        a.responseSha256 === sha("") &&
+
+        a.cli.turns[0].textBlocks === 0 &&
+
+        a.cli.turns[0].utf8Bytes === 0 &&
+
+        a.cli.turns[1].boundary ===
+          "synthetic_user" &&
+
+        a.cli.turns[1].utf8Bytes ===
+          known.discardedVisibleBytes &&
+
+        a.usage.reasoning === 225620,
+
+        "V9_HISTORICAL_CONTINUATION"
+      );
+
+      assertCliOutcome(
+        "claude",
+
+        "",
+
+        a
+      );
+    } else {
+      assert(
+        a.finish === "end_turn" &&
+
+        a.telemetry.zeroTextTruncations === 0 &&
+
+        a.cli.resultBinding === "last_turn" &&
+
+        a.cli.turns[0].messageIdSha256 === null &&
+
+        Number.isSafeInteger(
+          a.cli.turns[0].textBlocks
+        ) &&
+
+        a.cli.turns[0].textBlocks > 0 &&
+
+        Number.isSafeInteger(
+          a.cli.turns[0].utf8Bytes
+        ) &&
+
+        a.cli.turns[0].utf8Bytes >= 0,
+
+        "V9_HISTORICAL_SINGLE_TURN"
+      );
+    }
+
+    mergeClaudeTurns(
+      turns,
+
+      a.cli,
+
+      a.usage
+    );
+
+    mergeClaudeOutput(
+      output,
+
+      a.usage.output,
+
+      a.claudeOutput,
+
+      a.cli.cliTurns
+    );
+  }
+
+  assert.equal(codex, 264, "V9_CODEX_COUNT");
+
+  assert.equal(claude, 12, "V9_CLAUDE_COUNT");
+
+  assert.equal(
+    hashes.size,
+
+    276,
+
+    "V9_RECORD_COUNT"
+  );
+
+  assert.equal(
+    stages.size,
+
+    88,
+
+    "V9_CODEX_STAGE_COUNT"
+  );
+
+  for (const count of stages.values()) {
+    assert.equal(
+      count,
+
+      3,
+
+      "V9_CODEX_REPLICATES"
+    );
+  }
+
+  for (const row of V9_CLAUDE_AUDITS) {
+    assert(
+      hashes.has(row.hash),
+
+      "V9_MISSING_CLAUDE_RECORD"
+    );
+  }
+
+  assert.deepEqual(
+    Object.keys(files).sort(),
+
+    [...expected].sort(),
+
+    "V9_FILE_SET"
+  );
+
+  if (dir !== undefined) {
+    assertClaudeTurnTotals(
+      turns,
+
+      12
+    );
+
+    assertClaudeOutputTotals(
+      output,
+
+      12,
+
+      usage.claude.output
+    );
+
+    assert.deepEqual(
+      usage,
+
+      V9_USAGE,
+
+      "V9_HISTORICAL_USAGE_DRIFT"
+    );
+
+    assert.deepEqual(
+      telemetry,
+
+      V9_TELEMETRY,
+
+      "V9_HISTORICAL_TELEMETRY_DRIFT"
+    );
+
+    assert.deepEqual(
+      peaks,
+
+      V9_TIMING_PEAKS,
+
+      "V9_HISTORICAL_TIMING_DRIFT"
+    );
+
+    assert.deepEqual(
+      turns,
+
+      V9_CLAUDE_TURNS,
+
+      "V9_HISTORICAL_TURNS_DRIFT"
+    );
+
+    assert.deepEqual(
+      output,
+
+      V9_CLAUDE_OUTPUT,
+
+      "V9_HISTORICAL_OUTPUT_DRIFT"
+    );
+  }
+}
+
+function ninthIncident(
   files: Record<string, string>
 ) {
   return {
     schemaVersion: 1,
 
-    ...V8,
+    ...V9,
 
     status: "ABORTED_BEFORE_SCORING",
 
-    observedFailure: {
-      provider: "claude",
+    observedFailure:
+      V9_FAILURES[0],
 
-      requestHash: V8_FAILED_REQUEST,
-
-      purpose: "vb3d-S06-E-blind",
-
-      caseId: "S06",
-
-      hard: true,
-
-      arm: "E",
-
-      stage: "blind",
-
-      sampleId: 3,
-
-      promptBytes: 29618,
-
-      code: "CLAUDE_OUTPUT_USAGE_MISMATCH",
-
-      persistedCallsAtFailure: 272,
-    },
+    concurrentFailure:
+      V9_FAILURES[1],
 
     observedParserBoundary: {
-      function: "readContinuationUsage",
+      function: "classifyClaudeFailure",
 
-      rejectedInvariant:
-        "modelUsage.outputTokens_equals_usage.output_tokens",
+      rejectedUsageInvariant:
+        "output_equals_reasoning",
 
-      reportedUsageOutput: null,
+      rejectedModelOutputInvariant:
+        "model_output_equals_primary",
 
-      reportedModelOutput: null,
+      retryAttemptSequence:
+        "NOT_RECORDED_IN_V9_DIAGNOSTIC",
 
-      differenceDirection: "UNKNOWN",
-
-      exactTransportTrigger:
-        "NOT_PRESERVED",
+      retriesAfterProgress:
+        "NOT_RECORDED_IN_V9_DIAGNOSTIC",
     },
 
     independentProbe: {
       cliVersion: "2.1.334",
 
-      simulatedTransport:
-        "mock_sse_clean_eof_and_tcp_reset",
+      d1: {
+        observedRetrySegments: [
+          {
+            maxRetries: 10,
 
-      observations: [
-        {
-          id: "r1",
+            attempts: [1, 2],
+          },
 
-          cliTurns: 1,
+          {
+            maxRetries: 8,
 
-          usageOutputTokens: 201,
+            attempts: [
+              1, 2, 3, 4,
+              5, 6, 7, 8,
+            ],
+          },
+        ],
 
-          modelUsageOutputTokens: 1533,
+        internalApiRetries: 10,
 
-          deltaTokens: 1332,
+        retriesAfterProgress: 9,
 
-          thinkingTokens: 180,
-        },
+        usageOutputTokens: 2,
 
-        {
-          id: "r2",
+        modelUsageOutputTokens: 2666,
 
-          cliTurns: 2,
+        deltaTokens: 2664,
+      },
 
-          usageOutputTokens: 201,
+      p1: {
+        internalApiRetries: 9,
 
-          modelUsageOutputTokens: 203,
+        terminalBudget: 8,
 
-          deltaTokens: 2,
+        retriesAfterProgress: 8,
+      },
 
-          thinkingTokens: 180,
-        },
+      d2: {
+        internalApiRetries: 9,
 
-        {
-          id: "r3",
+        terminalBudget: 9,
 
-          cliTurns: 2,
+        retriesAfterProgress: 9,
+      },
 
-          usageOutputTokens: 128021,
+      e2a: {
+        internalApiRetries: 10,
 
-          modelUsageOutputTokens: 129353,
+        apiError: "connection_failed",
 
-          deltaTokens: 1332,
+        apiStatus: null,
 
-          thinkingTokens: 128000,
-        },
+        inputTokens: 22,
 
-        {
-          id: "r4",
+        usageOutputTokens: 11,
 
-          cliTurns: 2,
+        modelUsageOutputTokens: 14663,
 
-          usageOutputTokens: 128021,
+        reasoningTokens: 0,
+      },
 
-          modelUsageOutputTokens: 129353,
-
-          deltaTokens: 1332,
-
-          thinkingTokens: 128000,
-        },
-
-        {
-          id: "r5",
-
-          cliTurns: 2,
-
-          usageOutputTokens: 128020,
-
-          modelUsageOutputTokens: 128020,
-
-          deltaTokens: 0,
-
-          thinkingTokens: 128000,
-        },
+      visibleTextControls: [
+        "P3",
+        "P4",
+        "D3",
+        "D4",
       ],
+
+      observedVisibleTextControlTurns: 2,
     },
 
     plannedRequests: 336,
 
     persistedCodexRecords: 264,
 
-    persistedClaudeRecords: 9,
+    persistedClaudeRecords: 12,
 
-    persistedUsage: V8_USAGE,
+    persistedUsage: V9_USAGE,
 
-    persistedTelemetry: V8_TELEMETRY,
+    persistedTelemetry: V9_TELEMETRY,
 
-    persistedTransport: emptyTransport(),
+    persistedTransport: V9_TRANSPORT,
 
-    persistedClaudeTurns: V8_CLAUDE_TURNS,
+    persistedClaudeTurns: V9_CLAUDE_TURNS,
 
-    persistedTimingPeaks: V8_TIMING_PEAKS,
+    persistedClaudeOutput: V9_CLAUDE_OUTPUT,
 
-    completedClaude: V8_CLAUDE_AUDITS,
+    persistedTimingPeaks: V9_TIMING_PEAKS,
+
+    completedClaude: V9_CLAUDE_AUDITS,
 
     scored: false,
 
-    reusedByV9: false,
+    reusedByV10: false,
 
     parentIncidentSha256:
       Object.fromEntries(
@@ -2090,12 +3073,12 @@ function eighthIncident(
     },
 
     successor: {
-      batch: "v9",
+      batch: "v10",
 
       plannedRequests: 336,
 
       transportPolicy:
-        V9_TRANSPORT_POLICY,
+        V10_TRANSPORT_POLICY,
     },
 
     files,
@@ -2105,34 +3088,34 @@ function eighthIncident(
 export function pinInterruption(
   create = false
 ) {
-  const receipts: Record<string, string> = {};
+  const receipts:
+    Record<string, string> = {};
 
   assert.equal(
     PREVIOUS_INCIDENT_SHA.length,
 
-    7,
+    8,
 
-    "V9_PREVIOUS_RECEIPT_COUNT"
+    "V10_PREVIOUS_RECEIPT_COUNT"
   );
 
   assert.equal(
     PARENTS.length,
 
-    8,
+    9,
 
-    "V9_PARENT_COUNT"
+    "V10_PARENT_COUNT"
   );
 
-  // 直接使用已经公开冻结的 v8 七份原始历史清单。
-  // 不重新序列化、不重新解释历史版本协议。
-  for (let i = 0; i < 7; i++) {
+  // 不重新生成或重新序列化前八份中断清单。
+  for (let i = 0; i < 8; i++) {
     const version = i + 1;
 
     const name =
       `v${version}-abort.json`;
 
     const bytes = regular(
-      join(registryDir(8), name)
+      join(registryDir(9), name)
     );
 
     const expected =
@@ -2143,7 +3126,7 @@ export function pinInterruption(
 
       expected,
 
-      "V9_PARENT_INCIDENT_PIN"
+      "V10_PARENT_INCIDENT_PIN"
     );
 
     const r = JSON.parse(
@@ -2173,7 +3156,7 @@ export function pinInterruption(
 
       Object.keys(r.files).length === counts.files,
 
-      "V9_PARENT_INCIDENT_SCHEMA"
+      "V10_PARENT_INCIDENT_SCHEMA"
     );
 
     const dir = interruptedDir(version);
@@ -2185,7 +3168,7 @@ export function pinInterruption(
 
       r.files,
 
-      "V9_PARENT_INVENTORY_DRIFT"
+      "V10_PARENT_INVENTORY_DRIFT"
     );
 
     putIncident(
@@ -2200,7 +3183,7 @@ export function pinInterruption(
       expected;
   }
 
-  const dir = interruptedDir(8);
+  const dir = interruptedDir(9);
 
   assertUnsealed(dir);
 
@@ -2215,7 +3198,7 @@ export function pinInterruption(
 
     files["start.json"],
 
-    "V8_START_DIGEST"
+    "V9_START_DIGEST"
   );
 
   const start = JSON.parse(
@@ -2225,50 +3208,50 @@ export function pinInterruption(
   assert(
     start.version === 1 &&
 
-    start.batch === "v8" &&
+    start.batch === "v9" &&
 
-    start.runId === V8.runId &&
+    start.runId === V9.runId &&
 
-    start.startedAt === V8.startedAt &&
+    start.startedAt === V9.startedAt &&
 
-    start.protocol === V8.protocol &&
+    start.protocol === V9.protocol &&
 
-    start.registry === V8.registry &&
+    start.registry === V9.registry &&
 
     start.timeoutMs ===
-      V8_TRANSPORT_POLICY.timeoutMs &&
+      V9_TRANSPORT_POLICY.timeoutMs &&
 
     start.gatewayTimeoutMs ===
-      V8_TRANSPORT_POLICY.gatewayTimeoutMs &&
+      V9_TRANSPORT_POLICY.gatewayTimeoutMs &&
 
     Number.isInteger(start.concurrency) &&
 
     start.concurrency >= 1 &&
 
     start.concurrency <=
-      V8_TRANSPORT_POLICY.globalLimit,
+      V9_TRANSPORT_POLICY.globalLimit,
 
-    "V8_START_BINDING"
+    "V9_START_BINDING"
   );
 
   assert.deepEqual(
     start.parentAbortedRuns,
 
-    PARENTS.slice(0, 7).map(
+    PARENTS.slice(0, 8).map(
       p => p.runId
     ),
 
-    "V8_PARENT_RUNS"
+    "V9_PARENT_RUNS"
   );
 
   assert.deepEqual(
     start.parentRegistries,
 
-    PARENTS.slice(0, 7).map(
+    PARENTS.slice(0, 8).map(
       p => p.registry
     ),
 
-    "V8_PARENT_REGISTRIES"
+    "V9_PARENT_REGISTRIES"
   );
 
   assert.deepEqual(
@@ -2279,33 +3262,33 @@ export function pinInterruption(
       claude: "max",
     },
 
-    "V8_EFFORT_BINDING"
+    "V9_EFFORT_BINDING"
   );
 
   assert.deepEqual(
     start.transportPolicy,
 
-    V8_TRANSPORT_POLICY,
+    V9_TRANSPORT_POLICY,
 
-    "V8_TRANSPORT_POLICY_DRIFT"
+    "V9_TRANSPORT_POLICY_DRIFT"
   );
 
   assert.deepEqual(
     start.idleTimeoutMs,
 
-    V8_TRANSPORT_POLICY.idleTimeoutMs,
+    V9_TRANSPORT_POLICY.idleTimeoutMs,
 
-    "V8_IDLE_TIMEOUT_DRIFT"
+    "V9_IDLE_TIMEOUT_DRIFT"
   );
 
-  verifyEighthInventory(
+  verifyNinthInventory(
     files,
     dir
   );
 
   const bytes = Buffer.from(
     JSON.stringify(
-      eighthIncident(files),
+      ninthIncident(files),
 
       null,
 
@@ -2314,14 +3297,14 @@ export function pinInterruption(
   );
 
   putIncident(
-    "v8-abort.json",
+    "v9-abort.json",
 
     bytes,
 
     create
   );
 
-  receipts.v8 = sha(bytes);
+  receipts.v9 = sha(bytes);
 
   const counts = HISTORY_COUNTS.reduce(
     (sum, x) => ({
@@ -2343,20 +3326,20 @@ export function pinInterruption(
     counts,
 
     {
-      files: 2574,
-      codex: 1249,
-      claude: 34,
+      files: 3127,
+      codex: 1513,
+      claude: 46,
     },
 
-    "V9_HISTORICAL_COUNTS"
+    "V10_HISTORICAL_COUNTS"
   );
 
   assert.equal(
     counts.codex + counts.claude,
 
-    1283,
+    1559,
 
-    "V9_HISTORICAL_RESPONSES"
+    "V10_HISTORICAL_RESPONSES"
   );
 
   return receipts;
@@ -2408,21 +3391,21 @@ export function preserveExperiment<T extends {
 
   const v1 = old[0]!;
 
-  const v8 = old[7]!;
+  const v9 = old[8]!;
 
   assert.deepEqual(
     Object.keys(next.code).sort(),
 
     [
-      ...Object.keys(v8.code),
+      ...Object.keys(v9.code),
 
-      ...V9_INCIDENTS,
+      ...V10_INCIDENTS,
     ].sort(),
 
-    "V9_CODE_SCOPE_DRIFT"
+    "V10_CODE_SCOPE_DRIFT"
   );
 
-  for (const [path, digest] of Object.entries(v8.code)) {
+  for (const [path, digest] of Object.entries(v9.code)) {
     if (!CHANGE_ALLOWLIST.has(path)) {
       assert.equal(
         next.code[path],
@@ -2452,7 +3435,7 @@ export function preserveExperiment<T extends {
 
       parent.code["arms.ts"],
 
-      "V9_ARMS_DRIFT"
+      "V10_ARMS_DRIFT"
     );
 
     assert.equal(
@@ -2460,7 +3443,7 @@ export function preserveExperiment<T extends {
 
       parent.code["arms.ts"],
 
-      "V9_ARM_DIGEST_DRIFT"
+      "V10_ARM_DIGEST_DRIFT"
     );
   }
 
@@ -2478,7 +3461,7 @@ export function preserveExperiment<T extends {
 
         parent.code[name],
 
-        "V9_IMMUTABLE_SOURCE_DRIFT"
+        "V10_IMMUTABLE_SOURCE_DRIFT"
       );
 
       assert.equal(
@@ -2486,14 +3469,24 @@ export function preserveExperiment<T extends {
 
         parent.code[name],
 
-        "V9_IMMUTABLE_DIGEST_DRIFT"
+        "V10_IMMUTABLE_DIGEST_DRIFT"
       );
     }
   }
 
+  assert.equal(
+    sha(readFileSync(
+      new URL("./provider.ts", import.meta.url)
+    )),
+
+    v9.code["provider.ts"],
+
+    "V10_PROVIDER_SOURCE_DRIFT"
+  );
+
   for (
     let incident = 1;
-    incident <= 7;
+    incident <= 8;
     incident++
   ) {
     const expected =
@@ -2501,7 +3494,7 @@ export function preserveExperiment<T extends {
 
     for (
       let batch = incident + 1;
-      batch <= 9;
+      batch <= 10;
       batch++
     ) {
       assert.equal(
@@ -2511,7 +3504,7 @@ export function preserveExperiment<T extends {
 
         expected,
 
-        "V9_INCIDENT_DIGEST_DRIFT"
+        "V10_INCIDENT_DIGEST_DRIFT"
       );
     }
 
@@ -2519,7 +3512,7 @@ export function preserveExperiment<T extends {
       `v${incident}-abort.json`;
 
     const historical = regular(
-      join(registryDir(8), name)
+      join(registryDir(9), name)
     );
 
     const current = regular(
@@ -2530,33 +3523,33 @@ export function preserveExperiment<T extends {
       historical.equals(current) &&
       sha(current) === expected,
 
-      "V9_INCIDENT_BYTES_DRIFT"
+      "V10_INCIDENT_BYTES_DRIFT"
     );
   }
 
-  const eighth = regular(
-    join(root, "v8-abort.json")
+  const ninth = regular(
+    join(root, "v9-abort.json")
   );
 
   assert.equal(
-    next.code[incidentKey(9, 8)],
+    next.code[incidentKey(10, 9)],
 
-    sha(eighth),
+    sha(ninth),
 
-    "V9_EIGHTH_INCIDENT_DRIFT"
+    "V10_NINTH_INCIDENT_DRIFT"
   );
 
   const incident = JSON.parse(
-    eighth.toString("utf8")
+    ninth.toString("utf8")
   );
 
-  verifyEighthInventory(
+  verifyNinthInventory(
     incident.files
   );
 
   const reconstructed = Buffer.from(
     JSON.stringify(
-      eighthIncident(incident.files),
+      ninthIncident(incident.files),
 
       null,
 
@@ -2565,9 +3558,9 @@ export function preserveExperiment<T extends {
   );
 
   assert(
-    eighth.equals(reconstructed),
+    ninth.equals(reconstructed),
 
-    "V9_EIGHTH_INCIDENT_SCHEMA"
+    "V10_NINTH_INCIDENT_SCHEMA"
   );
 
   return next;
@@ -2601,6 +3594,7 @@ const code = () => Object.fromEntries([
   ...incidentKeys(7),
   ...incidentKeys(8),
   ...incidentKeys(9),
+  ...incidentKeys(10),
 ].map(k => [
   k,
   sha(readFileSync(new URL(k, import.meta.url))),
@@ -2787,12 +3781,12 @@ if (
         )
       ),
 
-      historicalFiles: 2574,
+      historicalFiles: 3127,
 
-      excludedResponses: 1283,
+      excludedResponses: 1559,
 
-      excludedCodex: 1249,
-      excludedClaude: 34,
+      excludedCodex: 1513,
+      excludedClaude: 46,
 
       incidentSha256:
         pinInterruption(true),
@@ -2812,7 +3806,7 @@ if (
     console.log(JSON.stringify({
       verified: true,
 
-      batch: "v9",
+      batch: "v10",
 
       cases: z.cases.length,
 
@@ -2827,21 +3821,23 @@ if (
 
       v1ToV2EffortOnly: true,
 
-      v2ToV9ArmsUnchanged: true,
+      v2ToV10ArmsUnchanged: true,
 
       statsUnchanged: true,
       d1Unchanged: true,
 
-      excludedHistoricalResponses: 1283,
+      providerUnchangedFromV9: true,
 
-      historicalFiles: 2574,
+      excludedHistoricalResponses: 1559,
+
+      historicalFiles: 3127,
 
       codexEffort: "ultra",
 
       claudeEffort: "max",
 
       transportPolicy:
-        V9_TRANSPORT_POLICY,
+        V10_TRANSPORT_POLICY,
     }));
   }
 }
