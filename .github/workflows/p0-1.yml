@@ -1,0 +1,45 @@
+name: VeriBoard P0-1 Evidence Gates
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  evidence-integrity:
+    name: Evidence integrity (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+
+    timeout-minutes: 15
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Verify Sprint 3D v10 package identity
+        run: node scripts/p0-1/run.ts verify:package
+
+      - name: Verify product entrypoints
+        run: node scripts/p0-1/run.ts verify:entrypoints
+
+      - name: Verify frozen recording identities and file bytes
+        run: node scripts/p0-1/run.ts verify:cache
+
+      - name: Run release, recording and archive tests
+        run: node scripts/p0-1/run.ts test:p0-1

@@ -10,12 +10,12 @@
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import type { LlmMode } from "../packages/llm-gateway/src/index.ts";
+import type { LlmMode } from "../apps/runtime/llm-gateway.ts";
 import {
   planBoard,
   planFromStructured,
   type BoardPlan,
-} from "../packages/planner/src/index.ts";
+} from "../apps/runtime/planner.ts";
 
 function parseArg(prefix: string): string | undefined {
   const hit = process.argv.slice(2).find((a) => a.startsWith(prefix));

@@ -44,8 +44,8 @@ import { createDefaultVemreEngine } from "../../../packages/vemre/src/index.ts";
 import {
   runFrozenMediumDualModelAudit as runDualModelBlindAudit,
   type CriticBProviderId,
-} from "../../../packages/cross-verifier/src/index.ts";
-import type { LlmMode } from "../../../packages/llm-gateway/src/index.ts";
+} from "../../../apps/runtime/cross-verifier.ts";
+import type { LlmMode } from "../../../apps/runtime/llm-gateway.ts";
 import {
   exportManufacturingAndScreenshots,
   writeEvidencePack,

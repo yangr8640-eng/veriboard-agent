@@ -8,7 +8,14 @@ evidence-pack/
 project.md
 *.eprj2-shm
 *.eprj2-wal
+
+# Runtime recordings and pinned local demo source
 /.cache/
+
+# Release artifacts are distributed separately from the source tree
+/VeriBoard-Demo.html
+/VeriBoard-3C-Evidence-v1.zip
+/SHA256SUMS.txt
 
 # Sprint 3C official holdout cache, distributed via evidence bundle
 /fixtures/stress-3c-planner-cache/holdout-v1/
@@ -49,7 +56,6 @@ project.md
 # Sprint 3D v9 interrupted before scoring.
 # Original 553 files retained locally; inventory committed under v10.
 /fixtures/ablation-3d-llm-cache/v9/
-
 
 # Sprint 3D — unsealed, interrupted LLM ablation recordings
 /fixtures/ablation-3d-llm-cache/v10/

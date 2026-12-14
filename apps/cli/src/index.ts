@@ -22,8 +22,8 @@ import {
 import {
   runDualModelBlindAudit,
   type CriticBProviderId,
-} from "../../../packages/cross-verifier/src/index.ts";
-import type { LlmMode } from "../../../packages/llm-gateway/src/index.ts";
+} from "../../runtime/cross-verifier.ts";
+import type { LlmMode } from "../../runtime/llm-gateway.ts";
 import {
   exportManufacturingAndScreenshots,
   writeBenchmarkAblationReport,

@@ -310,6 +310,22 @@ tbody tr:hover { background: #f0f7ff; }
   gap: 15px;
 }
 
+/*
+ * Model review notes may contain long network identifiers,
+ * component names, formulas and uninterrupted ASCII tokens.
+ * Preserve their complete text while allowing line wrapping.
+ */
+.pair > article.card {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pair > article.card :is(ul, li, p) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
 .pcb-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(270px, 330px);
@@ -534,10 +550,25 @@ footer {
 @media (max-width: 720px) {
   .shell { padding: 10px; }
   .hero { padding: 18px; }
-  .pair { grid-template-columns: 1fr; }
-  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pair > article.card ul {
+    padding-inline-start: 1.45em;
+  }
+
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .kpi { padding: 12px; }
-  .timeline { grid-template-columns: 1fr; }
+
+  .timeline {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .pcb-surface svg { height: 420px; }
 }
 

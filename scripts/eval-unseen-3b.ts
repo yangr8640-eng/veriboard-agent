@@ -17,7 +17,7 @@ import {
   type NativePcbCheck,
   type StreamFormatValidationResult,
 } from "../packages/jlc-adapter/src/index.ts";
-import { planBoard } from "../packages/planner/src/index.ts";
+import { planBoard } from "../apps/runtime/planner.ts";
 import {
   auditRawSynthesisReadback,
   bindRequiredContractToObserved,
@@ -33,8 +33,8 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { invokeDefaultProvider, findPrivacyViolation, type LlmMode } from "../packages/llm-gateway/src/index.ts";
-import { selectCandidatesForPlan, type PlannerOutcome } from "../packages/planner/src/index.ts";
+import { invokeDefaultProvider, findPrivacyViolation, type LlmMode } from "../apps/runtime/llm-gateway.ts";
+import { selectCandidatesForPlan, type PlannerOutcome } from "../apps/runtime/planner.ts";
 import { loadAdmittedCatalog } from "../packages/device-resolver/src/index.ts";
 import { evaluateRegulatorThermal, evaluateRegulatorVoltageWindow, findRegulatorOutputRailNet } from "../packages/intent-compiler/src/index.ts";
 import { deriveOwnership, centerFromAnchor, extractFootprintEnvelopeMm, HEAT_KEEPOUT_MM } from "../packages/placement/src/index.ts";
@@ -439,9 +439,11 @@ for(const [index,c] of selected.entries()){
     const planned=await planBoard(c.text,{
       mode,
       reasoningEffort: mode === "replay" ? "medium" : "ultra",
-      cacheDir: (only || root!==base) && mode==="live"
-        ? join(root,"planner-llm-cache","v1")
-        : join(REPO_ROOT,"fixtures","planner-llm-cache","v1"),
+      cacheDir: mode === "live"
+        ? ((only || root !== base)
+          ? join(root, "planner-llm-cache", "v1")
+          : undefined)
+        : join(REPO_ROOT, "fixtures", "planner-llm-cache", "v1"),
       providerImpl:async(req,timeoutMs)=>{
         if(mode!=="live"){r.blockedProviderCalls++;throw new Error("OFFLINE_PROVIDER_CALL_FORBIDDEN");}
         r.liveCalls++;return invokeDefaultProvider(req,timeoutMs);
