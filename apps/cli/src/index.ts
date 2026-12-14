@@ -1,37 +1,50 @@
 #!/usr/bin/env node
+
 /**
- * VeriBoard CLI (apps/cli)
- * Design. Verify. Repair. Migrate. — 让每一块电路板，都有据可验。
+ * VeriBoard CLI
  *
- * Commands:
- * - doctor                               Check JLCEDA Pro CLI & HALF_OFFLINE .eprj3 readiness
- * - create [--spec "<text>"]             Compile Natural-Language + Datasheet Contract & synthesize .eprj3 board
- * - audit --project <path.eprj3>         Extract live HardwareContract & run VEMRE + Dual-Model Audit
- * - migrate [--batch 100]                Run Supply-Chain Stockout L2 Cross-Package & L1 Basic-Library Migration ECO
- * - bench <B01|B02|B03|all> [--llm=live|replay|off] [--critic-b=claude|agy] Execute reproducible headless JLCEDA Pro benchmarks
+ * Product commands are dispatched through engineering-service.
+ * Historical benchmark entrypoints retain their registered behavior.
  */
 
 import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { LcedaCliAdapter } from "../../../packages/jlc-adapter/src/index.ts";
-import { extractLiveProjectContract } from "../../../packages/project-reader/src/index.ts";
+
 import {
-  createDefaultVemreEngine,
-  synthesizeRepairEcoPlan,
-} from "../../../packages/vemre/src/index.ts";
+  fileURLToPath,
+} from "node:url";
+
 import {
-  runDualModelBlindAudit,
-  type CriticBProviderId,
+  assertMode,
+} from "../../runtime/cache-policy.ts";
+
+import type {
+  LlmMode,
+} from "../../runtime/llm-gateway.ts";
+
+import type {
+  CriticBProviderId,
 } from "../../runtime/cross-verifier.ts";
-import type { LlmMode } from "../../runtime/llm-gateway.ts";
+
 import {
-  exportManufacturingAndScreenshots,
   writeBenchmarkAblationReport,
-  writeEvidencePack,
 } from "../../../packages/eco-engine/src/index.ts";
-import { runBenchmarkB01 } from "../../../benchmarks/B01-synthesis/src/run-b01.ts";
-import { runBenchmarkB02 } from "../../../benchmarks/B02-silent-fault/src/run-b02.ts";
-import { runBenchmarkB03 } from "../../../benchmarks/B03-supply-eco/src/run-b03.ts";
+
+import {
+  runBenchmarkB01,
+} from "../../../benchmarks/B01-synthesis/src/run-b01.ts";
+
+import {
+  runBenchmarkB02,
+} from "../../../benchmarks/B02-silent-fault/src/run-b02.ts";
+
+import {
+  runBenchmarkB03,
+} from "../../../benchmarks/B03-supply-eco/src/run-b03.ts";
+
+import {
+  runProductCli,
+  productHelp,
+} from "./product.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, "../../..");
@@ -50,8 +63,9 @@ interface CliFlags {
 }
 
 function parseLlmMode(raw: string): LlmMode {
-  if (raw === "live" || raw === "replay" || raw === "off") return raw;
-  throw new Error(`Invalid --llm mode "${raw}". Expected one of: live, replay, off.`);
+  assertMode(raw);
+
+  return raw;
 }
 
 function parseCriticB(raw: string): CriticBProviderId {
@@ -114,122 +128,6 @@ function parseArgs(argv: string[]): CliFlags {
     llmMode,
     criticBProvider,
   };
-}
-
-async function runDoctor(flags: CliFlags): Promise<number> {
-  const adapter = new LcedaCliAdapter(flags.bin);
-  const version = await adapter.getVersionBanner();
-  const docRes = await adapter.doctor();
-  const modeRes = await adapter.queryMode();
-  const sessRes = await adapter.listSessions();
-
-  const mode = modeRes.ok ? modeRes.value.mode : "UNKNOWN";
-  const eprj3Ready = mode === "HALF_OFFLINE" || mode === "OFFLINE";
-
-  const report = {
-    veriboardVersion: "0.3.0",
-    binaryPath: adapter.binaryPath,
-    editorVersion: version,
-    doctor: docRes.ok ? docRes.value : docRes.error,
-    runMode: mode,
-    eprj3LocalFolderReady: eprj3Ready,
-    activeSessions: sessRes.ok
-      ? sessRes.value.filter((s) => !s.status || s.status === "alive").length
-      : null,
-    recommendation:
-      mode === "HALF_OFFLINE"
-        ? "环境已就绪：半离线模式 (HALF_OFFLINE) 支持本地 .eprj3 双向同步与完整立创商城元件库。"
-        : mode === "ONLINE"
-          ? "当前嘉立创EDA处于 ONLINE（全在线）模式。请在客户端设置中切换为『半离线模式 (HALF_OFFLINE)』以解锁本地 .eprj3 工程目录与在线立创商城元件库。"
-          : mode === "OFFLINE"
-            ? "当前处于全离线模式，建议切换至『半离线模式 (HALF_OFFLINE)』以同时支持本地 .eprj3 与在线立创器件库检索。"
-            : "未能读取嘉立创EDA运行模式，请确认桌面客户端 v4.1.70+ 已正确安装。",
-  };
-
-  if (flags.json) {
-    console.log(JSON.stringify(report, null, 2));
-  } else {
-    console.log("=== VeriBoard (真源造板) Environment Doctor ===");
-    console.log(`Binary        : ${report.binaryPath}`);
-    console.log(`Editor        : ${report.editorVersion}`);
-    console.log(`Endpoint      : ${docRes.ok ? docRes.value.endpoint : "ERROR"}`);
-    console.log(`Run Mode      : ${report.runMode}`);
-    console.log(`.eprj3 Ready  : ${report.eprj3LocalFolderReady ? "YES" : "NO (Action Required)"}`);
-    console.log(`Open Sessions : ${report.activeSessions ?? "unknown"}`);
-    console.log(`Note          : ${report.recommendation}`);
-  }
-  return docRes.ok && eprj3Ready ? 0 : 1;
-}
-
-async function runAudit(flags: CliFlags): Promise<number> {
-  if (!flags.project) {
-    throw new Error("Missing --project <path/to/MyBoard.eprj3>");
-  }
-  const adapter = new LcedaCliAdapter(flags.bin);
-  const projectPath = resolve(flags.project);
-  const outputDir = resolve(flags.outDir ?? resolve(REPO_ROOT, "evidence-pack", "audit"));
-  const vemre = createDefaultVemreEngine();
-
-  const { contract, violations, mfg } = await adapter.withHeadlessSession(
-    async (sid) => {
-      const extracted = await extractLiveProjectContract(adapter, sid, projectPath);
-      const found = vemre.evaluateAll(extracted.contract);
-      const exported = await exportManufacturingAndScreenshots(adapter, sid, outputDir);
-      return { contract: extracted.contract, violations: found, mfg: exported };
-    },
-    { path: projectPath }
-  );
-
-  const eco = synthesizeRepairEcoPlan(contract, violations);
-  const dualAudit = await runDualModelBlindAudit(contract, violations, eco, {
-    llmMode: flags.llmMode,
-    criticBProvider: flags.criticBProvider,
-    purposePrefix: "cli-audit",
-  });
-  const verdict = dualAudit.verdict;
-
-  const pack = await writeEvidencePack({
-    outputDir,
-    projectName: contract.projectName,
-    contractAfter: contract,
-    violationsBefore: violations,
-    violationsAfter: violations,
-    appliedEco: [],
-    crossVerification: verdict,
-    manufacturing: mfg,
-
-    dualModelProposals: {
-      proposalA: dualAudit.proposalA,
-      proposalB: dualAudit.proposalB,
-    },
-
-    blindAuditContext: {
-      phase: "audit",
-      violations,
-      verdict,
-    },
-
-    readback: {
-      origin: "audit_headless",
-    },
-  });
-
-  if (flags.json) {
-    console.log(JSON.stringify({ violations, verdict, report: pack.htmlReportPath }, null, 2));
-  } else {
-    console.log(`=== VeriBoard Audit: ${contract.projectName} ===`);
-    console.log(
-      `Native SCH/PCB DRC : ${(contract.pcbPhysical?.dfm.nativeSchDrcErrorCount ?? 0) + (contract.pcbPhysical?.dfm.nativePcbDrcErrorCount ?? 0)}`
-    );
-    console.log(`VEMRE Violations   : ${violations.length}`);
-    for (const v of violations) {
-      console.log(`  - [${v.severity}] ${v.rule}: ${v.title}`);
-    }
-    console.log(`Proposed ECO Ops   : ${verdict.approvedEcoPlan.length}`);
-    console.log(`Release Gate       : ${verdict.releaseGatePassed ? "PASS" : "BLOCKED"}`);
-    console.log(`HTML Report        : ${pack.htmlReportPath}`);
-  }
-  return verdict.releaseGatePassed ? 0 : 2;
 }
 
 async function runAllBenchmarks(flags: CliFlags): Promise<number> {
@@ -336,40 +234,38 @@ async function runAllBenchmarks(flags: CliFlags): Promise<number> {
 }
 
 async function main(): Promise<void> {
+  const args = process.argv.slice(2);
+
+  if (
+    args.length === 0 ||
+    args[0] === "help" ||
+    args[0] === "--help" ||
+    args[0] === "-h"
+  ) {
+    console.log(productHelp());
+    process.exitCode = 0;
+    return;
+  }
+
+  let historicalBench = args[0] === "bench";
+
+  if (!historicalBench && args[0]?.startsWith("--")) {
+    try {
+      historicalBench =
+        parseArgs(process.argv).command === "bench";
+    } catch {
+      historicalBench = false;
+    }
+  }
+
+  if (!historicalBench) {
+    process.exitCode = await runProductCli(args);
+
+    return;
+  }
+
   const flags = parseArgs(process.argv);
 
-  if (flags.command === "doctor") {
-    process.exitCode = await runDoctor(flags);
-    return;
-  }
-  if (flags.command === "audit") {
-    process.exitCode = await runAudit(flags);
-    return;
-  }
-  if (flags.command === "create") {
-    const summary = await runBenchmarkB01({
-      binPath: flags.bin,
-      outputDir: flags.outDir,
-      promptText: flags.specText,
-      llmMode: flags.llmMode,
-      criticBProvider: flags.criticBProvider,
-    });
-    if (flags.json) console.log(JSON.stringify(summary, null, 2));
-    process.exitCode = summary.benchmarkPassed ? 0 : 1;
-    return;
-  }
-  if (flags.command === "migrate") {
-    const summary = await runBenchmarkB03({
-      binPath: flags.bin,
-      outputDir: flags.outDir,
-      batchSizeBoards: flags.batchSize ?? 100,
-      llmMode: flags.llmMode,
-      criticBProvider: flags.criticBProvider,
-    });
-    if (flags.json) console.log(JSON.stringify(summary, null, 2));
-    process.exitCode = summary.benchmarkPassed ? 0 : 1;
-    return;
-  }
   if (flags.command === "bench") {
     const target = (flags.subTarget ?? "all").toUpperCase();
     if (target === "B01") {
@@ -413,18 +309,8 @@ async function main(): Promise<void> {
     }
   }
 
-  console.log("VeriBoard (真源造板) CLI v0.3.0 — Design. Verify. Repair. Migrate.");
-  console.log("Commands:");
-  console.log("  npm run doctor                                Check JLCEDA Pro CLI & HALF_OFFLINE readiness");
-  console.log("  npm run create -- [--spec \"...\"]              Synthesize verified .eprj3 board from Natural-Language Spec");
-  console.log("  npm run migrate -- [--batch 100]              Run Supply-Chain Cross-Package & Basic-Library Migration ECO");
-  console.log("  npm run bench:b01                             Run Benchmark B01 (From-Spec & Datasheet Contract Synthesis)");
-  console.log("  npm run bench:b02                             Run Benchmark B02 (DRC=0 Silent Fault Board Rescue)");
-  console.log("  npm run bench:b03                             Run Benchmark B03 (Stockout Migration & JLC SMT Cost ECO)");
-  console.log("  npm run bench:all                             Run all 3 benchmarks (--llm=off)");
-  console.log("  npm run bench:all:replay                      Run all 3 benchmarks with recorded dual-model replay (--llm=replay)");
-  console.log("  npm run bench:all:live                        Run all 3 benchmarks with live dual-model critics (--llm=live)");
-  console.log("  node apps/cli/src/index.ts audit --project <path.eprj3> [--llm=live|replay|off] [--critic-b=claude|agy]");
+  console.error(productHelp());
+  process.exitCode = 11;
 }
 
 main().catch((err: unknown) => {

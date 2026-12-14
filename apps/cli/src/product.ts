@@ -1,0 +1,719 @@
+import assert from "node:assert/strict";
+
+import { readFileSync } from "node:fs";
+
+import {
+  checkedRegular,
+  assertWritableLocation,
+} from "../../project-workspace/src/index.ts";
+
+import {
+  assertMode,
+} from "../../runtime/cache-policy.ts";
+
+import type {
+  LlmMode,
+} from "../../runtime/llm-gateway.ts";
+
+import type {
+  CriticBProviderId,
+} from "../../runtime/cross-verifier.ts";
+
+import {
+  engineeringService,
+  engineeringResult,
+
+  normalizeOutOfStock,
+  validateBatchSize,
+
+  type EngineeringCommand,
+  type EngineeringResult,
+
+  type LoadEnvelope,
+} from "../../engineering-service/src/index.ts";
+
+const commands = new Set([
+  "doctor",
+  "audit",
+  "verify",
+  "create",
+  "repair",
+  "migrate",
+]);
+
+const allowed: Record<
+  EngineeringCommand,
+  readonly string[]
+> = {
+  doctor: [
+    "json", "bin",
+  ],
+
+  audit: [
+    "json", "bin",
+    "project", "out",
+    "llm", "critic-b",
+    "envelope", "cache-dir",
+  ],
+
+  verify: [
+    "json", "bin",
+    "project", "out",
+    "envelope",
+  ],
+
+  create: [
+    "json", "bin", "out",
+    "spec", "llm", "dry-run",
+    "cache-dir",
+  ],
+
+  repair: [
+    "json", "bin",
+    "project", "out",
+
+    "llm", "critic-b",
+    "dry-run", "apply",
+    "plan-sha256", "select",
+    "envelope", "cache-dir",
+  ],
+
+  migrate: [
+    "json", "bin",
+    "project", "out",
+
+    "llm", "critic-b",
+    "dry-run", "apply",
+    "plan-sha256", "select",
+
+    "batch", "out-of-stock",
+    "envelope", "cache-dir",
+  ],
+};
+
+const booleanFlags = new Set([
+  "json",
+  "apply",
+  "dry-run",
+]);
+
+export interface ProductFlags {
+  command: EngineeringCommand;
+
+  json: boolean;
+
+  bin?: string;
+  project?: string;
+  spec?: string;
+  out?: string;
+  cacheDir?: string;
+
+  llm: LlmMode;
+
+  criticB: CriticBProviderId;
+
+  dryRun: boolean;
+  apply: boolean;
+
+  selectedOpIds?: string[];
+  planSha256?: string;
+
+  batch?: number;
+  outOfStock?: string[];
+
+  envelope?: LoadEnvelope;
+}
+
+function readEnvelope(raw: string): LoadEnvelope {
+  let text: string;
+
+  if (raw.trimStart().startsWith("{")) {
+    text = raw;
+  } else {
+    const file = checkedRegular(raw);
+
+    const bytes = readFileSync(file);
+
+    assert(
+      bytes.length <= 64 * 1024,
+      "ENVELOPE_FILE_TOO_LARGE"
+    );
+
+    text = new TextDecoder(
+      "utf-8",
+      { fatal: true }
+    ).decode(bytes);
+  }
+
+  assert(
+    Buffer.byteLength(text, "utf8") <= 64 * 1024,
+    "ENVELOPE_TOO_LARGE"
+  );
+
+  const parsed: unknown = JSON.parse(text);
+
+  assert(
+    parsed !== null &&
+      typeof parsed === "object" &&
+      !Array.isArray(parsed),
+    "ENVELOPE_OBJECT_REQUIRED"
+  );
+
+  return parsed as LoadEnvelope;
+}
+
+function list(
+  value: string,
+  key: string
+): string[] {
+  const items = value.split(",").map(
+    (v) => v.trim()
+  );
+
+  assert(
+    items.length > 0 &&
+      items.length <= 10_000 &&
+      items.every(Boolean) &&
+      new Set(items).size === items.length,
+    "INVALID_LIST:" + key
+  );
+
+  return items;
+}
+
+export function parseProductArgs(
+  argv: readonly string[]
+): ProductFlags {
+  const first = argv[0];
+
+  assert(
+    first && commands.has(first),
+    "UNKNOWN_PRODUCT_COMMAND"
+  );
+
+  const command = first as EngineeringCommand;
+
+  const flags = new Map<string, string>();
+
+  for (let i = 1; i < argv.length; i++) {
+    const token = argv[i]!;
+
+    assert(
+      token.startsWith("--") &&
+        token.length > 2,
+      "UNEXPECTED_POSITIONAL_ARGUMENT"
+    );
+
+    const eq = token.indexOf("=");
+
+    let name = eq < 0
+      ? token.slice(2)
+      : token.slice(2, eq);
+
+    let inline = eq < 0
+      ? undefined
+      : token.slice(eq + 1);
+
+    if (name === "live-llm") {
+      assert(
+        inline === undefined,
+        "INVALID_LIVE_LLM_ALIAS"
+      );
+
+      name = "llm";
+      inline = "live";
+    }
+
+    assert(
+      allowed[command].includes(name),
+      "UNSUPPORTED_OPTION:" + name
+    );
+
+    assert(
+      !flags.has(name),
+      "DUPLICATE_OPTION:" + name
+    );
+
+    if (booleanFlags.has(name)) {
+      assert(
+        inline === undefined,
+        "BOOLEAN_FLAG_WITH_VALUE:" + name
+      );
+
+      flags.set(name, "true");
+      continue;
+    }
+
+    const value = inline ?? argv[++i];
+
+    assert(
+      typeof value === "string" &&
+        value.trim().length > 0 &&
+        !value.startsWith("--") &&
+        !value.includes("\0"),
+      "OPTION_VALUE_REQUIRED:" + name
+    );
+
+    flags.set(name, value);
+  }
+
+  const llm = flags.get("llm") ?? "off";
+
+  assertMode(llm);
+
+  const critic = flags.get("critic-b") ?? "claude";
+
+  assert(
+    critic === "claude" ||
+      critic === "agy",
+    "INVALID_CRITIC_B"
+  );
+
+  const apply = flags.has("apply");
+
+  assert(
+    !(apply && flags.has("dry-run")),
+    "APPLY_DRY_RUN_CONFLICT"
+  );
+
+  const planSha256 = flags.get("plan-sha256");
+
+  if (planSha256 !== undefined) {
+    assert(
+      /^[a-f0-9]{64}$/.test(planSha256),
+      "INVALID_PLAN_SHA256"
+    );
+  }
+
+  if (apply) {
+    assert(
+      planSha256,
+      "APPLY_REQUIRES_PLAN_SHA256"
+    );
+  }
+
+  if (
+    ["audit", "verify", "repair", "migrate"]
+      .includes(command)
+  ) {
+    assert(
+      flags.has("project"),
+      "PROJECT_REQUIRED"
+    );
+  }
+
+  if (command === "create") {
+    assert(
+      flags.has("spec"),
+      "SPEC_REQUIRED"
+    );
+  }
+
+  let selectedOpIds: string[] | undefined;
+
+  if (flags.has("select")) {
+    selectedOpIds = list(
+      flags.get("select")!,
+      "select"
+    );
+
+    assert(
+      selectedOpIds.every(
+        (id) => /^op_[a-f0-9]{64}$/.test(id)
+      ),
+      "INVALID_OPERATION_ID"
+    );
+  }
+
+  let batch: number | undefined;
+
+  if (flags.has("batch")) {
+    const raw = flags.get("batch")!;
+
+    assert(
+      /^[1-9]\d*$/.test(raw),
+      "INVALID_BATCH_SIZE"
+    );
+
+    batch = Number(raw);
+
+    validateBatchSize(batch);
+  }
+
+  const cacheDir = flags.get("cache-dir");
+
+  if (cacheDir && llm === "live") {
+    assertWritableLocation(cacheDir);
+  }
+
+  if (flags.has("out")) {
+    assertWritableLocation(flags.get("out")!);
+  }
+
+  return {
+    command,
+    json: flags.has("json"),
+
+    bin: flags.get("bin"),
+    project: flags.get("project"),
+    spec: flags.get("spec"),
+
+    out: flags.get("out"),
+    cacheDir,
+
+    llm,
+    criticB: critic,
+
+    dryRun:
+      command === "create"
+        ? flags.has("dry-run")
+        : !apply,
+
+    apply,
+
+    selectedOpIds,
+    planSha256,
+
+    batch,
+
+    outOfStock: flags.has("out-of-stock")
+      ? normalizeOutOfStock(
+          list(
+            flags.get("out-of-stock")!,
+            "out-of-stock"
+          )
+        )
+      : undefined,
+
+    envelope: flags.has("envelope")
+      ? readEnvelope(flags.get("envelope")!)
+      : undefined,
+  };
+}
+
+export async function dispatchProduct(
+  flags: ProductFlags
+): Promise<EngineeringResult> {
+  const common = {
+    bin: flags.bin,
+    out: flags.out,
+    llm: flags.llm,
+    criticB: flags.criticB,
+    cacheDir: flags.cacheDir,
+  };
+
+  const project = {
+    ...common,
+
+    project: flags.project!,
+    envelope: flags.envelope,
+  };
+
+  switch (flags.command) {
+    case "doctor":
+      return engineeringService.doctor(common);
+
+    case "audit":
+      return engineeringService.audit(project);
+
+    case "verify":
+      return engineeringService.verify(project);
+
+    case "create":
+      return engineeringService.create({
+        ...common,
+
+        spec: flags.spec!,
+        dryRun: flags.dryRun,
+      });
+
+    case "repair":
+      return engineeringService.repair({
+        ...project,
+
+        dryRun: flags.dryRun,
+
+        planSha256: flags.planSha256,
+        selectedOpIds: flags.selectedOpIds,
+      });
+
+    case "migrate":
+      return engineeringService.migrate({
+        ...project,
+
+        dryRun: flags.dryRun,
+
+        planSha256: flags.planSha256,
+        selectedOpIds: flags.selectedOpIds,
+
+        batch: flags.batch ?? 100,
+
+        outOfStock: flags.outOfStock ?? [],
+      });
+  }
+}
+
+export function printProductResult(
+  result: EngineeringResult,
+  json: boolean
+): void {
+  if (json) {
+    process.stdout.write(
+      JSON.stringify(result, null, 2) + "\n"
+    );
+
+    return;
+  }
+
+  console.log(
+    `VeriBoard ${result.command} — ${result.status}`
+  );
+
+  if (result.applied === true) {
+    console.log(
+      `Operation status  ${
+        result.operationStatus ?? result.status
+      }`
+    );
+
+    if (result.boardStatus !== undefined) {
+      console.log(
+        `Board status      ${result.boardStatus}`
+      );
+    }
+
+    if (
+      result.wholeBoardPolicySatisfied === false
+    ) {
+      console.log(
+        "WARNING           所选 ECO 已完成，" +
+        "整板仍有待处理问题。"
+      );
+    }
+
+    const remaining =
+      result.railWidthFindings as
+        | Array<{
+            net: string;
+            observedMinimumMil: number;
+            minimumMil: number;
+          }>
+        | undefined;
+
+    for (const item of remaining ?? []) {
+      console.log(
+        `  - ${item.net}: ` +
+        `${item.observedMinimumMil} mil < ` +
+        `${item.minimumMil} mil`
+      );
+    }
+
+    const executed =
+      result.executedOpIds as
+        | string[]
+        | undefined;
+
+    if (executed) {
+      console.log(
+        `Executed ECOs     ${executed.length}`
+      );
+
+      for (const id of executed) {
+        console.log(`  ${id}`);
+      }
+    }
+  }
+
+  if (result.command === "doctor") {
+    console.log(
+      `Node              ${result.nodeVersion ?? "UNKNOWN"}`
+    );
+
+    console.log(
+      `Editor            ${result.editorVersion ?? "UNKNOWN"}`
+    );
+
+    console.log(
+      `Mode              ${result.runMode ?? "UNKNOWN"}`
+    );
+
+    console.log(
+      `User GUI sessions ${result.userGuiSessions ?? "UNMEASURED"}`
+    );
+  }
+
+  const support = result.support as {
+    level: string;
+    blockedReasons: string[];
+    autoMutationAllowed: boolean;
+  } | undefined;
+
+  if (support) {
+    console.log(
+      `Support           ${support.level}`
+    );
+
+    console.log(
+      `Auto mutation     ${
+        support.autoMutationAllowed
+          ? "ALLOWED ON COPY"
+          : "DISABLED"
+      }`
+    );
+
+    for (const reason of support.blockedReasons) {
+      console.log(`  - ${reason}`);
+    }
+  }
+
+  const native = result.native as {
+    schDrc: {
+      state: string;
+      value: number | null;
+    };
+
+    pcbDrc: {
+      state: string;
+      value: number | null;
+    };
+
+    ratlines: {
+      state: string;
+      value: number | null;
+    };
+  } | undefined;
+
+  if (native) {
+    for (const [name, value] of [
+      ["SCH DRC", native.schDrc],
+      ["PCB DRC", native.pcbDrc],
+      ["Ratlines", native.ratlines],
+    ] as const) {
+      console.log(
+        `${name.padEnd(18)}` +
+        (
+          value.state === "MEASURED" &&
+          value.value !== null
+            ? String(value.value)
+            : value.state
+        )
+      );
+    }
+  }
+
+  const plan = result.plan as {
+    planSha256: string;
+
+    operations: Array<{
+      opId: string;
+      targetRef: string;
+      rationale: string;
+    }>;
+  } | null | undefined;
+
+  if (plan && result.applied !== true) {
+    console.log(
+      `Plan SHA-256      ${plan.planSha256}`
+    );
+
+    for (const item of plan.operations) {
+      console.log(
+        `  ${item.opId}  ${item.targetRef}`
+      );
+
+      console.log(
+        `    ${item.rationale}`
+      );
+    }
+  }
+
+  if (result.originalChangedBytes !== undefined) {
+    console.log(
+      `Original changed  ${
+        result.originalChangedBytes === null
+          ? "UNMEASURED / N/A"
+          : String(result.originalChangedBytes) + " B"
+      }`
+    );
+  }
+
+  if (result.projectFile) {
+    console.log(`Project           ${result.projectFile}`);
+  }
+
+  if (result.reportFile) {
+    console.log(`Evidence          ${result.reportFile}`);
+  }
+
+  if (result.message) {
+    console.log(String(result.message));
+  }
+
+  if (result.error) {
+    console.error(String(result.error));
+  }
+}
+
+export function productHelp(): string {
+  return [
+    "VeriBoard — Engineering CLI",
+    "",
+    "doctor [--bin path] [--json]",
+    "",
+    "audit --project path [--out dir] [--llm off|replay|live]",
+    "verify --project path [--out dir]",
+    "",
+    "create --spec text [--dry-run] [--llm off|replay|live]",
+    "",
+    "repair --project path [--dry-run] [--select opId,...]",
+    "repair --project path --apply --plan-sha256 hash",
+    "",
+    "migrate --project path --envelope file.json",
+    "        [--batch N] [--out-of-stock Cxxxx,...]",
+    "        [--select opId,...] [--dry-run]",
+    "        [--apply --plan-sha256 hash]",
+    "",
+    "bench B01|B02|B03|all [--llm off|replay|live]",
+    "",
+    "repair/migrate 默认只预演，apply 仅写隔离副本。",
+    "迁移报价采用受控目录快照，不代表实时采购报价。",
+  ].join("\n");
+}
+
+export async function runProductCli(
+  argv: string[]
+): Promise<number> {
+  const json = argv.includes("--json");
+
+  try {
+    const flags = parseProductArgs(argv);
+
+    const result = await dispatchProduct(flags);
+
+    printProductResult(result, flags.json);
+
+    return result.exitCode;
+  } catch (error) {
+    const first = argv[0];
+
+    const result = engineeringResult(
+      commands.has(first ?? "")
+        ? first as EngineeringCommand
+        : "doctor",
+
+      "INVALID_REQUEST",
+
+      {
+        requestedCommand: first ?? null,
+
+        error: error instanceof Error
+          ? error.message
+          : String(error),
+      }
+    );
+
+    printProductResult(result, json);
+
+    return result.exitCode;
+  }
+}

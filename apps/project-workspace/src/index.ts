@@ -1,0 +1,1028 @@
+import assert from "node:assert/strict";
+
+import {
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+} from "node:fs";
+
+import {
+  dirname,
+  join,
+} from "node:path";
+
+import {
+  setTimeout as sleep,
+} from "node:timers/promises";
+
+import { randomUUID } from "node:crypto";
+
+import { REPO_ROOT } from "../../runtime/cache-policy.ts";
+
+import {
+  absolutePath,
+  assertDisjoint,
+  assertWritableLocation,
+  checkedDirectory,
+  checkedRegular,
+  copyTree,
+  diffTrees,
+  resolveProject,
+  samePath,
+  scanTree,
+  sha256,
+  within,
+  writePrivate,
+  type TreeDifference,
+  type TreeManifest,
+} from "./tree.ts";
+
+import type {
+  ScopedLcedaAdapter,
+} from "./session.ts";
+
+export * from "./tree.ts";
+export * from "./session.ts";
+export * from "./format.ts";
+
+export type WorkspaceState =
+  | "READY"
+  | "READING"
+  | "WRITING"
+  | "CANDIDATE"
+  | "VERIFYING"
+  | "PUBLISHING"
+  | "PUBLISHED"
+  | "ROLLED_BACK"
+  | "QUARANTINED";
+
+export interface SourceCheckpoint extends TreeDifference {
+  stage: string;
+}
+
+export interface SessionScope {
+  sid: string;
+  directory: string;
+  manifestPath: string;
+  treeSha256: string;
+  assertLive: () => Promise<void>;
+  checkSource: (stage: string) => SourceCheckpoint;
+}
+
+export interface VerificationDecision {
+  passed: boolean;
+}
+
+export interface WorkspaceTransactionOptions<
+  WriteResult,
+  VerificationResult extends VerificationDecision,
+> {
+  adapter: ScopedLcedaAdapter;
+
+  write: (
+    scope: SessionScope
+  ) => Promise<WriteResult>;
+
+  verify: (
+    scope: SessionScope,
+    writerResult: WriteResult
+  ) => Promise<VerificationResult>;
+}
+
+export interface GeneratedProjectOptions<
+  WriteResult,
+  VerificationResult extends VerificationDecision,
+> {
+  adapter: ScopedLcedaAdapter;
+
+  generated: {
+    sessionId: string;
+    manifestPath: string;
+    data: WriteResult;
+  };
+
+  verify: (
+    scope: SessionScope,
+    writerResult: WriteResult
+  ) => Promise<VerificationResult>;
+}
+
+export class SourceChangedError extends Error {
+  readonly checkpoint: SourceCheckpoint;
+
+  constructor(checkpoint: SourceCheckpoint) {
+    super("ORIGINAL_PROJECT_CHANGED:" + checkpoint.stage);
+
+    this.name = "SourceChangedError";
+    this.checkpoint = checkpoint;
+  }
+}
+
+function lifecycleUncertain(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (
+      error.name === "SessionCloseUnconfirmedError" ||
+      /SESSION_CLOSE_UNCONFIRMED|SESSION_ID_REUSED|AUTO_ROUTE_CANCEL_UNCONFIRMED|AUTO_ROUTE_START_UNCONFIRMED|AUTO_ROUTE_NO_JOB_ID|CLI timed out/.test(
+        error.message
+      )
+    )
+  );
+}
+
+function frozenCopy<T>(value: T): T {
+  const copy = structuredClone(value);
+
+  function freeze(x: unknown): void {
+    if (x !== null && typeof x === "object") {
+      for (const child of Object.values(x)) {
+        freeze(child);
+      }
+
+      Object.freeze(x);
+    }
+  }
+
+  freeze(copy);
+  return copy;
+}
+
+const WINDOWS_RENAME_BACKOFF_MS = Object.freeze([
+  25,
+  50,
+  100,
+  200,
+  400,
+  800,
+]);
+
+const RETRYABLE_RENAME_CODES = new Set([
+  "EPERM",
+  "EBUSY",
+  "EACCES",
+]);
+
+interface DirectoryIdentity {
+  dev: bigint;
+  ino: bigint;
+}
+
+function directoryIdentity(
+  path: string
+): DirectoryIdentity {
+  const directory = checkedDirectory(path);
+
+  const stat = lstatSync(directory, {
+    bigint: true,
+  });
+
+  assert(
+    stat.isDirectory() &&
+      !stat.isSymbolicLink(),
+    "RENAME_DIRECTORY_IDENTITY_INVALID"
+  );
+
+  return {
+    dev: stat.dev,
+    ino: stat.ino,
+  };
+}
+
+function isRetryableRenameError(
+  error: unknown
+): boolean {
+  if (
+    !(error instanceof Error) ||
+    !("code" in error) ||
+    typeof error.code !== "string" ||
+    !RETRYABLE_RENAME_CODES.has(error.code)
+  ) {
+    return false;
+  }
+
+  if (
+    "syscall" in error &&
+    error.syscall !== "rename"
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
+/**
+ * One initial attempt plus at most six Windows retries.
+ *
+ * preflight runs outside the retryable exception block.
+ * Any invariant failure terminates immediately.
+ *
+ * Optional platform/wait arguments support deterministic tests.
+ */
+export async function retryDirectoryRename(
+  preflight: (attempt: number) => void,
+  renameOnce: () => void,
+  windows = process.platform === "win32",
+  wait: (ms: number) => Promise<void> = (ms) => sleep(ms)
+): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    preflight(attempt);
+
+    try {
+      renameOnce();
+      return;
+    } catch (error) {
+      const delay =
+        WINDOWS_RENAME_BACKOFF_MS[attempt];
+
+      if (
+        !windows ||
+        delay === undefined ||
+        !isRetryableRenameError(error)
+      ) {
+        throw error;
+      }
+
+      await wait(delay);
+    }
+  }
+}
+
+export function createWorkspace(
+  input: string,
+  requestedOutput = join(
+    REPO_ROOT,
+    ".cache",
+    "p0-2",
+    "workspaces"
+  )
+) {
+  const source = resolveProject(input);
+  const output = assertWritableLocation(requestedOutput);
+
+  // 必须在任何 mkdir 之前完成源目录重叠判定。
+  assertDisjoint(source.directory, output);
+
+  const baseline = scanTree(source.directory);
+
+  const manifests = baseline.entries.filter(
+    (e) => e.kind === "file" && /\.eprj3$/i.test(e.path)
+  );
+
+  assert(
+    manifests.length === 1 &&
+      manifests[0]!.path === source.manifestName,
+    "NESTED_OR_AMBIGUOUS_PROJECT"
+  );
+
+  const base = checkedDirectory(output, true);
+
+  assertDisjoint(source.directory, base);
+
+  const root = checkedDirectory(
+    mkdtempSync(join(base, "run-"))
+  );
+
+  assert(
+    within(base, root) &&
+      !samePath(base, root),
+    "WORKSPACE_ALLOCATION_FAILED"
+  );
+
+  const original = join(root, "original");
+  const snapshot = join(original, "project");
+  const baselineFile = join(original, "manifest.json");
+
+  const working = join(root, "working");
+  const candidate = join(root, "candidate");
+  const result = join(root, "result");
+
+  mkdirSync(original, { mode: 0o700 });
+
+  assert.deepEqual(
+    copyTree(source.directory, snapshot, true),
+    baseline,
+    "ORIGINAL_SNAPSHOT_MISMATCH"
+  );
+
+  const manifestBytes = JSON.stringify(baseline, null, 2) + "\n";
+
+  writePrivate(baselineFile, manifestBytes);
+  chmodSync(baselineFile, 0o400);
+
+  const manifestDigest = sha256(manifestBytes);
+
+  assert.deepEqual(
+    copyTree(snapshot, working),
+    baseline,
+    "INITIAL_WORKING_COPY_MISMATCH"
+  );
+
+  let state: WorkspaceState = "READY";
+  let uncertain = false;
+
+  const checkpoints: SourceCheckpoint[] = [];
+
+  function assertBaseline(): void {
+    checkedDirectory(root);
+
+    assert.equal(
+      sha256(readFileSync(checkedRegular(baselineFile))),
+      manifestDigest,
+      "BASELINE_MANIFEST_TAMPERED"
+    );
+
+    assert.deepEqual(
+      scanTree(snapshot),
+      baseline,
+      "BASELINE_COPY_TAMPERED"
+    );
+  }
+
+  function checkSource(stage: string): SourceCheckpoint {
+    const current = scanTree(source.directory);
+
+    const checkpoint: SourceCheckpoint = {
+      stage,
+      ...diffTrees(baseline, current),
+    };
+
+    checkpoints.push(checkpoint);
+
+    if (!checkpoint.identical) {
+      throw new SourceChangedError(checkpoint);
+    }
+
+    return structuredClone(checkpoint);
+  }
+
+  function guard(stage: string): void {
+    checkSource(stage);
+    assertBaseline();
+  }
+
+  guard("WORKSPACE_READY");
+
+  function ownedDirectory(path: string): string {
+    const verified = checkedDirectory(path);
+
+    assert(
+      within(root, verified) &&
+        !samePath(root, verified),
+      "DIRECTORY_NOT_WORKSPACE_OWNED"
+    );
+
+    assertDisjoint(source.directory, verified);
+
+    return verified;
+  }
+
+  function requireAbsent(path: string): void {
+    assert(
+      !lstatSync(path, { throwIfNoEntry: false }),
+      "OUTPUT_ALREADY_EXISTS"
+    );
+  }
+
+  const workspaceIdentity = directoryIdentity(root);
+
+  async function renameOwnedDirectory(
+    from: string,
+    to: string,
+    beforeAttempt: (attempt: number) => void,
+    expectedIdentity?: DirectoryIdentity
+  ): Promise<DirectoryIdentity> {
+    const src = assertWritableLocation(from);
+    const dst = assertWritableLocation(to);
+
+    assert(
+      samePath(dirname(src), root) &&
+        samePath(dirname(dst), root) &&
+        !samePath(src, dst),
+      "RENAME_REQUIRES_DISTINCT_WORKSPACE_SIBLINGS"
+    );
+
+    assertDisjoint(source.directory, src);
+    assertDisjoint(source.directory, dst);
+
+    assert(
+      !samePath(src, original) &&
+        !samePath(dst, original) &&
+        !samePath(src, candidate) &&
+        !samePath(dst, candidate),
+      "PROTECTED_WORKSPACE_DIRECTORY"
+    );
+
+    const pinned =
+      expectedIdentity ??
+      directoryIdentity(ownedDirectory(src));
+
+    function validateMove(): void {
+      assert.deepEqual(
+        directoryIdentity(root),
+        workspaceIdentity,
+        "WORKSPACE_ROOT_IDENTITY_CHANGED"
+      );
+
+      const current = ownedDirectory(src);
+
+      assert(
+        samePath(current, src),
+        "RENAME_SOURCE_ALIAS"
+      );
+
+      assert.deepEqual(
+        directoryIdentity(current),
+        pinned,
+        "RENAME_SOURCE_IDENTITY_CHANGED"
+      );
+
+      requireAbsent(dst);
+    }
+
+    await retryDirectoryRename(
+      (attempt) => {
+        validateMove();
+
+        // 每次重试重新执行对应事务阶段的门禁。
+        beforeAttempt(attempt);
+
+        // 哈希复核可能耗时，紧邻 rename 再核实一次。
+        validateMove();
+      },
+      () => {
+        renameSync(src, dst);
+      }
+    );
+
+    return pinned;
+  }
+
+  async function useSession<T>(
+    adapter: ScopedLcedaAdapter,
+    directory: string,
+    expected: TreeManifest,
+    fn: (scope: SessionScope) => Promise<T>
+  ): Promise<{ sid: string; data: T }> {
+    const dir = ownedDirectory(directory);
+
+    assert(
+      samePath(dir, working) ||
+        samePath(dir, candidate),
+      "UNAUTHORIZED_SESSION_DIRECTORY"
+    );
+
+    assert.deepEqual(
+      scanTree(dir),
+      expected,
+      "PREOPEN_COPY_CHANGED"
+    );
+
+    const file = checkedRegular(
+      join(dir, source.manifestName)
+    );
+
+    uncertain = true;
+
+    const outcome = await adapter.withHeadlessSession(
+      async (sid) => {
+        try {
+          await adapter.confirmOwnership(sid);
+
+          const data = await fn({
+            sid,
+            directory: dir,
+            manifestPath: file,
+            treeSha256: expected.treeSha256,
+
+            async assertLive() {
+              await adapter.confirmOwnership(sid);
+            },
+
+            checkSource,
+          });
+
+          await adapter.confirmOwnership(sid);
+
+          return {
+            ok: true as const,
+            sid,
+            data,
+          };
+        } catch (error) {
+          adapter.noteCallbackFailure(sid, error);
+
+          return {
+            ok: false as const,
+            sid,
+            error,
+          };
+        }
+      },
+      { path: file }
+    );
+
+    // withHeadlessSession 已完成非空 closed 状态确认。
+    uncertain = false;
+
+    if (!outcome.ok) {
+      if (lifecycleUncertain(outcome.error)) {
+        uncertain = true;
+      }
+
+      throw outcome.error;
+    }
+
+    return {
+      sid: outcome.sid,
+      data: outcome.data,
+    };
+  }
+
+  async function rollback(): Promise<void> {
+    assert(
+      !uncertain,
+      "ROLLBACK_SESSION_UNCONFIRMED"
+    );
+
+    assertBaseline();
+
+    const dir = ownedDirectory(working);
+
+    assert(
+      samePath(dir, working),
+      "ROLLBACK_DIRECTORY_MISMATCH"
+    );
+
+    const target = join(
+      root,
+      "quarantine-" + randomUUID()
+    );
+
+    assertWritableLocation(target);
+
+    assert(
+      within(root, target) &&
+        !within(source.directory, target),
+      "QUARANTINE_PATH_INVALID"
+    );
+
+    requireAbsent(target);
+
+    await renameOwnedDirectory(
+      dir,
+      target,
+      () => {
+        assert(
+          !uncertain,
+          "ROLLBACK_SESSION_UNCONFIRMED"
+        );
+
+        assertBaseline();
+      }
+    );
+
+    assertBaseline();
+
+    assert.deepEqual(
+      copyTree(snapshot, working),
+      baseline,
+      "ROLLBACK_CONTENT_MISMATCH"
+    );
+
+    assert.deepEqual(
+      scanTree(working),
+      baseline,
+      "ROLLBACK_READBACK_MISMATCH"
+    );
+
+    state = "ROLLED_BACK";
+  }
+
+  async function fail(
+    error: unknown
+  ): Promise<never> {
+    const errors: unknown[] = [error];
+
+    if (lifecycleUncertain(error)) {
+      uncertain = true;
+    }
+
+    try {
+      if (
+        uncertain ||
+        state === "QUARANTINED"
+      ) {
+        state = "QUARANTINED";
+      } else {
+        await rollback();
+      }
+    } catch (cleanupError) {
+      state = "QUARANTINED";
+      errors.push(cleanupError);
+    }
+
+    try {
+      guard("FAILURE_FINAL");
+    } catch (sourceError) {
+      state = "QUARANTINED";
+      errors.push(sourceError);
+    }
+
+    if (errors.length === 1) {
+      throw error;
+    }
+
+    throw new AggregateError(
+      errors,
+      "WORKSPACE_FAILURE_WITH_INVARIANT_VIOLATIONS"
+    );
+  }
+
+  async function read<T>(
+    adapter: ScopedLcedaAdapter,
+    reader: (scope: SessionScope) => Promise<T>
+  ): Promise<T> {
+    assert.equal(state, "READY", "WORKSPACE_NOT_READY");
+
+    state = "READING";
+
+    try {
+      guard("BEFORE_READ");
+
+      const result = await useSession(
+        adapter,
+        working,
+        baseline,
+        reader
+      );
+
+      assert.deepEqual(
+        scanTree(working),
+        baseline,
+        "READ_SESSION_MUTATED_COPY"
+      );
+
+      guard("AFTER_READ");
+
+      state = "READY";
+
+      return result.data;
+    } catch (error) {
+      return fail(error);
+    }
+  }
+
+  async function transact<
+    W,
+    V extends VerificationDecision,
+  >(
+    options:
+      | WorkspaceTransactionOptions<W, V>
+      | GeneratedProjectOptions<W, V>
+  ) {
+    assert.equal(
+      state,
+      "READY",
+      "WORKSPACE_NOT_READY"
+    );
+
+    const { adapter, verify } = options;
+
+    const generated = "generated" in options;
+
+    state = "WRITING";
+
+    try {
+      guard("BEFORE_WRITER");
+
+      let writer: {
+        sid: string;
+        data: W;
+      };
+
+      if ("generated" in options) {
+        const g = options.generated;
+
+        assert(
+          samePath(
+            checkedRegular(g.manifestPath),
+            source.manifestPath
+          ),
+          "GENERATED_SOURCE_PATH_MISMATCH"
+        );
+
+        assert(
+          /^vb-p02-build-[a-f0-9]{32}-v[012]\.eprj3$/i
+            .test(source.manifestName),
+          "GENERATED_SOURCE_NAME_INVALID"
+        );
+
+        const receipt = adapter.receipts.filter(
+          (s) => s.sessionId === g.sessionId
+        );
+
+        const lifecycle = adapter.lifecycle.filter(
+          (s) => s.sessionId === g.sessionId
+        );
+
+        assert(
+          receipt.length === 1 &&
+            receipt[0]!.closed === true &&
+            receipt[0]!.origin === "cli" &&
+            receipt[0]!.headless === true &&
+            receipt[0]!.pathVerified === false &&
+            lifecycle.length === 1 &&
+            lifecycle[0]!.status === "CLOSED" &&
+            lifecycle[0]!.callbackSucceeded === true &&
+            lifecycle[0]!.closeConfirmed === true,
+          "GENERATED_WRITER_NOT_CONFIRMED"
+        );
+
+        assert.deepEqual(
+          scanTree(working),
+          baseline,
+          "GENERATED_INITIAL_COPY_CHANGED"
+        );
+
+        writer = {
+          sid: g.sessionId,
+          data: g.data,
+        };
+      } else {
+        writer = await useSession(
+          adapter,
+          working,
+          baseline,
+          options.write
+        );
+      }
+
+      guard("WRITER_CLOSED");
+
+      const modified = scanTree(working);
+
+      const modification = diffTrees(
+        baseline,
+        modified
+      );
+
+      if (generated) {
+        assert(
+          modification.identical,
+          "GENERATED_PROJECT_COPY_DRIFT"
+        );
+      } else {
+        assert(
+          !modification.identical,
+          "WRITER_NO_PERSISTED_CHANGE"
+        );
+      }
+
+      const changedProject = resolveProject(working);
+
+      assert.equal(
+        changedProject.manifestName,
+        source.manifestName,
+        "WORKING_MANIFEST_RENAMED"
+      );
+
+      state = "CANDIDATE";
+
+      assert.deepEqual(
+        copyTree(working, candidate),
+        modified,
+        "CANDIDATE_COPY_MISMATCH"
+      );
+
+      guard("CANDIDATE_CREATED");
+
+      state = "VERIFYING";
+
+      const reader = await useSession(
+        adapter,
+        candidate,
+        modified,
+        (scope) => verify(scope, writer.data)
+      );
+
+      assert.notEqual(
+        reader.sid,
+        writer.sid,
+        "WRITER_READER_SESSION_REUSED"
+      );
+
+      guard("VERIFIER_CLOSED");
+
+      assert.deepEqual(
+        scanTree(candidate),
+        modified,
+        "CANDIDATE_CHANGED_DURING_VERIFICATION"
+      );
+
+      assert.deepEqual(
+        scanTree(working),
+        modified,
+        "CANDIDATE_CROSS_WROTE_WORKING"
+      );
+
+      assert(
+        reader.data &&
+          typeof reader.data === "object" &&
+          reader.data.passed === true,
+        "CANDIDATE_VERIFICATION_REJECTED"
+      );
+
+      state = "PUBLISHING";
+
+      const staging = join(
+        root,
+        ".publish-" + randomUUID()
+      );
+
+      requireAbsent(result);
+      requireAbsent(staging);
+
+      mkdirSync(staging, { mode: 0o700 });
+      ownedDirectory(staging);
+
+      const exported = copyTree(
+        candidate,
+        join(staging, "project")
+      );
+
+      assert.deepEqual(
+        exported,
+        modified,
+        "EXPORTED_PROJECT_MISMATCH"
+      );
+
+      writePrivate(
+        join(staging, "verification.json"),
+        JSON.stringify(reader.data, null, 2) + "\n"
+      );
+
+      guard("BEFORE_PUBLICATION");
+
+      const audit = {
+        schemaVersion: "p0-2-workspace-v1",
+        operation:
+          generated
+            ? "ADOPT_GENERATED_PROJECT"
+            : "MUTATE_ISOLATED_COPY",
+        originalTreeSha256: baseline.treeSha256,
+        workingTreeSha256: modified.treeSha256,
+        candidateTreeSha256: modified.treeSha256,
+        resultTreeSha256: exported.treeSha256,
+        originalFileCount: baseline.fileCount,
+        writerSessionId: writer.sid,
+        verifierSessionId: reader.sid,
+        independentSessions: true,
+        writerClosed: true,
+        verifierClosed: true,
+        originalChangedBytes: 0,
+        modification,
+        checkpoints: structuredClone(checkpoints),
+        resultManifest: exported,
+      };
+
+      writePrivate(
+        join(staging, "audit-manifest.json"),
+        JSON.stringify(audit, null, 2) + "\n"
+      );
+
+      const stagedManifest = scanTree(staging);
+
+      const publishedIdentity = await renameOwnedDirectory(
+        staging,
+        result,
+        (attempt) => {
+          guard(
+            attempt === 0
+              ? "PUBLICATION_COMMIT"
+              : "PUBLICATION_RETRY_" + attempt
+          );
+
+          assert.deepEqual(
+            scanTree(join(staging, "project")),
+            modified,
+            "PUBLICATION_STAGING_PROJECT_CHANGED"
+          );
+
+          assert.deepEqual(
+            scanTree(staging),
+            stagedManifest,
+            "PUBLICATION_STAGING_ARTIFACTS_CHANGED"
+          );
+        }
+      );
+
+      try {
+        assert.deepEqual(
+          directoryIdentity(ownedDirectory(result)),
+          publishedIdentity,
+          "PUBLISHED_DIRECTORY_IDENTITY_CHANGED"
+        );
+
+        guard("AFTER_PUBLICATION");
+
+        assert.deepEqual(
+          scanTree(join(result, "project")),
+          modified,
+          "PUBLISHED_PROJECT_MISMATCH"
+        );
+
+        assert.deepEqual(
+          scanTree(result),
+          stagedManifest,
+          "PUBLISHED_ARTIFACTS_MISMATCH"
+        );
+      } catch (publicationError) {
+        const held = join(
+          root,
+          "quarantine-result-" + randomUUID()
+        );
+
+        try {
+          await renameOwnedDirectory(
+            result,
+            held,
+            () => {
+              assert(
+                !uncertain,
+                "RESULT_RETRACTION_SESSION_UNCONFIRMED"
+              );
+            },
+            publishedIdentity
+          );
+        } catch (retractionError) {
+          // 发布后复核失败，且无法确认已撤回。
+          // 保留完整现场，绝不报告 ROLLED_BACK。
+          state = "QUARANTINED";
+
+          throw new AggregateError(
+            [
+              publicationError,
+              retractionError,
+            ],
+            "PUBLISHED_RESULT_RETRACTION_FAILED"
+          );
+        }
+
+        throw publicationError;
+      }
+
+      state = "PUBLISHED";
+
+      return {
+        state,
+        root,
+        resultDirectory: result,
+        projectFile: join(
+          result,
+          "project",
+          source.manifestName
+        ),
+        writer: writer.data,
+        verification: reader.data,
+        audit: {
+          ...audit,
+          checkpoints: structuredClone(checkpoints),
+        },
+      };
+    } catch (error) {
+      return fail(error);
+    }
+  }
+
+  return Object.freeze({
+    root,
+    originalDirectory: original,
+    workingDirectory: working,
+    candidateDirectory: candidate,
+    resultDirectory: result,
+    manifestName: source.manifestName,
+    originalTreeSha256: baseline.treeSha256,
+
+    get state(): WorkspaceState {
+      return state;
+    },
+
+    get baseline(): TreeManifest {
+      return frozenCopy(baseline);
+    },
+
+    get checkpoints(): SourceCheckpoint[] {
+      return structuredClone(checkpoints);
+    },
+
+    checkSource,
+    read,
+    transact,
+  });
+}
+
+export type ProjectWorkspace =
+  ReturnType<typeof createWorkspace>;

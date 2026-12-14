@@ -1,0 +1,71 @@
+name: VeriBoard P0-2 Engineering Gates
+
+on:
+  push:
+    branches:
+      - main
+
+  pull_request:
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: p0-2-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  engineering-gates:
+    name: Engineering gates (${{ matrix.os }})
+
+    runs-on: ${{ matrix.os }}
+
+    timeout-minutes: 15
+
+    strategy:
+      fail-fast: false
+
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+
+    env:
+      CI: "true"
+
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: "false"
+
+    steps:
+      - name: Checkout complete Git history
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Show runtime identity
+        run: node --version
+
+      - name: Verify frozen package and experiment boundaries
+        run: node scripts/p0-2/run.ts freeze
+
+      - name: Run isolated engineering service tests
+        run: node scripts/p0-2/run.ts offline
+
+      - name: Verify product runtime entrypoints
+        run: node scripts/p0-2/run.ts entrypoints
+
+      - name: Recheck frozen boundaries
+        run: node scripts/p0-2/run.ts freeze
+
+      - name: Verify tracked working-tree cleanliness
+        run: git diff --exit-code -- .
