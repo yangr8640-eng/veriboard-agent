@@ -4,6 +4,7 @@ import {
   chmodSync,
   existsSync,
   linkSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -17,6 +18,7 @@ import {
   basename,
   dirname,
   join,
+  win32,
 } from "node:path";
 
 import { tmpdir } from "node:os";
@@ -35,8 +37,11 @@ import {
   ScopedLcedaAdapter,
   absolutePath,
   assertWritableLocation,
+  checkedDirectory,
+  checkedRegular,
   createWorkspace,
   diffTrees,
+  isVerifiedWindowsShortName,
   readProjectProfile,
   resolveProject,
   retryDirectoryRename,
@@ -46,17 +51,49 @@ import {
 } from "../../apps/project-workspace/src/index.ts";
 
 function sandbox(t: TestContext) {
-  const parent = realpathSync(tmpdir());
+  // 保留真实平台 tmpdir 输入，直接覆盖生产路径解析器。
+  const parent = checkedDirectory(tmpdir());
 
-  const root = mkdtempSync(
-    join(parent, "vb-p02-test-")
+  const root = checkedDirectory(
+    mkdtempSync(
+      join(parent, "vb-p02-test-")
+    )
+  );
+
+  const initial = lstatSync(root, {
+    bigint: true,
+  });
+
+  assert(
+    initial.isDirectory() &&
+      !initial.isSymbolicLink()
   );
 
   t.after(() => {
-    const actual = realpathSync(root);
+    const actual = checkedDirectory(root);
 
-    assert(samePath(dirname(actual), parent));
-    assert(basename(actual).startsWith("vb-p02-test-"));
+    const current = lstatSync(actual, {
+      bigint: true,
+    });
+
+    assert(
+      current.isDirectory() &&
+        !current.isSymbolicLink()
+    );
+
+    assert.equal(current.dev, initial.dev);
+    assert.equal(current.ino, initial.ino);
+
+    assert(samePath(actual, root));
+
+    assert(
+      samePath(dirname(actual), parent)
+    );
+
+    assert(
+      basename(actual)
+        .startsWith("vb-p02-test-")
+    );
 
     rmSync(actual, {
       recursive: true,
@@ -324,21 +361,60 @@ test("W06 拒绝 traversal、设备路径、冻结输出", () => {
 test("W07 拒绝目录符号链接或 junction", (t) => {
   const s = sandbox(t);
 
+  // 正对照：先证明所有合法父路径均可通过。
+  const baseline = scanTree(s.source);
+
+  assert.equal(baseline.fileCount, 3);
+
+  assert.equal(
+    resolveProject(s.file).manifestName,
+    "demo.eprj3"
+  );
+
   const outside = join(s.root, "outside");
+
   mkdirSync(outside);
+
+  const sentinel = join(
+    outside,
+    "sentinel.txt"
+  );
+
+  writeFileSync(sentinel, "unchanged");
+
+  const link = join(s.source, "escape");
 
   symlinkSync(
     outside,
-    join(s.source, "escape"),
-    process.platform === "win32" ? "junction" : "dir"
+    link,
+
+    process.platform === "win32"
+      ? "junction"
+      : "dir"
+  );
+
+  assert(
+    lstatSync(link).isSymbolicLink(),
+    "TEST_LINK_NOT_CREATED"
   );
 
   assert.throws(
     () => createWorkspace(s.file, s.output),
-    /LINK|ALIAS/
+
+    (error: unknown) =>
+      error instanceof Error &&
+      error.message === "TREE_LINK_REJECTED"
   );
 
-  assert.equal(existsSync(s.output), false);
+  assert.equal(
+    readFileSync(sentinel, "utf8"),
+    "unchanged"
+  );
+
+  assert.equal(
+    existsSync(s.output),
+    false
+  );
 });
 
 test("W08 拒绝硬链接", (t) => {
@@ -1021,5 +1097,479 @@ test("W25 生命周期账本返回独立副本", async (t) => {
   assert.equal(
     adapter.lifecycle[0]!.closeConfirmed,
     true
+  );
+});
+
+function simulatedEntry(
+  options: {
+    ino?: bigint;
+    dev?: bigint;
+    nlink?: bigint;
+
+    kind?: "directory" | "file";
+
+    symbolic?: boolean;
+  } = {}
+) {
+  const kind = options.kind ?? "directory";
+
+  return {
+    dev: options.dev ?? 123n,
+    ino: options.ino ?? 456n,
+    nlink: options.nlink ?? 1n,
+
+    isDirectory: () => kind === "directory",
+    isFile: () => kind === "file",
+
+    isSymbolicLink: () =>
+      options.symbolic ?? false,
+  };
+}
+
+test("W26 Windows 8.3 短名称必须具有真实同一性证据", () => {
+  const parent = win32.join(
+    "Q:\\",
+    "Profiles"
+  );
+
+  const short = win32.join(
+    parent,
+    "ACCOUN~1"
+  );
+
+  const actual = win32.join(
+    parent,
+    "AccountWithLongName"
+  );
+
+  const dir = simulatedEntry();
+
+  assert.equal(
+    isVerifiedWindowsShortName(
+      short,
+      actual,
+      ["AccountWithLongName"],
+      dir,
+      dir
+    ),
+    true
+  );
+
+  const shortFile = win32.join(
+    parent,
+    "PROJEC~1.EPR"
+  );
+
+  const actualFile = win32.join(
+    parent,
+    "ProjectWithLongName.eprj3"
+  );
+
+  const file = simulatedEntry({
+    kind: "file",
+  });
+
+  assert.equal(
+    isVerifiedWindowsShortName(
+      shortFile,
+      actualFile,
+      ["ProjectWithLongName.eprj3"],
+      file,
+      file
+    ),
+    true
+  );
+});
+
+test("W27 短名称不得跨父目录、跨设备或跨文件身份", () => {
+  const requested =
+    "Q:\\Profiles\\ACCOUN~1";
+
+  const canonical =
+    "Q:\\Profiles\\AccountWithLongName";
+
+  const names = ["AccountWithLongName"];
+
+  const good = simulatedEntry();
+
+  for (const other of [
+    simulatedEntry({ ino: 999n }),
+    simulatedEntry({ dev: 999n }),
+    simulatedEntry({ ino: 0n }),
+    simulatedEntry({ symbolic: true }),
+    simulatedEntry({ kind: "file" }),
+  ]) {
+    assert.equal(
+      isVerifiedWindowsShortName(
+        requested,
+        canonical,
+        names,
+        good,
+        other
+      ),
+      false
+    );
+  }
+
+  assert.equal(
+    isVerifiedWindowsShortName(
+      requested,
+
+      "Q:\\Other\\AccountWithLongName",
+
+      names,
+      good,
+      good
+    ),
+    false
+  );
+
+  assert.equal(
+    isVerifiedWindowsShortName(
+      requested,
+
+      "R:\\Profiles\\AccountWithLongName",
+
+      names,
+      good,
+      good
+    ),
+    false
+  );
+
+  assert.equal(
+    isVerifiedWindowsShortName(
+      requested,
+      canonical,
+
+      [
+        "AccountWithLongName",
+        "ACCOUN~1",
+      ],
+
+      good,
+      good
+    ),
+    false
+  );
+
+  assert.equal(
+    isVerifiedWindowsShortName(
+      requested,
+      canonical,
+
+      [],
+
+      good,
+      good
+    ),
+    false
+  );
+});
+
+test("W28 短名称文件不得放行硬链接", () => {
+  const hardlink = simulatedEntry({
+    kind: "file",
+    nlink: 2n,
+  });
+
+  assert.equal(
+    isVerifiedWindowsShortName(
+      "Q:\\CAD\\PROJEC~1.EPR",
+      "Q:\\CAD\\ProjectWithLongName.eprj3",
+
+      ["ProjectWithLongName.eprj3"],
+
+      hardlink,
+      hardlink
+    ),
+    false
+  );
+
+  const link = simulatedEntry({
+    symbolic: true,
+  });
+
+  const dir = simulatedEntry();
+
+  assert.equal(
+    isVerifiedWindowsShortName(
+      "Q:\\CAD\\OUTPUT~1",
+      "Q:\\CAD\\OutputDirectory",
+
+      ["OutputDirectory"],
+
+      link,
+      dir
+    ),
+    false
+  );
+});
+
+test("W29 原始系统临时目录与原生规范路径往返一致", (t) => {
+  const raw = tmpdir();
+
+  const native = realpathSync.native(raw);
+
+  const checked = checkedDirectory(raw);
+
+  assert(
+    samePath(checked, native),
+    "SYSTEM_TEMP_CANONICALIZATION_FAILED"
+  );
+
+  const s = sandbox(t);
+
+  const rawRoot = join(
+    raw,
+    basename(s.root)
+  );
+
+  const rawSource = join(
+    rawRoot,
+    "source"
+  );
+
+  const rawFile = join(
+    rawSource,
+    "demo.eprj3"
+  );
+
+  assert.deepEqual(
+    resolveProject(rawSource),
+    resolveProject(s.source)
+  );
+
+  assert.deepEqual(
+    resolveProject(rawFile),
+    resolveProject(s.file)
+  );
+
+  assert(
+    samePath(
+      checkedRegular(rawFile),
+      realpathSync.native(s.file)
+    )
+  );
+
+  const rawOutput = join(
+    rawRoot,
+    "generated-output",
+    "new-subdirectory"
+  );
+
+  const expected = join(
+    s.root,
+    "generated-output",
+    "new-subdirectory"
+  );
+
+  const planned = assertWritableLocation(
+    rawOutput
+  );
+
+  assert(samePath(planned, expected));
+
+  // 规范化阶段必须保持零写入。
+  assert.equal(existsSync(expected), false);
+
+  const workspace = createWorkspace(
+    rawFile,
+    rawOutput
+  );
+
+  assert.equal(workspace.state, "READY");
+
+  assert.deepEqual(
+    scanTree(workspace.workingDirectory),
+    scanTree(s.source)
+  );
+
+  assert.equal(
+    workspace.checkSource(
+      "SYSTEM_ALIAS_ROUNDTRIP"
+    ).changedBytes,
+    0
+  );
+
+  t.diagnostic(JSON.stringify({
+    platform: process.platform,
+
+    tempSpellingChanged:
+      !samePath(raw, native),
+
+    windowsAliasObserved:
+      process.platform === "win32" &&
+      !samePath(raw, native),
+
+    canonicalRoundTrip: true,
+  }));
+});
+
+test("W30 长短路径混用不得绕过工程目录重叠检查", (t) => {
+  const s = sandbox(t);
+
+  const rawSource = join(
+    tmpdir(),
+    basename(s.root),
+    "source"
+  );
+
+  const before = scanTree(s.source);
+
+  const nestedOutput = join(
+    rawSource,
+    "new-output",
+    "nested"
+  );
+
+  assert.throws(
+    () => createWorkspace(
+      s.file,
+      nestedOutput
+    ),
+
+    /WORKSPACE_SOURCE_OVERLAP/
+  );
+
+  assert.equal(
+    existsSync(join(s.source, "new-output")),
+    false
+  );
+
+  assert.deepEqual(
+    scanTree(s.source),
+    before
+  );
+
+  const rawFile = join(
+    rawSource,
+    "demo.eprj3"
+  );
+
+  assert.throws(
+    () => createWorkspace(
+      rawFile,
+      join(s.source, "another-output")
+    ),
+
+    /WORKSPACE_SOURCE_OVERLAP/
+  );
+
+  assert.deepEqual(
+    scanTree(s.source),
+    before
+  );
+});
+
+test("W31 形似8.3的真实链接父目录必须拒绝", (t) => {
+  const s = sandbox(t);
+
+  const outside = join(
+    s.root,
+    "another-directory"
+  );
+
+  mkdirSync(outside);
+
+  const bad = join(
+    s.root,
+    "ACCOUN~1"
+  );
+
+  symlinkSync(
+    outside,
+    bad,
+
+    process.platform === "win32"
+      ? "junction"
+      : "dir"
+  );
+
+  assert(
+    lstatSync(bad).isSymbolicLink()
+  );
+
+  const target = join(
+    bad,
+    "must-not-be-created"
+  );
+
+  assert.throws(
+    () => checkedDirectory(bad),
+
+    /PATH_LINK_REJECTED/
+  );
+
+  assert.throws(
+    () => assertWritableLocation(target),
+
+    /PATH_LINK_REJECTED/
+  );
+
+  assert.throws(
+    () => createWorkspace(s.file, target),
+
+    /PATH_LINK_REJECTED/
+  );
+
+  assert.equal(
+    existsSync(
+      join(outside, "must-not-be-created")
+    ),
+    false
+  );
+});
+
+test("W32 原始临时路径下硬链接与冻结输出继续拒绝", (t) => {
+  const s = sandbox(t);
+
+  const rawRoot = join(
+    tmpdir(),
+    basename(s.root)
+  );
+
+  const rawFile = join(
+    rawRoot,
+    "source",
+    "demo.eprj3"
+  );
+
+  const link = join(
+    s.root,
+    "physical-hardlink"
+  );
+
+  linkSync(s.file, link);
+
+  assert.throws(
+    () => checkedRegular(rawFile),
+
+    /NON_PRIVATE_REGULAR_FILE/
+  );
+
+  assert.throws(
+    () => resolveProject(rawFile),
+
+    /HARDLINK|NON_PRIVATE/
+  );
+
+  const frozenOutput = join(
+    rawRoot,
+    "fixtures",
+    "forbidden"
+  );
+
+  assert.throws(
+    () => assertWritableLocation(
+      frozenOutput
+    ),
+
+    /FROZEN_CACHE_READ_ONLY|FROZEN_OUTPUT_LOCATION/
+  );
+
+  assert.equal(
+    existsSync(join(s.root, "fixtures")),
+    false
   );
 });

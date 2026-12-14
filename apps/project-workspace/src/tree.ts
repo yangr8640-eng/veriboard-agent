@@ -12,8 +12,10 @@ import {
   openSync,
   readSync,
   readdirSync,
+  readlinkSync,
   realpathSync,
   writeFileSync,
+  type BigIntStats,
 } from "node:fs";
 
 import {
@@ -25,6 +27,7 @@ import {
   relative,
   resolve,
   sep,
+  win32,
 } from "node:path";
 
 import {
@@ -168,146 +171,648 @@ export function absolutePath(raw: string): string {
   return path;
 }
 
-export function assertWritableLocation(raw: string): string {
-  const path = absolutePath(raw);
+type EntryIdentity = Pick<
+  BigIntStats,
+  | "dev"
+  | "ino"
+  | "nlink"
+  | "isDirectory"
+  | "isFile"
+  | "isSymbolicLink"
+>;
 
-  assertNonFrozenPath(path);
+interface PathResolution {
+  path: string;
+  existing: string;
+  missing: string[];
+}
 
-  for (const blocked of [
-    join(REPO_ROOT, "packages"),
-    join(REPO_ROOT, "benchmarks", "stress-3c", "src"),
-    join(REPO_ROOT, ".git"),
+type ExpectedKind =
+  | "directory"
+  | "file"
+  | "either";
+
+/**
+ * 仅用于判断 Windows 已存在目录项的短名称展开。
+ *
+ * 不执行 I/O，不授予任何写权限。
+ * 使用 win32 路径语义，允许在其他平台运行确定性单测。
+ */
+export function isVerifiedWindowsShortName(
+  requested: string,
+  canonical: string,
+
+  visibleNames: readonly string[],
+
+  before: EntryIdentity,
+  after: EntryIdentity
+): boolean {
+  if (
+    !win32.isAbsolute(requested) ||
+    !win32.isAbsolute(canonical)
+  ) {
+    return false;
+  }
+
+  if (
+    before.isSymbolicLink() ||
+    after.isSymbolicLink()
+  ) {
+    return false;
+  }
+
+  const directories =
+    before.isDirectory() &&
+    after.isDirectory();
+
+  const files =
+    before.isFile() &&
+    after.isFile();
+
+  if (!directories && !files) {
+    return false;
+  }
+
+  if (
+    files &&
+    (
+      before.nlink !== 1n ||
+      after.nlink !== 1n
+    )
+  ) {
+    return false;
+  }
+
+  // 缺失可核实的文件身份时，禁止短路径例外。
+  if (
+    before.ino === 0n ||
+    after.ino === 0n ||
+    before.dev !== after.dev ||
+    before.ino !== after.ino
+  ) {
+    return false;
+  }
+
+  const parentA =
+    win32.dirname(requested).toLowerCase();
+
+  const parentB =
+    win32.dirname(canonical).toLowerCase();
+
+  if (parentA !== parentB) {
+    return false;
+  }
+
+  const requestedName = win32.basename(requested);
+  const canonicalName = win32.basename(canonical);
+
+  if (
+    !requestedName ||
+    !canonicalName ||
+    requestedName.toLowerCase() ===
+      canonicalName.toLowerCase()
+  ) {
+    return false;
+  }
+
+  // DOS 8.3 名称结构只作为必要条件。
+  // 单凭 "~1" 字符串绝不能获得授权。
+  if (
+    !/^[^\\/:*?"<>|.\s]{1,8}(?:\.[^\\/:*?"<>|.\s]{1,3})?$/u
+      .test(requestedName)
+  ) {
+    return false;
+  }
+
+  const shortKey = requestedName.toLowerCase();
+  const longKey = canonicalName.toLowerCase();
+
+  let longCount = 0;
+
+  for (const name of visibleNames) {
+    const key = name.toLowerCase();
+
+    // 如果短拼写本身是真实目录项，
+    // 则不能解释为另一个目录项的短名称。
+    if (key === shortKey) {
+      return false;
+    }
+
+    if (key === longKey) {
+      longCount++;
+    }
+  }
+
+  return longCount === 1;
+}
+
+/**
+ * macOS 系统级 /var 映射。
+ *
+ * 仅接受 root 所有、指向固定目标的系统入口。
+ * /private 与 /private/var 必须均为真实目录。
+ * 后续用户路径继续逐级执行 lstat 守卫。
+ */
+function canonicalSystemPrefix(
+  absolute: string
+): string {
+  if (
+    process.platform !== "darwin" ||
+    (
+      absolute !== "/var" &&
+      !absolute.startsWith("/var/")
+    )
+  ) {
+    return absolute;
+  }
+
+  const alias = lstatSync("/var");
+
+  if (!alias.isSymbolicLink()) {
+    return absolute;
+  }
+
+  assert.equal(
+    alias.uid,
+    0,
+    "UNTRUSTED_SYSTEM_VAR_OWNER"
+  );
+
+  const link = readlinkSync("/var");
+
+  assert(
+    link === "private/var" ||
+      link === "/private/var",
+    "UNTRUSTED_SYSTEM_VAR_TARGET"
+  );
+
+  for (const path of [
+    "/private",
+    "/private/var",
   ]) {
-    assert(!within(blocked, path), "FROZEN_OUTPUT_LOCATION");
+    const stat = lstatSync(path);
+
+    assert(
+      stat.isDirectory() &&
+        !stat.isSymbolicLink() &&
+        stat.uid === 0,
+      "UNTRUSTED_MACOS_SYSTEM_DIRECTORY"
+    );
+  }
+
+  assert.equal(
+    realpathSync.native("/var"),
+    "/private/var",
+    "SYSTEM_VAR_MAPPING_CHANGED"
+  );
+
+  return "/private" + absolute;
+}
+
+function requireEntryKind(
+  stat: BigIntStats,
+  kind: ExpectedKind
+): void {
+  assert(
+    !stat.isSymbolicLink(),
+    "PATH_LINK_REJECTED"
+  );
+
+  if (kind === "directory") {
+    assert(
+      stat.isDirectory(),
+      "DIRECTORY_LINK_OR_MISSING"
+    );
+
+    return;
+  }
+
+  if (kind === "file") {
+    assert(
+      stat.isFile() &&
+        stat.nlink === 1n,
+      "NON_PRIVATE_REGULAR_FILE"
+    );
+
+    return;
   }
 
   assert(
-    !samePath(path, REPO_ROOT) &&
-      !samePath(path, parse(path).root),
-    "UNSAFE_OUTPUT_ROOT"
+    stat.isDirectory() ||
+      (
+        stat.isFile() &&
+        stat.nlink === 1n
+      ),
+    "PATH_SPECIAL_OR_HARDLINK"
+  );
+}
+
+function verifyExistingChild(
+  parent: string,
+  name: string,
+
+  before: BigIntStats,
+
+  kind: ExpectedKind
+): string {
+  assertSegment(name);
+
+  // 必须先检查原始目录项，再调用 realpath。
+  requireEntryKind(before, kind);
+
+  const named = join(parent, name);
+
+  const canonical = absolutePath(
+    realpathSync.native(named)
   );
 
-  return path;
+  assert(
+    samePath(dirname(canonical), parent) &&
+      !samePath(canonical, parent),
+    "PATH_PARENT_ALIAS_REJECTED"
+  );
+
+  const physical = lstatSync(
+    canonical,
+    { bigint: true }
+  );
+
+  requireEntryKind(physical, kind);
+
+  assert(
+    before.dev === physical.dev &&
+      before.ino === physical.ino &&
+      before.isDirectory() ===
+        physical.isDirectory() &&
+      before.isFile() === physical.isFile(),
+
+    "PATH_ENTRY_IDENTITY_CHANGED"
+  );
+
+  if (!samePath(named, canonical)) {
+    assert(
+      process.platform === "win32",
+
+      kind === "file"
+        ? "FILE_ALIAS_REJECTED"
+        : "DIRECTORY_ALIAS_REJECTED"
+    );
+
+    // 只在发生名称展开时枚举父目录。
+    // 普通路径不会额外读取兄弟目录名称。
+    const visibleNames = readdirSync(parent);
+
+    assert(
+      isVerifiedWindowsShortName(
+        named,
+        canonical,
+        visibleNames,
+        before,
+        physical
+      ),
+
+      kind === "file"
+        ? "FILE_ALIAS_REJECTED"
+        : "DIRECTORY_ALIAS_REJECTED"
+    );
+  }
+
+  // 在名称展开及身份检查后再次确认原始目录项。
+  const after = lstatSync(named, {
+    bigint: true,
+  });
+
+  requireEntryKind(after, kind);
+
+  assert(
+    after.dev === physical.dev &&
+      after.ino === physical.ino &&
+      after.isDirectory() ===
+        physical.isDirectory() &&
+      after.isFile() === physical.isFile(),
+
+    "PATH_ENTRY_CHANGED_DURING_RESOLUTION"
+  );
+
+  return canonical;
+}
+
+/**
+ * 解析最长已存在路径前缀。
+ * 整个过程不创建任何文件或目录。
+ */
+function inspectPath(
+  raw: string,
+  kind: ExpectedKind,
+  allowMissing: boolean
+): PathResolution {
+  const lexical = absolutePath(raw);
+
+  const absolute = canonicalSystemPrefix(
+    lexical
+  );
+
+  const root = parse(absolute).root;
+
+  const parts = absolute
+    .slice(root.length)
+    .split(sep)
+    .filter(Boolean);
+
+  let current = root;
+
+  if (parts.length === 0) {
+    assert(
+      kind !== "file",
+      "NON_PRIVATE_REGULAR_FILE"
+    );
+
+    return {
+      path: root,
+      existing: root,
+      missing: [],
+    };
+  }
+
+  for (let index = 0; index < parts.length; index++) {
+    const name = parts[index]!;
+
+    assertSegment(name);
+
+    const named = join(current, name);
+
+    const stat = lstatSync(named, {
+      bigint: true,
+      throwIfNoEntry: false,
+    });
+
+    if (!stat) {
+      assert(
+        allowMissing,
+        "DIRECTORY_OR_FILE_MISSING"
+      );
+
+      const missing = parts.slice(index);
+
+      const path = join(current, ...missing);
+
+      assert(
+        within(current, path) &&
+          !samePath(current, path),
+        "MISSING_SUFFIX_ESCAPE"
+      );
+
+      return {
+        path,
+        existing: current,
+        missing,
+      };
+    }
+
+    const expected =
+      index === parts.length - 1
+        ? kind
+        : "directory";
+
+    current = verifyExistingChild(
+      current,
+      name,
+      stat,
+      expected
+    );
+  }
+
+  return {
+    path: current,
+    existing: current,
+    missing: [],
+  };
+}
+
+// REPO_ROOT 由模块所在位置确定。
+// 额外保存平台原生规范路径以覆盖 Windows 短名称。
+const NATIVE_REPO_ROOT =
+  realpathSync.native(REPO_ROOT);
+
+function enforceOutputPolicy(
+  path: string
+): void {
+  assertNonFrozenPath(path);
+
+  for (const repository of [
+    REPO_ROOT,
+    NATIVE_REPO_ROOT,
+  ]) {
+    for (const blocked of [
+      join(repository, "packages"),
+
+      join(
+        repository,
+        "benchmarks",
+        "stress-3c",
+        "src"
+      ),
+
+      join(repository, "fixtures"),
+
+      join(repository, ".git"),
+    ]) {
+      assert(
+        !within(blocked, path),
+        "FROZEN_OUTPUT_LOCATION"
+      );
+    }
+
+    assert(
+      !samePath(path, repository),
+      "UNSAFE_OUTPUT_ROOT"
+    );
+  }
+
+  assert(
+    !samePath(path, parse(path).root),
+    "UNSAFE_OUTPUT_ROOT"
+  );
+}
+
+function resolveOutput(
+  raw: string,
+  kind: ExpectedKind
+): PathResolution {
+  const lexical = absolutePath(raw);
+
+  // 原始拼写与物理规范拼写均必须满足冻结策略。
+  enforceOutputPolicy(lexical);
+
+  const resolution = inspectPath(
+    lexical,
+    kind,
+    true
+  );
+
+  enforceOutputPolicy(resolution.path);
+
+  return resolution;
+}
+
+export function assertWritableLocation(
+  raw: string
+): string {
+  return resolveOutput(raw, "either").path;
 }
 
 export function checkedDirectory(
   raw: string,
   create = false
 ): string {
-  const path = absolutePath(raw);
-
-  if (create) assertWritableLocation(path);
-
-  const root = parse(path).root;
-  let current = root;
-
-  for (const part of path.slice(root.length).split(sep)) {
-    if (!part) continue;
-
-    current = join(current, part);
-
-    let stat = lstatSync(current, {
-      throwIfNoEntry: false,
-    });
-
-    if (!stat && create) {
-      try {
-        mkdirSync(current, { mode: 0o700 });
-      } catch (error) {
-        if (
-          !(error instanceof Error) ||
-          !("code" in error) ||
-          error.code !== "EEXIST"
-        ) {
-          throw error;
-        }
-      }
-
-      stat = lstatSync(current);
-    }
-
-    assert(
-      stat &&
-        stat.isDirectory() &&
-        !stat.isSymbolicLink(),
-      "DIRECTORY_LINK_OR_MISSING"
-    );
-
-    assert(
-      samePath(realpathSync.native(current), current),
-      "DIRECTORY_ALIAS_REJECTED"
-    );
+  if (!create) {
+    return inspectPath(
+      raw,
+      "directory",
+      false
+    ).path;
   }
 
-  return realpathSync.native(path);
+  // 先完整解析既有前缀和待创建后缀。
+  // 到这里为止尚未产生任何写入。
+  const plan = resolveOutput(
+    raw,
+    "directory"
+  );
+
+  let current = plan.existing;
+
+  for (const name of plan.missing) {
+    assertSegment(name);
+
+    const next = join(current, name);
+
+    enforceOutputPolicy(next);
+
+    try {
+      mkdirSync(next, {
+        mode: 0o700,
+      });
+    } catch (error) {
+      if (
+        !(error instanceof Error) ||
+        !("code" in error) ||
+        error.code !== "EEXIST"
+      ) {
+        throw error;
+      }
+    }
+
+    const stat = lstatSync(next, {
+      bigint: true,
+    });
+
+    const canonical = verifyExistingChild(
+      current,
+      name,
+      stat,
+      "directory"
+    );
+
+    // 预检时不存在的名字，不能在创建期间
+    // 被另一个新出现的目录项重新解释成短名称。
+    assert(
+      samePath(next, canonical),
+      "OUTPUT_DIRECTORY_CHANGED_DURING_CREATE"
+    );
+
+    enforceOutputPolicy(canonical);
+
+    current = canonical;
+  }
+
+  assert(
+    samePath(current, plan.path),
+    "OUTPUT_DIRECTORY_RESOLUTION_DRIFT"
+  );
+
+  return current;
 }
 
-export function checkedRegular(raw: string): string {
-  const path = absolutePath(raw);
-
-  checkedDirectory(dirname(path));
-
-  const stat = lstatSync(path);
-
-  assert(
-    stat.isFile() &&
-      !stat.isSymbolicLink() &&
-      stat.nlink === 1,
-    "NON_PRIVATE_REGULAR_FILE"
-  );
-
-  assert(
-    samePath(realpathSync.native(path), path),
-    "FILE_ALIAS_REJECTED"
-  );
-
-  return path;
+export function checkedRegular(
+  raw: string
+): string {
+  return inspectPath(
+    raw,
+    "file",
+    false
+  ).path;
 }
 
 export function writePrivate(
   path: string,
   value: string | Uint8Array
 ): void {
-  assertWritableLocation(path);
-  checkedDirectory(dirname(path));
+  const destination = assertWritableLocation(
+    path
+  );
 
-  writeFileSync(path, value, {
+  checkedDirectory(dirname(destination));
+
+  writeFileSync(destination, value, {
     flag: "wx",
     mode: 0o600,
     flush: true,
   });
 
-  checkedRegular(path);
+  const actual = checkedRegular(destination);
+
+  assert(
+    samePath(actual, destination),
+    "PRIVATE_FILE_IDENTITY_CHANGED"
+  );
 }
 
-export function resolveProject(input: string): ProjectLocation {
-  const path = absolutePath(input);
-
-  checkedDirectory(dirname(path));
+export function resolveProject(
+  input: string
+): ProjectLocation {
+  // 先规范化所有真实存在的父目录与最终目录项。
+  // 因此支持工程目录或工程文件本身使用短名称。
+  const path = inspectPath(
+    input,
+    "either",
+    false
+  ).path;
 
   const st = lstatSync(path);
 
-  assert(!st.isSymbolicLink(), "PROJECT_LINK");
+  assert(
+    !st.isSymbolicLink(),
+    "PROJECT_LINK"
+  );
 
   let directory: string;
+
   let requestedName: string | undefined;
 
   if (st.isDirectory()) {
-    directory = checkedDirectory(path);
+    directory = path;
   } else {
     assert(
-      st.isFile() && /\.eprj3$/i.test(path),
+      st.isFile() &&
+        st.nlink === 1 &&
+        /\.eprj3$/i.test(path),
+
       "PROJECT_FILE_REQUIRED"
     );
 
-    checkedRegular(path);
+    directory = checkedDirectory(
+      dirname(path)
+    );
 
-    directory = checkedDirectory(dirname(path));
     requestedName = basename(path);
   }
 
   assert(
-    !samePath(directory, parse(directory).root),
+    !samePath(
+      directory,
+      parse(directory).root
+    ),
     "DRIVE_ROOT_IS_NOT_PROJECT"
   );
 
@@ -315,9 +820,14 @@ export function resolveProject(input: string): ProjectLocation {
     .filter((name) => /\.eprj3$/i.test(name))
     .sort(compareText);
 
-  assert.equal(names.length, 1, "AMBIGUOUS_PROJECT_MANIFEST");
+  assert.equal(
+    names.length,
+    1,
+    "AMBIGUOUS_PROJECT_MANIFEST"
+  );
 
   const manifestName = names[0]!;
+
   assertSegment(manifestName);
 
   if (requestedName !== undefined) {
@@ -326,15 +836,18 @@ export function resolveProject(input: string): ProjectLocation {
         join(directory, requestedName),
         join(directory, manifestName)
       ),
+
       "PROJECT_MANIFEST_MISMATCH"
     );
   }
 
   return {
     directory,
+
     manifestPath: checkedRegular(
       join(directory, manifestName)
     ),
+
     manifestName,
   };
 }
