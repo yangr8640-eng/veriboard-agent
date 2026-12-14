@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="226" height="22" role="img" aria-label="Unit Tests: 171 Core + 26 3C PASS">
+  <linearGradient id="s" x2="0" y2="100%">
+    <stop offset="0" stop-color="#fff" stop-opacity=".08"/>
+    <stop offset="1" stop-opacity=".12"/>
+  </linearGradient>
+  <clipPath id="r"><rect width="226" height="22" rx="4" fill="#fff"/></clipPath>
+  <g clip-path="url(#r)">
+    <rect width="81" height="22" fill="#161b22"/>
+    <rect x="81" width="145" height="22" fill="#1f883d"/>
+    <rect width="226" height="22" fill="url(#s)"/>
+  </g>
+  <rect x="0.5" y="0.5" width="225" height="21" rx="3.5" fill="none" stroke="#30363d" stroke-opacity="0.65"/>
+  <g fill="#fff" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei',sans-serif" font-size="11.2" font-weight="600">
+    <text x="40.5" y="15" fill="#e6edf3">Unit Tests</text>
+    <text x="153.5" y="15" fill="#ffffff">171 Core + 26 3C PASS</text>
+  </g>
+</svg>
