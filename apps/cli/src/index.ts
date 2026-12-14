@@ -197,6 +197,21 @@ async function runAudit(flags: CliFlags): Promise<number> {
     appliedEco: [],
     crossVerification: verdict,
     manufacturing: mfg,
+
+    dualModelProposals: {
+      proposalA: dualAudit.proposalA,
+      proposalB: dualAudit.proposalB,
+    },
+
+    blindAuditContext: {
+      phase: "audit",
+      violations,
+      verdict,
+    },
+
+    readback: {
+      origin: "audit_headless",
+    },
   });
 
   if (flags.json) {

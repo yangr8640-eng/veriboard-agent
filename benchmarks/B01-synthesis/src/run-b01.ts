@@ -49,6 +49,7 @@ import type { LlmMode } from "../../../packages/llm-gateway/src/index.ts";
 import {
   exportManufacturingAndScreenshots,
   writeEvidencePack,
+  stringifyEvidence,
 } from "../../../packages/eco-engine/src/index.ts";
 
 export interface B01BenchmarkOptions {
@@ -127,7 +128,7 @@ export async function runBenchmarkB01(
 
   await writeFile(
     join(outputDir, "preflight-gates.json"),
-    JSON.stringify({ spec, preflight }, null, 2),
+    stringifyEvidence({ spec, preflight }, null, 2),
     "utf8"
   );
 
@@ -153,7 +154,7 @@ export async function runBenchmarkB01(
   });
   await writeFile(
     join(outputDir, "synthesis-telemetry.json"),
-    JSON.stringify(
+    stringifyEvidence(
       {
         variantUsed: synthesized.variantUsed,
         routeAttempts: synthesized.selfCheck.routeAttempts ?? 1,
@@ -255,19 +256,6 @@ export async function runBenchmarkB01(
   );
   const finalVerdict = dualAudit.verdict;
 
-  const pack = await writeEvidencePack({
-    outputDir,
-    projectName: projSlug,
-    contractBefore: requiredContract,
-    contractAfter: verifiedContract,
-    violationsBefore: [],
-    violationsAfter: violations,
-    appliedEco: [],
-    crossVerification: finalVerdict,
-    manufacturing: mfg,
-    requirementTraceability: reqCoverage.entries,
-  });
-
   const schDrc = verifiedContract.pcbPhysical?.dfm.nativeSchDrcErrorCount ?? -1;
   const pcbDrc = verifiedContract.pcbPhysical?.dfm.nativePcbDrcErrorCount ?? -1;
   const ratlines = verifiedContract.pcbPhysical?.dfm.unroutedRatlineCount ?? -1;
@@ -332,6 +320,36 @@ export async function runBenchmarkB01(
     Boolean(mfg.bomCsvPath) &&
     Boolean(mfg.pickAndPlaceCsvPath) &&
     Boolean(mfg.gerberZipPath);
+
+  const pack = await writeEvidencePack({
+    outputDir,
+    projectName: projSlug,
+    contractBefore: requiredContract,
+    contractAfter: verifiedContract,
+    violationsBefore: [],
+    violationsAfter: violations,
+    appliedEco: [],
+    crossVerification: finalVerdict,
+    manufacturing: mfg,
+    requirementTraceability: reqCoverage.entries,
+    benchmarkPassed,
+
+    dualModelProposals: {
+      proposalA: dualAudit.proposalA,
+      proposalB: dualAudit.proposalB,
+    },
+
+    blindAuditContext: {
+      phase: "post_synthesis",
+      violations: blockingOrMajorViolations,
+      verdict: dualAudit.verdict,
+    },
+
+    readback: {
+      origin: "independent_headless",
+      formatValidatePassed,
+    },
+  });
 
   console.error(
     `[B01] 5/5 COMPLETE! Board: ${measuredW}x${measuredH}mm (<=${spec.maxWidthMm}x${spec.maxHeightMm}mm) | ` +

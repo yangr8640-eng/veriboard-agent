@@ -15,7 +15,7 @@
 
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { copyFile, mkdir, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, "../../..");
@@ -61,6 +61,8 @@ import {
   exportManufacturingAndScreenshots,
   restoreProjectSnapshot,
   writeEvidencePack,
+  runTransactionalRollbackDrill,
+  stringifyEvidence,
   type BomCostComparisonSummary,
 } from "../../../packages/eco-engine/src/index.ts";
 import {
@@ -471,7 +473,10 @@ export async function runBenchmarkB03(
     targetWidthMm: 48,
     targetHeightMm: 36,
   });
-  await requireStrictStreams(adapter, seeded.projectDir);
+  const beforeFormatValidatePassed = await requireStrictStreams(
+    adapter,
+    seeded.projectDir
+  );
 
   console.error(
     `[B03] 2/5 Extracting pre-migration contract, evaluating 3 physics-trap decoys & synthesizing L2+L1 Supply ECO...`
@@ -503,7 +508,7 @@ export async function runBenchmarkB03(
   const migrationPlan = planSupplyChainMigration(contractBefore);
   await writeFile(
     join(outputDir, "decoy-audit.json"),
-    JSON.stringify(migrationPlan.ldoEvaluation, null, 2),
+    stringifyEvidence(migrationPlan.ldoEvaluation, null, 2),
     "utf8"
   );
 
@@ -677,6 +682,11 @@ export async function runBenchmarkB03(
       seeded.projectDir
     );
 
+    must(
+      formatValidatePassed,
+      "B03_POST_FORMAT_VALIDATE_NOT_CONFIRMED"
+    );
+
     const post = await adapter.withHeadlessSession(
       async (sid) => {
         const { contract: observed } = await extractStrictBoard(
@@ -773,7 +783,7 @@ export async function runBenchmarkB03(
 
     await writeFile(
       join(outputDir, "physical-eco-audit.json"),
-      JSON.stringify({
+      stringifyEvidence({
         routing: execution.routeStatus,
         fixedPlacements: post.fixed,
         executedOpIds,
@@ -792,19 +802,6 @@ export async function runBenchmarkB03(
     await restoreProjectSnapshot(snapshot);
     await discardProjectSnapshot(snapshot);
     throw err;
-  }
-
-  if (beforeShots.schematicPngPath) {
-    await copyFile(
-      beforeShots.schematicPngPath,
-      join(outputDir, "screenshots", "schematic-before.png")
-    ).catch(() => undefined);
-  }
-  if (beforeShots.pcbPngPath) {
-    await copyFile(
-      beforeShots.pcbPngPath,
-      join(outputDir, "screenshots", "pcb-before.png")
-    ).catch(() => undefined);
   }
 
   console.error(
@@ -847,19 +844,6 @@ export async function runBenchmarkB03(
         ?.loadEnvelopePreserved === true,
   };
 
-  const pack = await writeEvidencePack({
-    outputDir,
-    projectName: projSlug,
-    contractBefore,
-    contractAfter,
-    violationsBefore,
-    violationsAfter,
-    appliedEco: appliedEcoRecords,
-    crossVerification: finalVerdict,
-    manufacturing: mfgAfter,
-    bomCostComparison: costComparison,
-  });
-
   const benchmarkPassed =
     formatValidatePassed &&
     beforeSchDrc === 0 &&
@@ -882,6 +866,73 @@ export async function runBenchmarkB03(
     afterRats === 0 &&
     blockingAfter.length === 0 &&
     finalVerdict.releaseGatePassed;
+
+  const rollbackAudit = await runTransactionalRollbackDrill(
+    seeded.projectDir,
+    { contract: contractAfter }
+  );
+
+  must(
+    rollbackAudit.byteExactVerified &&
+      rollbackAudit.cleanupVerified &&
+      rollbackAudit.baselineTreeSha256 !==
+        rollbackAudit.corruptedTreeSha256 &&
+      rollbackAudit.baselineTreeSha256 ===
+        rollbackAudit.restoredTreeSha256 &&
+      rollbackAudit.safetyGate !== null,
+    "B03_ROLLBACK_DRILL_FAILED"
+  );
+
+  console.error(
+    `[B03] Isolated rollback drill: ` +
+    `${rollbackAudit.baselineFiles.length} files, ` +
+    `${rollbackAudit.durationMs} ms, ` +
+    `byteExact=${rollbackAudit.byteExactVerified}, ` +
+    `protectedOperationRejected=${Boolean(rollbackAudit.safetyGate)}`
+  );
+
+  const pack = await writeEvidencePack({
+    outputDir,
+    projectName: projSlug,
+    contractBefore,
+    contractAfter,
+    violationsBefore,
+    violationsAfter,
+    appliedEco: appliedEcoRecords,
+    crossVerification: finalVerdict,
+    manufacturing: mfgAfter,
+    beforeScreenshots: beforeShots,
+    bomCostComparison: costComparison,
+    ldoPowerReference: {
+      lcsc: "C82942",
+      mpn: "ME6211C33M5G-N",
+      ratedDissipationMw: 300,
+      referenceAmbientC: 25,
+      source:
+        "Project Sprint 3C frozen supply review: " +
+        "C82942 Pd=300mW@25C; " +
+        "board-specific derating remains to be verified",
+    },
+    rollbackAudit,
+    benchmarkPassed,
+
+    dualModelProposals: {
+      proposalA: dualAudit.proposalA,
+      proposalB: dualAudit.proposalB,
+    },
+
+    blindAuditContext: {
+      phase: "pre_eco",
+      violations: violationsBefore,
+      verdict: preVerdict,
+    },
+
+    readback: {
+      origin: "independent_headless",
+      beforeFormatValidatePassed,
+      formatValidatePassed,
+    },
+  });
 
   console.error(
     `[B03] 5/5 COMPLETE! Decoy Rejection: ${migrationPlan.ldoEvaluation.decoyRejectionRatePct}% (${migrationPlan.ldoEvaluation.decoyRejected}/${migrationPlan.ldoEvaluation.decoyTotal}) | ` +

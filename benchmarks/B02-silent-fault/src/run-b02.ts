@@ -18,7 +18,7 @@
 
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { mkdir, copyFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, "../../..");
@@ -61,6 +61,8 @@ import {
   discardProjectSnapshot,
   exportManufacturingAndScreenshots,
   writeEvidencePack,
+  runTransactionalRollbackDrill,
+  stringifyEvidence,
 } from "../../../packages/eco-engine/src/index.ts";
 import type { HardwareContractDocument } from "../../../packages/contract-ir/src/index.ts";
 
@@ -945,6 +947,7 @@ export async function runBenchmarkB02(options: B02BenchmarkOptions = {}): Promis
   let mfgAfter = beforeShots;
   let preservedCount = 0;
   let executedOpIds: string[] = [];
+  let postFormatValidatePassed = false;
 
   try {
     const repair = await adapter.withHeadlessSession(
@@ -977,7 +980,15 @@ export async function runBenchmarkB02(options: B02BenchmarkOptions = {}): Promis
       10
     );
 
-    await requireStrictStreams(adapter, seededInfo.projectDir);
+    postFormatValidatePassed = await requireStrictStreams(
+      adapter,
+      seededInfo.projectDir
+    );
+
+    must(
+      postFormatValidatePassed,
+      "B02_POST_FORMAT_VALIDATE_NOT_CONFIRMED"
+    );
 
     const post = await adapter.withHeadlessSession(
       async (sid) => {
@@ -1023,7 +1034,7 @@ export async function runBenchmarkB02(options: B02BenchmarkOptions = {}): Promis
 
     await writeFile(
       join(outputDir, "physical-eco-audit.json"),
-      JSON.stringify({
+      stringifyEvidence({
         c2Target,
         actualC2DistanceMm: repair.actualMm,
         routing: repair.routeStatus,
@@ -1045,18 +1056,6 @@ export async function runBenchmarkB02(options: B02BenchmarkOptions = {}): Promis
     throw err;
   }
 
-  if (beforeShots.schematicPngPath) {
-    await copyFile(
-      beforeShots.schematicPngPath,
-      join(outputDir, "screenshots", "schematic-before.png")
-    ).catch(() => undefined);
-  }
-  if (beforeShots.pcbPngPath) {
-    await copyFile(beforeShots.pcbPngPath, join(outputDir, "screenshots", "pcb-before.png")).catch(
-      () => undefined
-    );
-  }
-
   console.error(`[B02] 4/5 Running final post-repair Release Gate & writing Manufacturing Evidence Pack...`);
   const blockingBefore = violationsBefore.filter((v) => v.severity === "P0" || v.severity === "P1");
   const p2Before = violationsBefore.filter((v) => v.severity === "P2");
@@ -1076,6 +1075,7 @@ export async function runBenchmarkB02(options: B02BenchmarkOptions = {}): Promis
     deterministicViolationCount: blockingAfter.length,
     releaseGatePassed:
       formatValidatePassed &&
+      postFormatValidatePassed &&
       blockingAfter.length === 0 &&
       afterSchDrc === 0 &&
       afterPcbDrc === 0 &&
@@ -1088,20 +1088,9 @@ export async function runBenchmarkB02(options: B02BenchmarkOptions = {}): Promis
     executedOpIds.includes(op.opId)
   );
 
-  const pack = await writeEvidencePack({
-    outputDir,
-    projectName: projSlug,
-    contractBefore,
-    contractAfter,
-    violationsBefore,
-    violationsAfter,
-    appliedEco: executedEcoRecords,
-    crossVerification: finalVerdict,
-    manufacturing: mfgAfter,
-  });
-
   const benchmarkPassed =
     formatValidatePassed &&
+    postFormatValidatePassed &&
     beforeSchDrc === 0 &&
     beforePcbDrc === 0 &&
     beforeRats === 0 &&
@@ -1114,6 +1103,62 @@ export async function runBenchmarkB02(options: B02BenchmarkOptions = {}): Promis
     blockingAfter.length === 0 &&
     preservedCount === 9 &&
     finalVerdict.releaseGatePassed;
+
+  const rollbackAudit = await runTransactionalRollbackDrill(
+    seededInfo.projectDir,
+    { contract: contractAfter }
+  );
+
+  must(
+    rollbackAudit.byteExactVerified &&
+      rollbackAudit.cleanupVerified &&
+      rollbackAudit.baselineTreeSha256 !==
+        rollbackAudit.corruptedTreeSha256 &&
+      rollbackAudit.baselineTreeSha256 ===
+        rollbackAudit.restoredTreeSha256 &&
+      rollbackAudit.safetyGate !== null,
+    "B02_ROLLBACK_DRILL_FAILED"
+  );
+
+  console.error(
+    `[B02] Isolated rollback drill: ` +
+    `${rollbackAudit.baselineFiles.length} files, ` +
+    `${rollbackAudit.durationMs} ms, ` +
+    `byteExact=${rollbackAudit.byteExactVerified}, ` +
+    `protectedOperationRejected=${Boolean(rollbackAudit.safetyGate)}`
+  );
+
+  const pack = await writeEvidencePack({
+    outputDir,
+    projectName: projSlug,
+    contractBefore,
+    contractAfter,
+    violationsBefore,
+    violationsAfter,
+    appliedEco: executedEcoRecords,
+    crossVerification: finalVerdict,
+    manufacturing: mfgAfter,
+    beforeScreenshots: beforeShots,
+    rollbackAudit,
+    benchmarkPassed,
+
+    dualModelProposals: {
+      proposalA: dualAudit.proposalA,
+      proposalB: dualAudit.proposalB,
+    },
+
+    blindAuditContext: {
+      phase: "pre_eco",
+      violations: violationsBefore,
+      verdict: preVerdict,
+    },
+
+    readback: {
+      origin: "independent_headless",
+      beforeFormatValidatePassed: formatValidatePassed,
+      formatValidatePassed: postFormatValidatePassed,
+    },
+  });
 
   console.error(
     `[B02] 5/5 COMPLETE! Native DRC: ${afterSchDrc + afterPcbDrc} | ` +
