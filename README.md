@@ -19,9 +19,11 @@
 
 ### 第一次来到这里？先用 30 秒体验一次真实修复。
 
-**[▶ 在线交互体验](https://yangr8640-eng.github.io/veriboard-agent/)　｜　[下载单文件离线 Demo](https://github.com/yangr8640-eng/veriboard-agent/releases/download/v0.3.1-evidence/VeriBoard-Demo.html)　｜　[评委一键复现](#sec-quickstart)**
+**[▶ 30 秒在线体验](https://yangr8640-eng.github.io/veriboard-agent/)　｜　[启动 VeriBoard Studio](#sec-studio)　｜　[评委一键复现](#sec-quickstart)**
 
-无需安装 EDA、Node.js 或配置 API Key，即可查看已录制的真实工程证据。
+[下载单文件离线 Demo](https://github.com/yangr8640-eng/veriboard-agent/releases/download/v0.3.1-evidence/VeriBoard-Demo.html) · [外部模型安全接入](#sec-external-models)
+
+在线及单文件 Demo 无需安装 EDA、Node.js 或配置 API Key。使用本地 Studio 可以登记自己的工程，执行体检、选择性修复、受控换料与契约驱动设计。
 
 [宣传片](#sec-video) · [实测成绩](#sec-scorecard) · [工程画廊](#sec-gallery) · [系统架构](#sec-arch) · [能力边界](#sec-boundaries) · [独立证据复算](#sec-3c-eval)
 
@@ -52,14 +54,17 @@
 > Demo 展示已录制的工程证据，不启动本机 EDA，不调用模型，不读取访客工程。
 > 修复后仍有一项 USB 数据线 ESD 保护建议。原生 DRC 零错误与 P0/P1 清零均不能替代实物测试。
 >
-> 本地工程图形工作台 **VeriBoard Studio** 已列入 P0-3 开发路线，当前证据发行版尚未提供 Studio 安装包。
+> 当前主分支已提供 **VeriBoard Studio** 本地工程工作台。工作台仅监听 `127.0.0.1`，使用一次性引导鉴权及独立的反 CSRF 令牌。工程修改在隔离副本执行，原工程通过文件树摘要检查。
+>
+> `v0.3.1-evidence` 中的单文件 Demo 保留其原有离线证据展示功能。Studio 从当前源码运行，尚未提供独立安装包。
 
-### 三种使用方式
+### 选择使用方式
 
 | 你的目标 | 推荐入口 | 环境要求 |
 |---|---|---|
-| 快速了解它能解决什么问题 | [30 秒交互 Demo](https://yangr8640-eng.github.io/veriboard-agent/) | 现代浏览器 |
+| 快速了解可以发现哪些隐性故障 | [30 秒交互 Demo](https://yangr8640-eng.github.io/veriboard-agent/) | 现代浏览器 |
 | 离线查看全部示例交互 | [下载 VeriBoard-Demo.html](https://github.com/yangr8640-eng/veriboard-agent/releases/download/v0.3.1-evidence/VeriBoard-Demo.html) | 下载后双击打开 |
+| 检查和修复本地工程 | [VeriBoard Studio](#sec-studio) | Node.js 24、JLCEDA Pro |
 | 在自己的电脑上重新执行真实 EDA 基准 | [无头真机复现指南](#sec-quickstart) | Node.js、JLCEDA Pro |
 | 独立检查 90 场景封存证据 | [3C 归档与复算](#sec-3c-eval) | Node.js 24、Git、Windows PowerShell |
 
@@ -249,15 +254,22 @@ flowchart TD
 | `eco-engine` | 快照、修复、制造文件与证据报告 |
 | `independent-oracle` | 3C 独立实验复核 |
 
-### P0-1 发行工具
+### 产品应用与发行工具
 
 | 目录 | 职责 |
 |---|---|
-| `apps/runtime/` | 普通业务入口的 live 录制隔离 |
+| `apps/studio/` | 本地工程工作台、工程登记、任务互斥、操作确认和沙箱证据查看 |
+| `apps/engineering-service/` | CLI 与 Studio 共用的类型化工程服务、支持域分级及独立验签 |
+| `apps/project-workspace/` | 原工程基线、工作副本、候选副本、结果发布及失败恢复 |
+| `apps/runtime/` | 外部 HTTPS 模型网关、内存凭据、请求预览及历史录制隔离 |
+| `apps/cli/` | 通用工程 CLI 与历史 benchmark 入口 |
+| `scripts/studio/` | Studio 启动器与安全退出 |
 | `scripts/p0-1/` | 固定摘要、Demo 构建、ZIP 发行和验收 |
-| `dist/release/` | 本地生成的发行文件，不进入主分支 |
+| `scripts/p0-2/` | 工程隔离、支持域分级及真实 EDA 写入验收 |
+| `scripts/p0-3/` | 模型安全、HTTP 会话、浏览器交互及工作台验收 |
+| `dist/release/` | 本地生成或恢复的发行资产，不进入主分支 |
 | `dist/pages/` | 静态体验页面 |
-| `.cache/` | 本地录制和构建输入，不进入 Git |
+| `.cache/` | 本地工作区、录制、审批记录和取证文件，不进入 Git |
 
 项目采用原生 TypeScript 执行。当前核心运行时不依赖第三方 npm 包。
 
@@ -272,6 +284,58 @@ flowchart TD
 打开 [在线 Demo](https://yangr8640-eng.github.io/veriboard-agent/)。
 
 也可以下载 [单文件 HTML](https://github.com/yangr8640-eng/veriboard-agent/releases/download/v0.3.1-evidence/VeriBoard-Demo.html)，使用 Chrome 或 Edge 双击打开。单文件版本无需本地 HTTP 服务。
+
+<a id="sec-studio"></a>
+
+### 启动 VeriBoard Studio
+
+工作台采用本地 Web 界面，使用 Node.js 24 直接执行 TypeScript，无需安装第三方 npm 运行时依赖。
+
+取得当前仓库源码后，可选择任一启动方式。
+
+| 平台 | 启动方式 |
+|---|---|
+| Windows | 双击仓库根目录 `start-studio.cmd` |
+| Linux / macOS | `./start-studio.sh`，或 `sh ./start-studio.sh` |
+| 通用 Node.js 入口 | `node scripts/studio/run.ts` |
+| 统一 CLI 入口 | `node apps/cli/src/index.ts studio` |
+
+工作台默认自动选择空闲回环端口并打开浏览器。需要自行选择浏览器时可运行：
+
+```powershell
+node scripts/studio/run.ts --no-open
+```
+
+在浏览器中打开控制台给出的一次性引导链接。该链接包含短期引导票据，请勿分享或保存到公开日志。
+
+真实工程操作还需要本机安装嘉立创EDA专业版。当前校准环境为 `4.1.128`、`HALF_OFFLINE` 半离线模式，主要真机验证平台为 Windows。
+
+#### 第一次检查自己的工程
+
+1. 在「工程中心」粘贴已保存的 `.eprj3` 文件或工程目录绝对路径。
+2. 进入「工程体检」，运行本地确定性检查。此步骤无需配置模型。
+3. 检查支持等级、已覆盖规则以及 SCH DRC、PCB DRC、飞线的独立测量状态。
+4. 对支持自动修改的工程生成 ECO 预演，核对目标网络和计划摘要，勾选需要执行的操作。
+5. 修改完成后检查操作结果、剩余阻断项、原工程变化量和独立验签证据。需要继续修改时，将新生成的结果副本重新登记。
+
+也可以直接克隆 B02 或 B03 的干净母板，在本地隔离沙盒中体验工程操作。历史故障及其修复记录可通过内置只读 Demo 查看。
+
+#### 环境诊断与安全边界
+
+| 状态 | 含义 |
+|---|---|
+| `CONNECTED` | 本地编辑器和后台桥接已连接 |
+| `COLD_STANDBY` | 本地环境满足运行前提，首次工程任务会按需唤醒引擎 |
+| `BLOCKED` | 运行模式、版本或桥接状态存在阻断 |
+| `UNAVAILABLE` | 编辑器不可用或探测证据不完整 |
+
+Studio 仅监听 `127.0.0.1`，校验 Host、Origin、会话 Cookie 及反 CSRF 令牌。工作台一次只执行一个重任务。模型凭据、工程登记与待确认操作随当前进程结束失效。
+
+默认工作目录为 `.cache/studio/`。生成的工程副本和工作区证据保留在磁盘，解除登记不会删除原工程。
+
+关闭服务使用 `Ctrl+C`。正在运行的工程任务会完成必要的会话关闭及文件校验。
+
+内置 Demo 需要已签收的 `VeriBoard-Demo.html`。从 [证据发行版](https://github.com/yangr8640-eng/veriboard-agent/releases/tag/v0.3.1-evidence) 下载后放入 `dist/release/`，工作台会校验其 SHA-256。缺少该文件时，其他工程功能仍可使用。
 
 ### 4.2 执行真实无头基准
 
@@ -332,12 +396,26 @@ node scripts/p0-1/run.ts verify:package
 node scripts/p0-1/run.ts test:p0-1
 node scripts/p0-1/run.ts verify:entrypoints
 node scripts/p0-1/run.ts verify:cache
+node scripts/p0-2/run.ts offline
+node scripts/p0-3/run.ts offline
 
 npm run verify:3c:public
 
 npm run bench:all:replay
 npm run judge:3b
 ```
+
+P0-2 工程服务离线套件包含 107 项检查。P0-3 工作台门禁会重跑这些检查，并增加 49 项模型网关、HTTP 安全、工程确认和启动器测试。
+
+运行 P0-3 完整离线门禁前，需要将固定版本的 `VeriBoard-Demo.html` 放入 `dist/release/`。CI 从同仓库已签收的 Git 对象按字节恢复该资产。
+
+在安装 Chrome 和 Edge 的 Windows 机器上还可以执行：
+
+```powershell
+node scripts/p0-3/run.ts browsers
+```
+
+浏览器验收使用独立临时浏览器配置、真实 Studio HTTP 服务、受控工程服务替身和本机 Mock 模型。正向规划执行真实确定性预检，工程写入及物理验签由独立的 JLCEDA 真机测试覆盖。截图及结构化报告默认输出至 `.cache/p0-3/browser-evidence/`。
 
 Sprint 3D v10 协议测试使用原始登记摘要：
 
@@ -358,13 +436,71 @@ node scripts/p0-1/run.ts test:3d
 协议测试通过表示测试框架通过回归。
 实际五组模型对照实验仍需完成正式采样与封存。
 
-### 4.4 当前 CLI 能力边界
+### 4.4 统一工程 CLI 与工程隔离
 
-当前发行版的主要可复现入口为 `bench` 和阶段性评测脚本。
+CLI 和 Studio 共用 `engineering-service`。保留原有 `bench B01|B02|B03|all` 作为历史基准入口。
 
-顶层 `create`、`migrate` 仍沿用经典 B01、B03 的执行路径。通用产品级工程服务、用户工作区隔离和完整修复入口属于后续 P0-2 工作。
+```powershell
+node apps/cli/src/index.ts studio
 
-使用现有 `audit --project` 时，请只传入已经保存并独立复制的工程副本。当前版本尚未完成对任意用户工程的全流程文件隔离验收。
+node apps/cli/src/index.ts doctor --json
+
+node apps/cli/src/index.ts audit --project "<工程路径>" --json
+
+node apps/cli/src/index.ts verify --project "<工程路径>" --json
+
+node apps/cli/src/index.ts repair --project "<工程路径>" --dry-run --json
+
+node apps/cli/src/index.ts migrate --project "<工程路径>" --envelope "<包络文件.json>" --batch 5 --out-of-stock C2891839 --dry-run --json
+
+node apps/cli/src/index.ts create --spec "<设计需求>" --llm=off --json
+```
+
+#### 陌生工程支持等级
+
+| 等级 | 已建立的证据范围 |
+|---|---|
+| L0 | 缺少可识别的工程清单或有效格式证据 |
+| L1 | 已识别工程结构，尚未建立完整原生读回 |
+| L2 | 已建立配对文档及原生读回，仍有器件、拓扑或几何覆盖限制 |
+| L3 | 已建立受支持的器件、网络和物理规则证据，尚未满足当前写入策略的全部授权条件 |
+| L4 | 当前操作满足已登记的执行策略及支持域门禁，可以继续检查预演、选择和写入授权 |
+
+具体判定以服务返回的 `coveredChecks`、`uncoveredAreas`、`blockedReasons` 和 `autoMutationAllowed` 为准。
+
+原生 SCH DRC、PCB DRC 和飞线分别记录 `MEASURED`、`UNMEASURED` 或 `FAILED`。缺少证据时不计作零错误。
+
+#### 按条选择修复
+
+`repair` 和 `migrate` 默认只生成预演。预演包含 `planSha256`、每项 `opId`、目标及物理依据。执行时重新计算工程和计划身份。
+
+```powershell
+node apps/cli/src/index.ts repair `
+  --project "<工程路径>" `
+  --apply `
+  --plan-sha256 "<预演返回的SHA-256>" `
+  --select "<需要执行的opId>" `
+  --json
+```
+
+`--select` 接受逗号分隔的操作 ID。执行成功后应分别检查：
+
+- `operationStatus` 表示所选操作的执行及验签结果。
+- `boardStatus` 表示修改后整板的判断。
+- `wholeBoardPolicySatisfied` 表示整板是否满足当前策略。
+- `originalChangedBytes` 表示原工程文件内容变化量。只有完成基线复核时才报告 `0`。
+
+例如，单独修复 VBUS 后仍可能保留 3V3 线宽违规。此时可以同时出现 `operationStatus="PASS"` 和 `boardStatus="BLOCKED"`。
+
+#### 工作区与供应链边界
+
+已有工程按 `original → working → candidate → result` 建立物理副本。原工程保留独立文件树摘要，候选工程由不同的无头会话回读。未知会话归属或关闭未确认时保留隔离现场，禁止继续发布。
+
+换料需要绑定源工程摘要的 `LoadEnvelope`。在受控 45 颗器件目录上进行整数微元整单计算。选择部分换料操作后，必须重新计算整单、取得新的计划摘要并再次确认。报价来自受控库存及价格快照。
+
+当前产品自动写入适用于已验证电源拓扑的逐段线宽恢复、受控 L1/L2 换料与跨封装迁移，以及已准入功能块的双层板合成。多层板、复杂铜皮及未知自定义库按可用证据只读分级。
+
+工程软件验签通过后，实物放行仍保持 `hardwareRelease="HOLD"`。
 
 ### 4.5 模型模式与冻结录制
 
@@ -373,6 +509,65 @@ node scripts/p0-1/run.ts test:3d
 | `off` | 不调用模型。确定性工程规则继续运行 |
 | `replay` | 按原始请求身份读取录制。未命中即失败 |
 | `live` | 调用已配置的实际模型 Provider |
+
+<a id="sec-external-models"></a>
+
+#### Studio 与外部兼容模型
+
+Studio 默认关闭模型。需要模型规划或辅助审查时，在「模型与任务」中配置槽位 A，异构双审另配置槽位 B。
+
+| 接入方式 | 支持范围 |
+|---|---|
+| 公网 HTTPS | OpenAI、DeepSeek、Qwen / DashScope、Gemini 的 OpenAI 兼容端点 |
+| 自定义 HTTPS | 支持 Chat Completions 非流式 JSON 协议的兼容网关 |
+| 本机 HTTP | 显式授权的 `127.0.0.1` 或 `localhost` Ollama / vLLM |
+
+模型名称由用户根据实际服务配置。预设提供基础端点，具体模型可用性取决于供应商和账户权限。
+
+**凭据与数据外发**
+
+- Studio 将模型 API Key 保存在后端进程内存，设置后立即清空密码输入框。可单独清除槽位或一次清空所有密钥。
+- CLI 通过指定的环境变量名读取 API Key。禁止将密钥明文作为命令行参数。
+- 外发前展示实际请求正文、UTF-8 字节数、请求摘要及最大请求次数。外发请求受本地隐私守卫检查。
+- 正向规划展示 `RequirementLock`。请复核已提取的硬约束、未覆盖需求和执行方式，再确认本次审批摘要。
+- 现有工程的外部审查需要先完成本地确定性体检。授权后重新进行独立无头回读，摘要发生变化时停止发送。
+- 审查结果保留 `ModelIdentity`，区分请求模型与服务端报告模型。服务端未报告模型时记录 `reportedModel=null`。
+- 单模型辅助审查与异构双审分别记录。响应身份缺失或相同模型无法获得异构双审结论。兼容服务的模型名称属于供应商声明，未对底层权重进行独立鉴定。
+
+CLI 外部规划预览示例，以下假定已通过安全方式配置相应环境变量：
+
+```powershell
+node apps/cli/src/index.ts create `
+  --spec "<设计需求>" `
+  --external-provider deepseek `
+  --external-model "<实际模型ID>" `
+  --external-key-env DEEPSEEK_API_KEY `
+  --external-preview `
+  --dry-run `
+  --json
+```
+
+核对 `requirementLocks` 和 `externalPreview` 后，保持原有任务、端点、模型及执行范围一致，将 `--external-preview` 替换为 `--approve "<approvalSha256>"`。
+
+本机 Ollama 示例：
+
+```powershell
+node apps/cli/src/index.ts create `
+  --spec "<设计需求>" `
+  --external-provider ollama `
+  --external-model "<本地模型ID>" `
+  --allow-loopback `
+  --dry-run `
+  --json
+```
+
+外部审批仅适用于确认的请求内容。修改需求、执行范围或模型配置后需要重新预览。`--dry-run` 只执行规划及预检，实际合成建板需要独立确认对应执行范围。
+
+外部规划使用功能块目录、Schema 与拓扑校验、确定性候选选型、硬件契约展开、11 项预检及独立数值复核。模型无法直接签发工程 ECO 或修改放行策略。真实建板还需要独立无头会话回读验签。
+
+外部模型请求身份独立版本化。普通外部调用保留脱敏回执，不自动将提示词和模型原始响应写入历史冻结录制目录。
+
+#### 历史模型录制与回放
 
 普通产品入口的新 live 记录位于 `.cache/llm-live/` 的独立运行目录，或调用方指定的非 fixtures 工作目录。
 

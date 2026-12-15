@@ -32,6 +32,18 @@ import {
   type LoadEnvelope,
 } from "../../engineering-service/src/index.ts";
 
+import {
+  configureExternalCli,
+
+  splitExternalArguments,
+
+  type ExternalCliFlags,
+} from "./external.ts";
+
+import {
+  ExternalModelError,
+} from "../../runtime/external.ts";
+
 const commands = new Set([
   "doctor",
   "audit",
@@ -122,6 +134,8 @@ export interface ProductFlags {
   outOfStock?: string[];
 
   envelope?: LoadEnvelope;
+
+  external?: ExternalCliFlags;
 }
 
 function readEnvelope(raw: string): LoadEnvelope {
@@ -184,6 +198,10 @@ function list(
 export function parseProductArgs(
   argv: readonly string[]
 ): ProductFlags {
+  const split = splitExternalArguments(argv);
+
+  argv = split.argv;
+
   const first = argv[0];
 
   assert(
@@ -354,6 +372,10 @@ export function parseProductArgs(
     command,
     json: flags.has("json"),
 
+    ...(split.external
+      ? { external: split.external }
+      : {}),
+
     bin: flags.get("bin"),
     project: flags.get("project"),
     spec: flags.get("spec"),
@@ -397,15 +419,64 @@ export async function dispatchProduct(
   const common = {
     bin: flags.bin,
     out: flags.out,
+
     llm: flags.llm,
+
     criticB: flags.criticB,
+
     cacheDir: flags.cacheDir,
   };
+
+  if (flags.external) {
+    assert(
+      flags.command === "create" ||
+        flags.command === "audit",
+
+      "EXTERNAL_COMMAND_UNSUPPORTED"
+    );
+
+    const external = configureExternalCli(
+      flags.external
+    );
+
+    try {
+      const local = {
+        bin: flags.bin,
+
+        out: flags.out,
+
+        llm: "off" as const,
+
+        external,
+      };
+
+      if (flags.command === "create") {
+        return await engineeringService.create({
+          ...local,
+
+          spec: flags.spec!,
+
+          dryRun: flags.dryRun,
+        });
+      }
+
+      return await engineeringService.audit({
+        ...local,
+
+        project: flags.project!,
+
+        envelope: flags.envelope,
+      });
+    } finally {
+      external.gateway.clear();
+    }
+  }
 
   const project = {
     ...common,
 
     project: flags.project!,
+
     envelope: flags.envelope,
   };
 
@@ -424,6 +495,7 @@ export async function dispatchProduct(
         ...common,
 
         spec: flags.spec!,
+
         dryRun: flags.dryRun,
       });
 
@@ -434,6 +506,7 @@ export async function dispatchProduct(
         dryRun: flags.dryRun,
 
         planSha256: flags.planSha256,
+
         selectedOpIds: flags.selectedOpIds,
       });
 
@@ -444,6 +517,7 @@ export async function dispatchProduct(
         dryRun: flags.dryRun,
 
         planSha256: flags.planSha256,
+
         selectedOpIds: flags.selectedOpIds,
 
         batch: flags.batch ?? 100,
@@ -539,6 +613,12 @@ export function printProductResult(
 
     console.log(
       `User GUI sessions ${result.userGuiSessions ?? "UNMEASURED"}`
+    );
+
+    console.log(
+      `Engine            ${
+        result.engineReadiness ?? "UNAVAILABLE"
+      }`
     );
   }
 
@@ -649,14 +729,127 @@ export function printProductResult(
     console.log(String(result.message));
   }
 
+  if (result.requirementLocks) {
+    console.log(
+      "\nRequirement Lock\n" +
+      JSON.stringify(
+        result.requirementLocks,
+        null,
+        2
+      )
+    );
+  }
+
+  if (result.externalPreview) {
+    const preview = result.externalPreview as {
+      approvalSha256: string;
+      approvalExpiresAtIso: string;
+
+      maxRequests: number;
+      maxBodyBytes: number;
+
+      requests: Array<{
+        slot: string;
+
+        purpose: string;
+
+        bodyUtf8: string;
+
+        bodyBytes: number;
+
+        bodySha256: string;
+      }>;
+    };
+
+    console.log("\nExternal request preview");
+
+    console.log(
+      `Maximum requests  ${preview.maxRequests}`
+    );
+
+    console.log(
+      `Maximum bytes     ${preview.maxBodyBytes}`
+    );
+
+    for (const request of preview.requests) {
+      console.log(
+        `\n${request.slot} / ${request.purpose}`
+      );
+
+      console.log(
+        `Body bytes        ${request.bodyBytes}`
+      );
+
+      console.log(
+        `Body SHA-256      ${request.bodySha256}`
+      );
+
+      console.log(request.bodyUtf8);
+    }
+
+    console.log(
+      `\nApproval expires  ${preview.approvalExpiresAtIso}`
+    );
+
+    console.log(
+      `Approval          --approve=${preview.approvalSha256}`
+    );
+  }
+
+  if (result.externalStatus) {
+    console.log(
+      `External status   ${result.externalStatus}`
+    );
+
+    console.log(
+      `Participation     ${
+        result.modelParticipation ?? "NONE"
+      }`
+    );
+  }
+
+  if (result.modelIdentities) {
+    console.log(
+      JSON.stringify(
+        result.modelIdentities,
+        null,
+        2
+      )
+    );
+  }
+
+  if (result.externalError) {
+    console.error(
+      String(result.externalError)
+    );
+  }
+
   if (result.error) {
     console.error(String(result.error));
   }
 }
 
+export async function runStudioProductCli(
+  argv: readonly string[]
+): Promise<number> {
+  const {
+    runStudioCli,
+  } = await import(
+    "../../../scripts/studio/run.ts"
+  );
+
+  return runStudioCli(argv);
+}
+
 export function productHelp(): string {
   return [
     "VeriBoard — Engineering CLI",
+    "",
+    "studio [--port 0] [--bin path] [--work-dir directory]",
+    "       [--idle-timeout-ms 1800000] [--no-open] [--json]",
+    "studio --help",
+    "",
+    "Studio 仅监听 127.0.0.1，默认自动打开一次性安全引导链接。",
     "",
     "doctor [--bin path] [--json]",
     "",
@@ -677,6 +870,23 @@ export function productHelp(): string {
     "",
     "repair/migrate 默认只预演，apply 仅写隔离副本。",
     "迁移报价采用受控目录快照，不代表实时采购报价。",
+    "",
+    "外部模型仅支持 create、audit，默认仅预览。",
+    "--external-provider openai|deepseek|dashscope|gemini|ollama|vllm|custom",
+    "--external-model <model-id>",
+    "--external-endpoint <https-base-url>",
+    "--external-key-env <environment-variable-name>",
+    "--allow-loopback             显式允许本机回环服务",
+    "--external-provider-b <provider>",
+    "--external-model-b <model-id>",
+    "--external-endpoint-b <base-url>",
+    "--external-key-b-env <environment-variable-name>",
+    "--external-report <engineering-report.json>",
+    "--external-preview",
+    "--approve <approval-sha256>",
+    "",
+    "禁止直接传递 API Key。审批绑定任务、模型、请求正文及执行方式。",
+    "外部 audit 需要先完成一次 --llm=off 本地体检。",
   ].join("\n");
 }
 
@@ -684,6 +894,12 @@ export async function runProductCli(
   argv: string[]
 ): Promise<number> {
   const json = argv.includes("--json");
+
+  if (argv[0] === "studio") {
+    return runStudioProductCli(
+      argv.slice(1)
+    );
+  }
 
   try {
     const flags = parseProductArgs(argv);
@@ -696,19 +912,55 @@ export async function runProductCli(
   } catch (error) {
     const first = argv[0];
 
+    const known = commands.has(first ?? "");
+
+    const externalRequest = argv.some(
+      (arg) =>
+        /^--(?:external-|api[-_]?key|authorization|bearer|token|approve|allow-loopback)/
+          .test(arg)
+    );
+
+    let message: string;
+
+    if (error instanceof ExternalModelError) {
+      message = error.code;
+    } else if (externalRequest) {
+      const raw = error instanceof Error
+        ? error.message
+        : "";
+
+      message = /^[A-Z][A-Z0-9_]{2,95}$/.test(raw)
+        ? raw
+        : "INVALID_EXTERNAL_REQUEST";
+    } else {
+      message = error instanceof Error
+        ? error.message
+        : String(error);
+    }
+
     const result = engineeringResult(
-      commands.has(first ?? "")
+      known
         ? first as EngineeringCommand
         : "doctor",
 
       "INVALID_REQUEST",
 
       {
-        requestedCommand: first ?? null,
+        requestedCommand: known
+          ? first
+          : null,
 
-        error: error instanceof Error
-          ? error.message
-          : String(error),
+        error: message,
+
+        ...(externalRequest
+          ? {
+              applied: false,
+
+              modelCalls: 0,
+
+              hardwareRelease: "HOLD",
+            }
+          : {}),
       }
     );
 

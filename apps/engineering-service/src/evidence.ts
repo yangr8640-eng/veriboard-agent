@@ -491,3 +491,166 @@ export class EngineeringRun {
     this.#history.push("FINISHED");
   }
 }
+
+export type EngineReadiness =
+  | "CONNECTED"
+  | "COLD_STANDBY"
+  | "BLOCKED"
+  | "UNAVAILABLE";
+
+export interface EngineProbe {
+  nodeVersion: string;
+
+  editorVersion: string | null;
+
+  runMode: string | null;
+
+  health: {
+    connected: boolean;
+
+    bridgeVersion: string | null;
+
+    versionMatch: boolean | null;
+  } | null;
+
+  sessionInventoryMeasured: boolean;
+
+  activeSessions: number | null;
+
+  allListedSessionsClosed: boolean;
+}
+
+export interface EngineDiagnosis {
+  engineReadiness: EngineReadiness;
+
+  engineReady: boolean;
+
+  calibratedEditor: boolean;
+
+  reason: string;
+
+  message: string;
+}
+
+export function diagnoseEngine(
+  input: EngineProbe
+): EngineDiagnosis {
+  const calibratedEditor =
+    typeof input.editorVersion === "string" &&
+    /\b4\.1\.128(?:\.[A-Za-z0-9_-]+)?(?:\s|$)/
+      .test(input.editorVersion);
+
+  function result(
+    engineReadiness: EngineReadiness,
+    reason: string,
+    message: string
+  ): EngineDiagnosis {
+    return {
+      engineReadiness,
+
+      engineReady:
+        engineReadiness === "CONNECTED" ||
+        engineReadiness === "COLD_STANDBY",
+
+      calibratedEditor,
+
+      reason,
+      message,
+    };
+  }
+
+  if (
+    !input.editorVersion ||
+    !input.health ||
+    !input.runMode ||
+    !input.sessionInventoryMeasured ||
+    input.activeSessions === null ||
+    !Number.isSafeInteger(input.activeSessions) ||
+    input.activeSessions < 0
+  ) {
+    return result(
+      "UNAVAILABLE",
+      "ENGINE_PROBE_INCOMPLETE",
+      "无法取得完整的编辑器、运行模式或会话状态。"
+    );
+  }
+
+  const major = Number(
+    input.nodeVersion.split(".")[0]
+  );
+
+  if (!Number.isSafeInteger(major) || major < 24) {
+    return result(
+      "BLOCKED",
+      "NODE_VERSION_UNSUPPORTED",
+      "需要 Node.js 24 或更高版本。"
+    );
+  }
+
+  if (!calibratedEditor) {
+    return result(
+      "BLOCKED",
+      "EDITOR_VERSION_UNSUPPORTED",
+      "当前编辑器版本未通过产品写入环境校准。"
+    );
+  }
+
+  if (input.runMode !== "HALF_OFFLINE") {
+    return result(
+      "BLOCKED",
+      "HALF_OFFLINE_REQUIRED",
+      "请将嘉立创EDA专业版切换为半离线模式。"
+    );
+  }
+
+  const h = input.health;
+
+  if (h.versionMatch === false) {
+    return result(
+      "BLOCKED",
+      "BRIDGE_VERSION_MISMATCH",
+      "编辑器与后台桥接版本不匹配。"
+    );
+  }
+
+  if (h.connected === true) {
+    if (
+      h.versionMatch !== true ||
+      typeof h.bridgeVersion !== "string" ||
+      !/^4\.1\.128(?:\.[A-Za-z0-9_-]+)?$/
+        .test(h.bridgeVersion)
+    ) {
+      return result(
+        "BLOCKED",
+        "BRIDGE_VERSION_UNCONFIRMED",
+        "后台桥接已连接，但版本一致性尚未确认。"
+      );
+    }
+
+    return result(
+      "CONNECTED",
+      "ENGINE_CONNECTED",
+      "本地EDA引擎已连接，可启动独立无头工程任务。"
+    );
+  }
+
+  if (
+    h.connected === false &&
+    h.bridgeVersion === null &&
+    h.versionMatch === null &&
+    input.activeSessions === 0 &&
+    input.allListedSessionsClosed
+  ) {
+    return result(
+      "COLD_STANDBY",
+      "ENGINE_COLD_STANDBY",
+      "本地环境已就绪，后台引擎尚未唤醒。首次工程任务将自动开启独立无头会话。"
+    );
+  }
+
+  return result(
+    "BLOCKED",
+    "ENGINE_CONNECTION_INCONSISTENT",
+    "后台桥接与会话库存状态不一致，请检查本地编辑器环境。"
+  );
+}

@@ -339,41 +339,268 @@ async function requireProject(expectedUuid) {
 }
 `;
 
-const INVENTORY = COMMON + `
+export const PRODUCT_INVENTORY_JS = COMMON + `
 const input = __CLI__.args;
 
-await eda.dmt_Project.waitForReady();
+const startedAt = Date.now();
+const budgetMs = 75000;
+const maxAttempts = 96;
+
+let attempt = 0;
+let projectReady = false;
 
 let pages = [];
 let pcbs = [];
+let project = null;
 
-for (let i = 0; i < 20; i++) {
-  pages = list(
-    await eda.dmt_Schematic.getAllSchematicPagesInfo(),
-    'SCH_INVENTORY_UNAVAILABLE'
+let pinnedProjectUuid = null;
+
+let lastStage = 'PROJECT_READY';
+let lastSchType = 'NOT_OBSERVED';
+let lastPcbType = 'NOT_OBSERVED';
+
+let lastSchCount = -1;
+let lastPcbCount = -1;
+
+function elapsed() {
+  return Math.max(
+    0,
+    Date.now() - startedAt
   );
-
-  pcbs = list(
-    await eda.dmt_Pcb.getAllPcbsInfo(),
-    'PCB_INVENTORY_UNAVAILABLE'
-  );
-
-  if (
-    pages.length === input.pageIds.length &&
-    pcbs.length === input.pcbIds.length
-  ) break;
-
-  await waitMs(600);
 }
 
-const project =
-  await eda.dmt_Project.getCurrentProjectInfo();
+function valueType(value) {
+  if (value === null) return 'null';
+  if (Array.isArray(value)) return 'array';
+  return typeof value;
+}
+
+function transientInitialization(error) {
+  const message = String(
+    error?.message || error || ''
+  );
+
+  return (
+    message.includes('尚未初始化') ||
+    message.includes('NOT_READY') ||
+    message.includes('DOCUMENT_NOT_READY')
+  );
+}
+
+function validIds(ids) {
+  return (
+    Array.isArray(ids) &&
+    ids.every(
+      id =>
+        typeof id === 'string' &&
+        id.length > 0
+    ) &&
+    new Set(ids).size === ids.length
+  );
+}
 
 must(
-  project &&
-  typeof project.uuid === 'string' &&
-  project.uuid.length > 0,
-  'PROJECT_UUID_UNAVAILABLE'
+  validIds(input.pageIds) &&
+  validIds(input.pcbIds),
+
+  'INVALID_EXPECTED_INVENTORY'
+);
+
+function observeList(value, expectedIds, kind) {
+  if (!Array.isArray(value)) {
+    return false;
+  }
+
+  const ids = value.map(
+    item => item?.uuid
+  );
+
+  must(
+    validIds(ids),
+
+    kind + '_INVENTORY_MALFORMED'
+  );
+
+  const expected = new Set(expectedIds);
+
+  must(
+    ids.every(id => expected.has(id)),
+
+    kind + '_INVENTORY_UNEXPECTED_UUID'
+  );
+
+  return ids.length === expectedIds.length;
+}
+
+function pinProject(value) {
+  if (
+    !value ||
+    typeof value.uuid !== 'string' ||
+    !value.uuid.length
+  ) {
+    return false;
+  }
+
+  if (pinnedProjectUuid === null) {
+    pinnedProjectUuid = value.uuid;
+  }
+
+  must(
+    value.uuid === pinnedProjectUuid,
+
+    'ACTIVE_PROJECT_CHANGED'
+  );
+
+  return true;
+}
+
+function timeoutError() {
+  return new Error(
+    'PRODUCT_INVENTORY_TIMEOUT:' +
+    JSON.stringify({
+      stage: lastStage,
+      attempts: attempt,
+      elapsedMs: elapsed(),
+
+      schType: lastSchType,
+      pcbType: lastPcbType,
+
+      observedSch: lastSchCount,
+      observedPcb: lastPcbCount,
+
+      expectedSch: input.pageIds.length,
+      expectedPcb: input.pcbIds.length,
+    })
+  );
+}
+
+let complete = false;
+
+while (
+  attempt < maxAttempts &&
+  elapsed() < budgetMs
+) {
+  attempt++;
+
+  try {
+    if (!projectReady) {
+      lastStage = 'PROJECT_READY';
+
+      const ready =
+        await eda.dmt_Project.waitForReady();
+
+      if (ready === false) {
+        throw new Error('PROJECT_NOT_READY');
+      }
+
+      projectReady = true;
+    }
+
+    if (elapsed() >= budgetMs) break;
+
+    lastStage = 'PROJECT_INFORMATION';
+
+    const before =
+      await eda.dmt_Project.getCurrentProjectInfo();
+
+    if (pinProject(before)) {
+      lastStage = 'SCH_INVENTORY';
+
+      const sch =
+        await eda.dmt_Schematic
+          .getAllSchematicPagesInfo();
+
+      lastSchType = valueType(sch);
+
+      lastSchCount = Array.isArray(sch)
+        ? sch.length
+        : -1;
+
+      const schReady = observeList(
+        sch,
+        input.pageIds,
+        'SCH'
+      );
+
+      if (elapsed() >= budgetMs) break;
+
+      lastStage = 'PCB_INVENTORY';
+
+      const pcb =
+        await eda.dmt_Pcb.getAllPcbsInfo();
+
+      lastPcbType = valueType(pcb);
+
+      lastPcbCount = Array.isArray(pcb)
+        ? pcb.length
+        : -1;
+
+      const pcbReady = observeList(
+        pcb,
+        input.pcbIds,
+        'PCB'
+      );
+
+      if (schReady && pcbReady) {
+        lastStage = 'PROJECT_RECHECK';
+
+        const after =
+          await eda.dmt_Project
+            .getCurrentProjectInfo();
+
+        if (
+          pinProject(after) &&
+          Array.isArray(after.data) &&
+          elapsed() < budgetMs
+        ) {
+          pages = sch;
+          pcbs = pcb;
+          project = after;
+
+          complete = true;
+          break;
+        }
+      } else {
+        lastStage = !schReady
+          ? 'SCH_INVENTORY'
+          : 'PCB_INVENTORY';
+      }
+    }
+  } catch (error) {
+    if (!transientInitialization(error)) {
+      throw error;
+    }
+
+    projectReady = false;
+
+    lastStage = 'INITIALIZATION_RETRY';
+  }
+
+  const remaining = budgetMs - elapsed();
+
+  if (
+    remaining <= 0 ||
+    attempt >= maxAttempts
+  ) break;
+
+  const delay = attempt <= 5
+    ? 400
+    : attempt <= 15
+      ? 650
+      : 1000;
+
+  await waitMs(
+    Math.min(remaining, delay)
+  );
+}
+
+if (!complete || !project) {
+  throw timeoutError();
+}
+
+must(
+  project.uuid === pinnedProjectUuid,
+  'ACTIVE_PROJECT_CHANGED'
 );
 
 return {
@@ -393,13 +620,15 @@ return {
     parentProjectUuid: p.parentProjectUuid,
   })),
 
-  boards: (project.data || [])
+  boards: project.data
     .filter(b => b.itemType === 'Board')
     .map(b => ({
       schematicUuid: b.schematic?.uuid || null,
+
       pageIds: (b.schematic?.page || [])
         .map(p => p.uuid)
         .sort(),
+
       pcbUuid: b.pcb?.uuid || null,
 
       parentProjectUuid:
@@ -407,6 +636,8 @@ return {
     })),
 };
 `;
+
+const INVENTORY = PRODUCT_INVENTORY_JS;
 
 const READ_SCH = COMMON + `
 const a = __CLI__.args;
@@ -1026,7 +1257,10 @@ async function executeRead<T>(
     body,
     {
       args,
-      timeoutMs: 240_000,
+      timeoutMs:
+        body === INVENTORY
+          ? 100_000
+          : 240_000,
       maxColdStartRetries: 0,
     }
   );

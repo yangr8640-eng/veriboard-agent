@@ -1,0 +1,591 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light">
+  <title>VeriBoard Studio · 硬件工程工作台</title>
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">跳至工作区</a>
+
+  <div id="session" class="session" role="status">
+    <div class="session-box">
+      <span class="eyebrow">VERIBOARD STUDIO</span>
+      <h1>正在建立本地安全会话</h1>
+      <p id="session-message">验证一次性引导凭据，请稍候。</p>
+    </div>
+  </div>
+
+  <div id="studio" class="shell" hidden>
+    <aside class="sidebar">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 44 44"
+             fill="none" aria-hidden="true">
+          <rect x="2" y="2" width="40" height="40" rx="11"
+                stroke="currentColor" stroke-width="2"/>
+          <path d="M10 13H16L22 30L28 13H34M22 30V36"
+                stroke="currentColor" stroke-width="3"
+                stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="10" cy="13" r="3" fill="currentColor"/>
+          <circle cx="34" cy="13" r="3" fill="currentColor"/>
+        </svg>
+        <div>
+          <strong>VeriBoard</strong>
+          <small>STUDIO / LOCAL</small>
+        </div>
+      </div>
+
+      <div class="project-switch">
+        <label for="active-project">当前激活工程</label>
+        <select id="active-project">
+          <option value="">尚未登记工程</option>
+        </select>
+        <div id="active-project-info" class="side-meta">
+          请选择本地工程或示例副本
+        </div>
+      </div>
+
+      <nav id="navigation" aria-label="工程工作区">
+        <button id="nav-home" data-go="home" aria-current="page">
+          <span>01</span>工程中心
+        </button>
+        <button id="nav-audit" data-go="audit">
+          <span>02</span>工程体检
+        </button>
+        <button id="nav-repair" data-go="repair">
+          <span>03</span>ECO 修复
+        </button>
+        <button id="nav-migrate" data-go="migrate">
+          <span>04</span>供应链换料
+        </button>
+        <button id="nav-create" data-go="create">
+          <span>05</span>生成新板
+        </button>
+        <button id="nav-system" data-go="system">
+          <span>06</span>模型与任务
+        </button>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <div class="side-rule"></div>
+        <span class="side-label">执行边界</span>
+        <p>独立无头会话</p>
+        <p>仅在隔离副本执行 ECO</p>
+        <p>确定性工程门禁仲裁</p>
+        <div class="side-rule"></div>
+        <span class="side-meta">127.0.0.1 · 本地会话</span>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <div class="engine-group">
+          <span id="engine-status" class="badge neutral">
+            引擎待探测
+          </span>
+          <button id="doctor" class="quiet compact" data-run>
+            刷新诊断
+          </button>
+        </div>
+
+        <div class="safety-group">
+          <span class="safety">用户 GUI 零触碰</span>
+          <span class="safety">原工程 0 B 保护目标</span>
+          <span class="badge warn">实物放行 HOLD</span>
+        </div>
+
+        <button id="model-shortcut" class="model-shortcut"
+                data-go="system">
+          A · 未配置 / B · 未配置
+        </button>
+      </header>
+
+      <main id="main" tabindex="-1">
+        <div class="page-heading">
+          <div>
+            <div class="eyebrow" id="page-kicker">
+              PROJECT CENTER
+            </div>
+            <h1 id="page-title">工程中心</h1>
+            <p id="page-description">
+              登记工程，检查原生证据，安全生成隔离副本。
+            </p>
+          </div>
+          <button id="queue-shortcut" class="quiet">
+            <span id="queue-indicator" class="dot"></span>
+            <span id="queue-text">任务空闲</span>
+          </button>
+        </div>
+
+        <div id="engine-note" class="notice info" hidden></div>
+
+        <div id="progress" class="notice progress"
+             role="status" aria-live="polite" hidden>
+          <span class="spinner" aria-hidden="true"></span>
+          <span id="progress-text"></span>
+        </div>
+
+        <div id="notice" class="notice" role="alert" hidden></div>
+
+        <!-- 01 工程中心 -->
+        <section id="view-home" class="view" data-view="home">
+          <div class="task-grid">
+            <button id="task-audit" class="task-card primary-card"
+                    data-go="audit">
+              <span class="task-index">01 / INSPECT</span>
+              <strong>检查已有工程</strong>
+              <span>原生 DRC、飞线、三维去耦与电源线宽</span>
+              <span class="task-link">进入体检 →</span>
+
+              <svg class="board-art" viewBox="0 0 150 110"
+                   fill="none" aria-hidden="true">
+                <rect x="7" y="7" width="136" height="96"
+                      rx="7" stroke="currentColor" stroke-width="2"/>
+                <g stroke="currentColor" stroke-width="2">
+                  <rect x="55" y="34" width="41" height="41" rx="4"/>
+                  <path d="M55 42H34L21 29H12M55 53H19M55 66H35L21 80H12"/>
+                  <path d="M96 42H115L129 28H138M96 53H138M96 66H115L129 80H138"/>
+                  <path d="M65 34V18M76 34V13M87 34V18M65 75V93M76 75V99M87 75V93"/>
+                  <circle cx="20" cy="18" r="4"/>
+                  <circle cx="130" cy="92" r="4"/>
+                  <path d="M65 54L72 61L87 45"/>
+                </g>
+              </svg>
+            </button>
+
+            <button id="task-repair" class="task-card"
+                    data-go="repair">
+              <span class="task-index">02 / REPAIR</span>
+              <strong>按条勾选 ECO 修复</strong>
+              <span>先预演，再确认选中的修改范围</span>
+              <span class="task-link">选择性修复 →</span>
+            </button>
+
+            <button id="task-migrate" class="task-card"
+                    data-go="migrate">
+              <span class="task-index">03 / MIGRATE</span>
+              <strong>断货换料与整单重算</strong>
+              <span>负载包络、跨封装迁移和微元报价</span>
+              <span class="task-link">开始换料 →</span>
+            </button>
+
+            <button id="task-create" class="task-card"
+                    data-go="create">
+              <span class="task-index">04 / SYNTHESIZE</span>
+              <strong>从需求生成新板</strong>
+              <span>确认硬约束，检查规划与 11 项门禁</span>
+              <span class="task-link">建立新设计 →</span>
+            </button>
+          </div>
+
+          <div class="home-grid">
+            <article class="panel">
+              <header class="panel-head">
+                <div>
+                  <h2>登记本地工程</h2>
+                  <p>支持半离线模式的 .eprj3 文件或工程目录。</p>
+                </div>
+              </header>
+
+              <form id="register-form">
+                <label for="project-path">工程绝对路径</label>
+                <input id="project-path" type="text" required
+                       maxlength="4096" autocomplete="off"
+                       spellcheck="false"
+                       placeholder="粘贴本机 .eprj3 文件或目录的绝对路径">
+                <div class="actions">
+                  <button id="register-project" class="primary"
+                          type="submit" data-run>
+                    登记并激活工程
+                  </button>
+                </div>
+              </form>
+
+              <p class="help">
+                登记只建立本次工作台会话的工程引用。解除登记不会删除磁盘文件。
+              </p>
+            </article>
+
+            <article class="panel">
+              <header class="panel-head">
+                <div>
+                  <h2>体验真实示例</h2>
+                  <p>从已封存的母板克隆独立可操作副本。</p>
+                </div>
+              </header>
+
+              <div class="actions">
+                <button id="sample-b02" data-run>
+                  B02 · 隐性故障基准母板
+                </button>
+                <button id="sample-b03" data-run>
+                  B03 · 供应链母板
+                </button>
+              </div>
+
+              <button id="home-demo" class="link-button">
+                查看 B02 真实故障与修复证据 →
+              </button>
+
+              <p class="help">
+                母板为干净基线。故障注入与修复记录见只读 Demo。
+              </p>
+            </article>
+          </div>
+
+          <article class="panel">
+            <header class="panel-head">
+              <div>
+                <h2>已登记工程</h2>
+                <p id="project-count">本次会话尚无工程</p>
+              </div>
+              <button id="refresh-projects" class="quiet" data-run>
+                刷新
+              </button>
+            </header>
+
+            <div id="project-list" class="stack"></div>
+          </article>
+        </section>
+
+        <!-- 02 工程体检 -->
+        <section id="view-audit" class="view" data-view="audit" hidden>
+          <article class="panel">
+            <div class="project-context"></div>
+
+            <div class="actions">
+              <button id="audit-local" class="primary"
+                      data-run data-project>
+                开始只读体检
+              </button>
+
+              <button id="verify-local" data-run data-project>
+                独立重新验签
+              </button>
+            </div>
+
+            <p class="help">
+              在独立副本及无头会话中采集证据。未测量项目不会显示为零。
+            </p>
+          </article>
+
+          <div id="audit-result" class="stack"></div>
+
+          <article class="panel">
+            <header class="panel-head">
+              <div>
+                <h2>外部模型辅助审查</h2>
+                <p>模型只有提案权，确定性工程判定始终保留。</p>
+              </div>
+              <button data-go="system" class="quiet">
+                配置审查模型
+              </button>
+            </header>
+
+            <div id="audit-source" class="help"></div>
+
+            <div class="actions">
+              <button id="audit-single" data-run data-project>
+                单模型审查预览
+              </button>
+
+              <button id="audit-dual" data-run data-project>
+                异构双盲审预览
+              </button>
+            </div>
+
+            <div id="audit-external" class="stack result-zone"></div>
+          </article>
+        </section>
+
+        <!-- 03 ECO 修复 -->
+        <section id="view-repair" class="view" data-view="repair" hidden>
+          <article class="panel">
+            <div class="project-context"></div>
+
+            <div class="steps" aria-label="修复步骤">
+              <span>01 重新回读</span>
+              <span>02 选择 ECO</span>
+              <span>03 独立验签</span>
+            </div>
+
+            <button id="repair-preview" class="primary"
+                    data-run data-project>
+              生成修复预演
+            </button>
+
+            <p class="help">
+              当前自动修复范围为已验证电源拓扑下的受控逐段线宽恢复。
+              超出支持域的工程只提供诊断。
+            </p>
+          </article>
+
+          <div id="repair-result" class="stack"></div>
+        </section>
+
+        <!-- 04 供应链迁移 -->
+        <section id="view-migrate" class="view" data-view="migrate" hidden>
+          <article class="panel">
+            <div class="project-context"></div>
+
+            <header class="panel-head">
+              <div>
+                <h2>电气负载与热包络</h2>
+                <p>请按真实需求确认输入窗口、电流与环境温度。</p>
+              </div>
+
+              <button id="envelope-defaults" type="button" data-run>
+                填入示例工况
+              </button>
+            </header>
+
+            <form id="migration-form">
+              <fieldset id="migration-fields">
+                <div class="field-grid">
+                  <label>最低输入电压 / mV
+                    <input id="vinMinMv" type="number" min="1"
+                           max="100000" step="1" required>
+                  </label>
+
+                  <label>最高输入电压 / mV
+                    <input id="vinMaxMv" type="number" min="1"
+                           max="100000" step="1" required>
+                  </label>
+
+                  <label>持续负载 / mA
+                    <input id="continuousMa" type="number" min="1"
+                           max="100000" step="1" required>
+                  </label>
+
+                  <label>峰值负载 / mA
+                    <input id="peakMa" type="number" min="1"
+                           max="100000" step="1" required>
+                  </label>
+
+                  <label>环境温度 / °C
+                    <input id="ambientC" type="number" min="-55"
+                           max="150" step="1" required>
+                  </label>
+
+                  <label>最低输出电压 / mV
+                    <input id="outputMinMv" type="number" min="1"
+                           max="100000" step="1" required>
+                  </label>
+
+                  <label>最高输出电压 / mV
+                    <input id="outputMaxMv" type="number" min="1"
+                           max="100000" step="1" required>
+                  </label>
+
+                  <label>负载绝对最大电压 / mV
+                    <input id="loadAbsoluteMaximumMv" type="number"
+                           min="1" max="100000" step="1" required>
+                  </label>
+
+                  <label>使能策略
+                    <select id="enable-mode">
+                      <option value="always_on">始终开启 · always_on</option>
+                    </select>
+                  </label>
+
+                  <label>生产批量 / 板
+                    <input id="batch" type="number"
+                           min="1" max="1000000"
+                           step="1" value="5" required>
+                  </label>
+
+                  <label class="span-2">缺货立创料号
+                    <input id="out-of-stock" type="text"
+                           autocomplete="off" spellcheck="false"
+                           placeholder="例如 C2891839，多个料号用逗号分隔">
+                  </label>
+                </div>
+
+                <div class="actions">
+                  <button id="stockout-ldo" type="button">
+                    填入 C2891839
+                  </button>
+
+                  <label class="file-label">
+                    导入包络 JSON
+                    <input id="envelope-file" type="file"
+                           accept=".json,application/json">
+                  </label>
+                </div>
+
+                <label for="envelope-tree">绑定源工程 Tree SHA-256</label>
+                <input id="envelope-tree" class="mono" readonly>
+
+                <p class="help">
+                  示例工况取自受控迁移验收。仅支持 always_on。
+                  电气安全性需要结合实际负载重新核定。
+                </p>
+
+                <label class="check-row">
+                  <input id="load-confirmed" type="checkbox" required>
+                  我已核对当前工程的电气负载与工作条件
+                </label>
+
+                <button id="migrate-preview" class="primary"
+                        type="submit" data-run data-project>
+                  运行整单换料预演
+                </button>
+              </fieldset>
+            </form>
+          </article>
+
+          <div id="migrate-result" class="stack"></div>
+        </section>
+
+        <!-- 05 契约造板 -->
+        <section id="view-create" class="view" data-view="create" hidden>
+          <article class="panel">
+            <header class="panel-head">
+              <div>
+                <h2>设计需求</h2>
+                <p>先检查提取出的硬约束，再决定是否允许模型规划。</p>
+              </div>
+            </header>
+
+            <form id="create-form">
+              <fieldset id="create-fields">
+                <div class="actions">
+                  <button id="spec-example" type="button">
+                    48 × 36 mm 温湿度节点
+                  </button>
+
+                  <button id="spec-rejection" type="button">
+                    物理尺寸超限示例
+                  </button>
+                </div>
+
+                <label for="spec">自然语言硬件需求</label>
+
+                <textarea id="spec" required maxlength="32768"
+                          rows="5"
+                          placeholder="填写板框尺寸、拓扑、输入电压、指定器件、环境温度及其他硬约束。"></textarea>
+
+                <div class="field-grid two">
+                  <label>规划模式
+                    <select id="create-mode">
+                      <option value="off">关闭模型 · 确定性对照</option>
+                      <option value="external">外部模型 · 槽位 A</option>
+                      <option value="replay">历史录制 · 精确回放</option>
+                    </select>
+                  </label>
+
+                  <label>执行范围
+                    <select id="create-dry-run">
+                      <option value="true">仅规划与 11 项预检</option>
+                      <option value="false">实际无头合成与独立验签</option>
+                    </select>
+                  </label>
+                </div>
+
+                <p id="create-mode-note" class="help"></p>
+
+                <div class="actions">
+                  <button id="create-preview" class="primary"
+                          type="submit" data-run>
+                    提取约束与生成预览
+                  </button>
+
+                  <button type="button" data-go="system" class="quiet">
+                    模型设置
+                  </button>
+                </div>
+              </fieldset>
+            </form>
+          </article>
+
+          <div id="create-result" class="stack"></div>
+        </section>
+
+        <!-- 06 模型、任务与证据 -->
+        <section id="view-system" class="view" data-view="system" hidden>
+          <article class="panel">
+            <header class="panel-head">
+              <div>
+                <h2>环境与会话诊断</h2>
+                <p>只关闭由工作台自身创建并确认归属的无头会话。</p>
+              </div>
+
+              <button id="doctor-system" data-run>
+                重新探测
+              </button>
+            </header>
+
+            <div id="doctor-result"></div>
+          </article>
+
+          <article class="panel">
+            <header class="panel-head">
+              <div>
+                <h2>外部模型配置</h2>
+                <p>凭据仅驻留后端进程内存。普通工程体检无需模型。</p>
+              </div>
+
+              <button id="models-clear" class="danger">
+                清空全部模型凭据
+              </button>
+            </header>
+
+            <div id="model-slots" class="model-grid"></div>
+          </article>
+
+          <article class="panel" id="queue-panel">
+            <header class="panel-head">
+              <div>
+                <h2>最近任务</h2>
+                <p>执行并发上限为 1。任务完成与整板达标分别记录。</p>
+              </div>
+
+              <button id="refresh-jobs" class="quiet">
+                刷新任务
+              </button>
+            </header>
+
+            <div id="job-list"></div>
+
+            <div id="job-detail" class="result-zone"></div>
+          </article>
+
+          <article class="panel" id="viewer-panel">
+            <header class="panel-head">
+              <div>
+                <h2>只读证据查看器</h2>
+                <p id="viewer-title">选择历史任务报告或内置 B02 真实示例。</p>
+              </div>
+
+              <div class="actions">
+                <button id="open-demo">打开 B02 Demo</button>
+                <button id="close-viewer" class="quiet">关闭查看器</button>
+              </div>
+            </header>
+
+            <iframe id="report-frame" title="只读工程证据"
+                    sandbox="" referrerpolicy="no-referrer"
+                    hidden></iframe>
+
+            <iframe id="demo-frame" title="B02 交互式修复证据"
+                    sandbox="allow-scripts"
+                    referrerpolicy="no-referrer"
+                    hidden></iframe>
+          </article>
+        </section>
+
+        <footer>
+          <span>VeriBoard Studio · 本地硬件工程工作台</span>
+          <span>数字化工程验证 · 未实施实物上电测试</span>
+        </footer>
+      </main>
+    </div>
+  </div>
+
+  <noscript>VeriBoard Studio 需要启用 JavaScript。</noscript>
+</body>
+</html>

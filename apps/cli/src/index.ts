@@ -46,6 +46,10 @@ import {
   productHelp,
 } from "./product.ts";
 
+import {
+  containsSecretArgument,
+} from "./external.ts";
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, "../../..");
 
@@ -236,6 +240,47 @@ async function runAllBenchmarks(flags: CliFlags): Promise<number> {
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
 
+  if (containsSecretArgument(args)) {
+    const error = "PLAINTEXT_API_KEY_ARGUMENT_FORBIDDEN";
+
+    if (args.includes("--json")) {
+      process.stdout.write(
+        JSON.stringify({
+          schemaVersion: "engineering-service-v1",
+
+          command: [
+            "doctor",
+            "create",
+            "audit",
+            "verify",
+            "repair",
+            "migrate",
+            "studio",
+          ].includes(args[0] ?? "")
+            ? args[0]
+            : "doctor",
+
+          status: "INVALID_REQUEST",
+
+          exitCode: 11,
+
+          error,
+
+          modelCalls: 0,
+
+          applied: false,
+
+          hardwareRelease: "HOLD",
+        }) + "\n"
+      );
+    } else {
+      console.error(error);
+    }
+
+    process.exitCode = 11;
+    return;
+  }
+
   if (
     args.length === 0 ||
     args[0] === "help" ||
@@ -244,6 +289,12 @@ async function main(): Promise<void> {
   ) {
     console.log(productHelp());
     process.exitCode = 0;
+    return;
+  }
+
+  if (args[0] === "studio") {
+    process.exitCode = await runProductCli(args);
+
     return;
   }
 
@@ -261,6 +312,21 @@ async function main(): Promise<void> {
   if (!historicalBench) {
     process.exitCode = await runProductCli(args);
 
+    return;
+  }
+
+  if (
+    args.some(
+      (arg) =>
+        /^--(?:external-|approve(?:=|$)|allow-loopback(?:=|$))/
+          .test(arg)
+    )
+  ) {
+    console.error(
+      "EXTERNAL_OPTIONS_NOT_SUPPORTED_BY_HISTORICAL_BENCH"
+    );
+
+    process.exitCode = 11;
     return;
   }
 

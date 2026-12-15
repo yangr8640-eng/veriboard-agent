@@ -20,7 +20,7 @@ import {
 
 import { randomUUID } from "node:crypto";
 
-import { REPO_ROOT } from "../../runtime/cache-policy.ts";
+import { REPO_ROOT } from "../../runtime/path-policy.ts";
 
 import {
   absolutePath,
@@ -58,6 +58,11 @@ export type WorkspaceState =
   | "PUBLISHED"
   | "ROLLED_BACK"
   | "QUARANTINED";
+
+export type WorkspaceRecoveryMethod =
+  | "NONE"
+  | "READ_ONLY_VERIFIED_UNCHANGED"
+  | "SNAPSHOT_RESTORED";
 
 export interface SourceCheckpoint extends TreeDifference {
   stage: string;
@@ -159,6 +164,19 @@ const WINDOWS_RENAME_BACKOFF_MS = Object.freeze([
   800,
 ]);
 
+const WINDOWS_RECOVERY_BACKOFF_MS = Object.freeze([
+  ...WINDOWS_RENAME_BACKOFF_MS,
+
+  1_000,
+  1_500,
+  2_000,
+  2_000,
+]);
+
+export type RenameRetryProfile =
+  | "standard"
+  | "recovery";
+
 const RETRYABLE_RENAME_CODES = new Set([
   "EPERM",
   "EBUSY",
@@ -223,19 +241,36 @@ function isRetryableRenameError(
  */
 export async function retryDirectoryRename(
   preflight: (attempt: number) => void,
+
   renameOnce: () => void,
+
   windows = process.platform === "win32",
-  wait: (ms: number) => Promise<void> = (ms) => sleep(ms)
+
+  wait: (ms: number) => Promise<void> =
+    (ms) => sleep(ms),
+
+  profile: RenameRetryProfile = "standard"
 ): Promise<void> {
+  assert(
+    profile === "standard" ||
+      profile === "recovery",
+
+    "INVALID_RENAME_RETRY_PROFILE"
+  );
+
+  const schedule = profile === "recovery"
+    ? WINDOWS_RECOVERY_BACKOFF_MS
+    : WINDOWS_RENAME_BACKOFF_MS;
+
   for (let attempt = 0; ; attempt++) {
+    // 不变量失败不可重试。
     preflight(attempt);
 
     try {
       renameOnce();
       return;
     } catch (error) {
-      const delay =
-        WINDOWS_RENAME_BACKOFF_MS[attempt];
+      const delay = schedule[attempt];
 
       if (
         !windows ||
@@ -323,6 +358,13 @@ export function createWorkspace(
   let state: WorkspaceState = "READY";
   let uncertain = false;
 
+  let recoveryMethod: WorkspaceRecoveryMethod = "NONE";
+
+  let confirmedFailedReadSid: string | null = null;
+
+  const initialWorkingIdentity =
+    directoryIdentity(working);
+
   const checkpoints: SourceCheckpoint[] = [];
 
   function assertBaseline(): void {
@@ -391,8 +433,12 @@ export function createWorkspace(
   async function renameOwnedDirectory(
     from: string,
     to: string,
+
     beforeAttempt: (attempt: number) => void,
-    expectedIdentity?: DirectoryIdentity
+
+    expectedIdentity?: DirectoryIdentity,
+
+    profile: RenameRetryProfile = "standard"
   ): Promise<DirectoryIdentity> {
     const src = assertWritableLocation(from);
     const dst = assertWritableLocation(to);
@@ -446,15 +492,20 @@ export function createWorkspace(
       (attempt) => {
         validateMove();
 
-        // 每次重试重新执行对应事务阶段的门禁。
         beforeAttempt(attempt);
 
-        // 哈希复核可能耗时，紧邻 rename 再核实一次。
         validateMove();
       },
+
       () => {
         renameSync(src, dst);
-      }
+      },
+
+      process.platform === "win32",
+
+      (ms) => sleep(ms),
+
+      profile
     );
 
     return pinned;
@@ -532,6 +583,38 @@ export function createWorkspace(
         uncertain = true;
       }
 
+      if (
+        !uncertain &&
+        state === "READING" &&
+        samePath(dir, working)
+      ) {
+        const receipt = adapter.receipts?.filter(
+          (r) => r.sessionId === outcome.sid
+        );
+
+        const lifecycle = adapter.lifecycle?.filter(
+          (r) => r.sessionId === outcome.sid
+        );
+
+        if (
+          receipt?.length === 1 &&
+          receipt[0]!.closed === true &&
+          receipt[0]!.headless === true &&
+          receipt[0]!.origin === "cli" &&
+          receipt[0]!.pathVerified === true &&
+
+          lifecycle?.length === 1 &&
+          lifecycle[0]!.status === "CALLBACK_FAILED_CLOSED" &&
+          lifecycle[0]!.closeConfirmed === true &&
+          lifecycle[0]!.originVerified === true &&
+          lifecycle[0]!.pathVerified === true &&
+          lifecycle[0]!.callbackEntered === true &&
+          lifecycle[0]!.callbackSucceeded === false
+        ) {
+          confirmedFailedReadSid = outcome.sid;
+        }
+      }
+
       throw outcome.error;
     }
 
@@ -549,12 +632,79 @@ export function createWorkspace(
 
     assertBaseline();
 
+    assert.deepEqual(
+      directoryIdentity(root),
+      workspaceIdentity,
+      "WORKSPACE_ROOT_IDENTITY_CHANGED"
+    );
+
     const dir = ownedDirectory(working);
 
     assert(
       samePath(dir, working),
       "ROLLBACK_DIRECTORY_MISMATCH"
     );
+
+    const pinnedWorking = directoryIdentity(dir);
+
+    assert.deepEqual(
+      pinnedWorking,
+      initialWorkingIdentity,
+      "ROLLBACK_WORKING_IDENTITY_CHANGED"
+    );
+
+    /**
+     * 只读回调失败且已确认会话关闭。
+     * 仅当工作树、原始快照、源工程全部一致时
+     * 允许省略隔离改名及文件重建。
+     */
+    if (
+      state === "READING" &&
+      confirmedFailedReadSid !== null
+    ) {
+      guard("READ_FAILURE_RECOVERY_BEGIN");
+
+      const current = scanTree(dir);
+
+      if (diffTrees(baseline, current).identical) {
+        assert.deepEqual(
+          current,
+          baseline,
+          "READ_FAILURE_TREE_MISMATCH"
+        );
+
+        assert.deepEqual(
+          directoryIdentity(ownedDirectory(working)),
+          initialWorkingIdentity,
+          "READ_FAILURE_WORKING_IDENTITY_CHANGED"
+        );
+
+        assert.deepEqual(
+          directoryIdentity(root),
+          workspaceIdentity,
+          "WORKSPACE_ROOT_IDENTITY_CHANGED"
+        );
+
+        guard("READ_FAILURE_RECOVERY_VERIFIED");
+
+        assert.deepEqual(
+          scanTree(working),
+          baseline,
+          "READ_FAILURE_FINAL_TREE_CHANGED"
+        );
+
+        assert(
+          !uncertain,
+          "ROLLBACK_SESSION_UNCONFIRMED"
+        );
+
+        recoveryMethod =
+          "READ_ONLY_VERIFIED_UNCHANGED";
+
+        state = "ROLLED_BACK";
+        return;
+      }
+    }
 
     const target = join(
       root,
@@ -566,14 +716,16 @@ export function createWorkspace(
     assert(
       within(root, target) &&
         !within(source.directory, target),
+
       "QUARANTINE_PATH_INVALID"
     );
 
     requireAbsent(target);
 
-    await renameOwnedDirectory(
+    const moved = await renameOwnedDirectory(
       dir,
       target,
+
       () => {
         assert(
           !uncertain,
@@ -581,22 +733,38 @@ export function createWorkspace(
         );
 
         assertBaseline();
-      }
+      },
+
+      pinnedWorking,
+
+      "recovery"
+    );
+
+    assert.deepEqual(
+      directoryIdentity(ownedDirectory(target)),
+      moved,
+      "QUARANTINE_DIRECTORY_IDENTITY_CHANGED"
     );
 
     assertBaseline();
 
+    requireAbsent(working);
+
     assert.deepEqual(
       copyTree(snapshot, working),
       baseline,
+
       "ROLLBACK_CONTENT_MISMATCH"
     );
 
     assert.deepEqual(
       scanTree(working),
       baseline,
+
       "ROLLBACK_READBACK_MISMATCH"
     );
+
+    recoveryMethod = "SNAPSHOT_RESTORED";
 
     state = "ROLLED_BACK";
   }
@@ -646,6 +814,9 @@ export function createWorkspace(
     reader: (scope: SessionScope) => Promise<T>
   ): Promise<T> {
     assert.equal(state, "READY", "WORKSPACE_NOT_READY");
+
+    confirmedFailedReadSid = null;
+    recoveryMethod = "NONE";
 
     state = "READING";
 
@@ -1008,6 +1179,10 @@ export function createWorkspace(
 
     get state(): WorkspaceState {
       return state;
+    },
+
+    get recoveryMethod(): WorkspaceRecoveryMethod {
+      return recoveryMethod;
     },
 
     get baseline(): TreeManifest {

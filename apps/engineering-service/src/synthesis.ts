@@ -69,10 +69,62 @@ import {
   analyzeProduct,
 } from "./analysis.ts";
 
+import {
+  requireMutationRuntime,
+} from "./mutation.ts";
+
 type Feasible = Extract<
   PlannerOutcome,
   { status: "FEASIBLE" }
 >;
+
+export async function requireSynthesisRuntime(
+  adapter: Pick<
+    ScopedLcedaAdapter,
+
+    | "queryMode"
+    | "getVersionBanner"
+    | "doctor"
+  >,
+
+  phase: "BEFORE_OPEN" | "BEFORE_CREATE"
+): Promise<void> {
+  await requireMutationRuntime(adapter);
+
+  const health = await adapter.doctor();
+
+  assert(
+    health.ok,
+
+    "UNSUPPORTED_MUTATION_DOMAIN:EDITOR_PROBE_FAILED"
+  );
+
+  const bridge = health.value;
+
+  if (bridge.connected === true) {
+    assert(
+      bridge.versionMatch === true &&
+        typeof bridge.bridgeVersion === "string" &&
+        /^4\.1\.128(?:\.[A-Za-z0-9_-]+)?$/
+          .test(bridge.bridgeVersion),
+
+      "UNSUPPORTED_MUTATION_DOMAIN:EDITOR_BRIDGE_VERSION"
+    );
+
+    return;
+  }
+
+  // 仅允许首次打开会话前处于冷待机状态。
+  // 实际建板前必须取得桥接连接及版本一致性证据。
+  assert(
+    phase === "BEFORE_OPEN" &&
+      bridge.connected === false &&
+      bridge.bridgeVersion === null &&
+      bridge.versionMatch === null,
+
+    "UNSUPPORTED_MUTATION_DOMAIN:EDITOR_BRIDGE_UNAVAILABLE"
+  );
+}
 
 export interface SynthesisJournal {
   writerSessionId: string | null;
@@ -340,12 +392,10 @@ export async function synthesizeAndPublish(
     assertWritableLocation(output);
   }
 
-  const mode = await adapter.queryMode();
+  await requireSynthesisRuntime(
+    adapter,
 
-  assert(
-    mode.ok &&
-      mode.value.mode === "HALF_OFFLINE",
-    "SYNTHESIS_REQUIRES_HALF_OFFLINE"
+    "BEFORE_OPEN"
   );
 
   let projectsRoot = "";
@@ -394,9 +444,26 @@ export async function synthesizeAndPublish(
           "SYNTHESIS_PROJECT_ALREADY_EXISTS"
         );
 
+        await requireSynthesisRuntime(
+          adapter,
+
+          "BEFORE_CREATE"
+        );
+
+        await adapter.confirmOwnership(sid);
+
+        assert(
+          !lstatSync(expected, {
+            throwIfNoEntry: false,
+          }),
+
+          "SYNTHESIS_PROJECT_APPEARED_BEFORE_CREATE"
+        );
+
         journal.requestedProject = expected;
 
-        // 直到创建调用返回前，项目数量不能先验认定。
+        // 所有环境、会话和目录身份确认通过后，
+        // 才允许进入可能实际创建工程的阶段。
         journal.createdProjects = null;
       }
     );

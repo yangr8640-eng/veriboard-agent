@@ -1,0 +1,256 @@
+name: VeriBoard P0-3 Studio Gates
+
+on:
+  push:
+    branches:
+      - main
+
+  pull_request:
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: p0-3-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  studio-gates:
+    name: Studio gates (${{ matrix.os }})
+
+    runs-on: ${{ matrix.os }}
+
+    timeout-minutes: 20
+
+    strategy:
+      fail-fast: false
+
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+
+    env:
+      CI: "true"
+
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: "false"
+
+      GIT_TERMINAL_PROMPT: "0"
+
+      VB_DEMO_COMMIT: "9cea5e5a3fd1355b284356c7109a2acbe90a84e1"
+
+      VB_DEMO_SHA256: "07c4e1eb082bd390277d165fd01d4807f98ca0a5cf7e92ab603693e800b3f670"
+
+    steps:
+      - name: Checkout complete Git history
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Show runtime identity
+        run: node --version
+
+      - name: Verify frozen package and experiment boundaries
+        run: node scripts/p0-3/run.ts freeze
+
+      - name: Restore pinned P0-1 Demo from Git object
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if ! git cat-file -e "${VB_DEMO_COMMIT}^{commit}" 2>/dev/null; then
+            git fetch --no-tags origin "${VB_DEMO_COMMIT}"
+          fi
+
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+
+          import {
+            execFileSync
+          } from "node:child_process";
+
+          import {
+            createHash
+          } from "node:crypto";
+
+          import {
+            existsSync,
+            lstatSync,
+            mkdirSync,
+            readFileSync,
+            realpathSync,
+            writeFileSync
+          } from "node:fs";
+
+          import {
+            join,
+            resolve
+          } from "node:path";
+
+          const commit = process.env.VB_DEMO_COMMIT;
+          const expected = process.env.VB_DEMO_SHA256;
+
+          assert.match(commit, /^[a-f0-9]{40}$/);
+          assert.match(expected, /^[a-f0-9]{64}$/);
+
+          const root = realpathSync.native(process.cwd());
+
+          const git = (...args) =>
+            execFileSync(
+              "git",
+              args,
+              {
+                cwd: root,
+                shell: false,
+                windowsHide: true,
+                maxBuffer: 8 * 1024 * 1024,
+                stdio: ["ignore", "pipe", "pipe"]
+              }
+            );
+
+          const resolved = git(
+            "rev-parse",
+            "--verify",
+            commit + "^{commit}"
+          ).toString("ascii").trim();
+
+          assert.equal(resolved, commit);
+
+          const type = git(
+            "cat-file",
+            "-t",
+            commit + ":index.html"
+          ).toString("ascii").trim();
+
+          assert.equal(type, "blob");
+
+          const bytes = git(
+            "cat-file",
+            "blob",
+            commit + ":index.html"
+          );
+
+          const sha256 = value =>
+            createHash("sha256")
+              .update(value)
+              .digest("hex");
+
+          assert.equal(
+            bytes.length,
+            1651033,
+            "P01_DEMO_BYTE_COUNT_CHANGED"
+          );
+
+          assert.equal(
+            sha256(bytes),
+            expected,
+            "P01_DEMO_GIT_BLOB_DIGEST_CHANGED"
+          );
+
+          let directory = root;
+
+          for (const part of ["dist", "release"]) {
+            directory = join(directory, part);
+
+            if (!existsSync(directory)) {
+              mkdirSync(directory, {
+                mode: 0o700
+              });
+            }
+
+            const stat = lstatSync(directory);
+
+            assert(
+              stat.isDirectory() &&
+                !stat.isSymbolicLink(),
+              "P01_DEMO_OUTPUT_LINK_REJECTED"
+            );
+
+            const actual = realpathSync.native(directory);
+
+            const normalize = value =>
+              process.platform === "win32"
+                ? resolve(value).toLowerCase()
+                : resolve(value);
+
+            assert.equal(
+              normalize(actual),
+              normalize(directory)
+            );
+          }
+
+          const target = join(
+            directory,
+            "VeriBoard-Demo.html"
+          );
+
+          if (existsSync(target)) {
+            const stat = lstatSync(target);
+
+            assert(
+              stat.isFile() &&
+                !stat.isSymbolicLink() &&
+                stat.nlink === 1,
+              "P01_DEMO_OUTPUT_INVALID"
+            );
+
+            assert(
+              readFileSync(target).equals(bytes),
+              "P01_DEMO_EXISTING_CONTENT_MISMATCH"
+            );
+          } else {
+            writeFileSync(
+              target,
+              bytes,
+              {
+                flag: "wx",
+                mode: 0o600,
+                flush: true
+              }
+            );
+          }
+
+          const verified = readFileSync(target);
+
+          assert(verified.equals(bytes));
+
+          assert.equal(
+            sha256(verified),
+            expected,
+            "P01_DEMO_READBACK_DIGEST_CHANGED"
+          );
+
+          console.log(JSON.stringify({
+            verified: true,
+            sourceCommit: commit,
+            file: "dist/release/VeriBoard-Demo.html",
+            bytes: verified.length,
+            sha256: sha256(verified)
+          }, null, 2));
+          NODE
+
+      - name: Check Studio frontend JavaScript syntax
+        run: node --check apps/studio/public/app.js
+
+      - name: Run Studio and engineering offline gates
+        run: node scripts/p0-3/run.ts offline
+
+      - name: Verify product runtime entrypoints
+        run: node scripts/p0-2/run.ts entrypoints
+
+      - name: Recheck frozen experiment boundaries
+        run: node scripts/p0-3/run.ts freeze
+
+      - name: Verify tracked working-tree cleanliness
+        run: git diff --exit-code -- .

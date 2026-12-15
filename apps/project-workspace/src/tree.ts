@@ -33,7 +33,7 @@ import {
 import {
   REPO_ROOT,
   assertNonFrozenPath,
-} from "../../runtime/cache-policy.ts";
+} from "../../runtime/path-policy.ts";
 
 export type TreeEntry =
   | {
@@ -608,12 +608,27 @@ function enforceOutputPolicy(
 
       join(
         repository,
+
         "benchmarks",
+
         "stress-3c",
+
         "src"
       ),
 
       join(repository, "fixtures"),
+
+      join(repository, "scripts", "3c"),
+
+      join(
+        repository,
+
+        "scripts",
+
+        "verify-llm-cache.ts"
+      ),
+
+      join(repository, "package.json"),
 
       join(repository, ".git"),
     ]) {

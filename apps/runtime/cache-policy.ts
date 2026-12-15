@@ -1,67 +1,23 @@
-import {
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-} from "node:fs";
-
-import {
-  isAbsolute,
-  join,
-  parse,
-  relative,
-  resolve,
-  sep,
-} from "node:path";
-
-import { fileURLToPath } from "node:url";
+import { mkdtempSync } from "node:fs";
+import { join } from "node:path";
 
 import type {
   LlmMode,
 } from "../../packages/llm-gateway/src/index.ts";
 
-export const REPO_ROOT = realpathSync(
-  fileURLToPath(new URL("../../", import.meta.url))
-);
+import {
+  assertNonFrozenPath,
+  DEFAULT_LIVE_ROOT,
+  FrozenCacheReadOnlyError,
+} from "./path-policy.ts";
 
-export const DEFAULT_LIVE_ROOT = join(
-  REPO_ROOT,
-  ".cache",
-  "llm-live"
-);
+import {
+  checkedDirectory,
+  samePath,
+  within,
+} from "../project-workspace/src/tree.ts";
 
-export class FrozenCacheReadOnlyError extends Error {
-  readonly code = "FROZEN_CACHE_READ_ONLY";
-
-  constructor() {
-    super(
-      "FROZEN_CACHE_READ_ONLY: live recordings cannot target fixtures"
-    );
-
-    this.name = "FrozenCacheReadOnlyError";
-  }
-}
-
-function normalized(value: string): string {
-  const result = resolve(value);
-
-  return process.platform === "win32"
-    ? result.toLowerCase()
-    : result;
-}
-
-function within(parent: string, child: string): boolean {
-  const r = relative(normalized(parent), normalized(child));
-
-  return (
-    r === "" ||
-    (
-      !isAbsolute(r) &&
-      r !== ".." &&
-      !r.startsWith(`..${sep}`)
-    )
-  );
-}
+export * from "./path-policy.ts";
 
 export function assertMode(
   mode: unknown
@@ -86,110 +42,63 @@ export function assertPurpose(value: string): void {
   }
 }
 
-export function assertNonFrozenPath(value: string): void {
-  if (
-    typeof value !== "string" ||
-    !value.trim() ||
-    value.includes("\0")
-  ) {
-    throw new Error("INVALID_CACHE_PATH");
-  }
-
-  const absolute = resolve(value);
-
-  if (
-    process.platform === "win32" &&
-    !/^[A-Za-z]:\\/.test(absolute)
-  ) {
-    throw new Error("CACHE_NETWORK_OR_DEVICE_PATH_REJECTED");
-  }
-
-  const parts = absolute
-    .slice(parse(absolute).root.length)
-    .split(/[\\/]+/)
-    .filter(Boolean);
-
-  for (const part of parts) {
-    if (
-      part === "." ||
-      part === ".." ||
-      /[. ]$/.test(part) ||
-      /[:\u0000-\u001f]/.test(part)
-    ) {
-      throw new Error("INVALID_CACHE_PATH_COMPONENT");
-    }
-
-    if (part.toLowerCase() === "fixtures") {
-      throw new FrozenCacheReadOnlyError();
-    }
-  }
-
-  if (within(join(REPO_ROOT, "fixtures"), absolute)) {
-    throw new FrozenCacheReadOnlyError();
-  }
-}
-
 /**
- * Builds a directory component by component.
- * Existing symbolic links and junctions are refused.
+ * 统一使用 P0-2 已验证的逐级目录身份检查。
  *
- * This is a product-level safeguard for a local workspace.
- * Hostile concurrent filesystem mutation requires OS isolation.
+ * 短路径只有通过同父目录、dev/ino、
+ * 可见目录项及链接检查后才允许规范化。
  */
 export function checkedLiveDirectory(
   requested: string
 ): string {
   assertNonFrozenPath(requested);
 
-  const absolute = resolve(requested);
-  const root = parse(absolute).root;
+  try {
+    const actual = checkedDirectory(
+      requested,
+      true
+    );
 
-  let cursor = root;
+    assertNonFrozenPath(actual);
 
-  for (const part of absolute
-    .slice(root.length)
-    .split(sep)
-    .filter(Boolean)) {
-    cursor = join(cursor, part);
+    const confirmed = checkedDirectory(actual);
 
-    assertNonFrozenPath(cursor);
-
-    let stat = lstatSync(cursor, {
-      throwIfNoEntry: false,
-    });
-
-    if (!stat) {
-      try {
-        mkdirSync(cursor, {
-          mode: 0o700,
-        });
-      } catch (error) {
-        if (
-          !(error instanceof Error) ||
-          !("code" in error) ||
-          error.code !== "EEXIST"
-        ) {
-          throw error;
-        }
-      }
-
-      stat = lstatSync(cursor);
+    if (!samePath(actual, confirmed)) {
+      throw new Error(
+        "CACHE_DIRECTORY_ALIAS_REJECTED"
+      );
     }
 
-    if (stat.isSymbolicLink() || !stat.isDirectory()) {
-      throw new Error("CACHE_LINK_OR_NON_DIRECTORY_REJECTED");
+    return confirmed;
+  } catch (error) {
+    if (error instanceof FrozenCacheReadOnlyError) {
+      throw error;
     }
 
-    const real = realpathSync(cursor);
+    const message = error instanceof Error
+      ? error.message
+      : "";
 
-    assertNonFrozenPath(real);
-
-    if (normalized(real) !== normalized(cursor)) {
-      throw new Error("CACHE_DIRECTORY_ALIAS_REJECTED");
+    if (
+      /PATH_LINK_REJECTED|DIRECTORY_LINK_OR_MISSING|PATH_SPECIAL_OR_HARDLINK|NON_PRIVATE_REGULAR_FILE/
+        .test(message)
+    ) {
+      throw new Error(
+        "CACHE_LINK_OR_NON_DIRECTORY_REJECTED"
+      );
     }
+
+    if (
+      /ALIAS_REJECTED|PATH_ENTRY_IDENTITY_CHANGED|PATH_ENTRY_CHANGED_DURING_RESOLUTION|OUTPUT_DIRECTORY_CHANGED_DURING_CREATE|OUTPUT_DIRECTORY_RESOLUTION_DRIFT/
+        .test(message)
+    ) {
+      throw new Error(
+        "CACHE_DIRECTORY_ALIAS_REJECTED"
+      );
+    }
+
+    throw error;
   }
-
-  return realpathSync(absolute);
 }
 
 export function allocateLiveRun(
@@ -199,11 +108,16 @@ export function allocateLiveRun(
     requestedRoot ?? DEFAULT_LIVE_ROOT
   );
 
-  const run = mkdtempSync(join(base, "run-"));
+  const run = mkdtempSync(
+    join(base, "run-")
+  );
 
   const actual = checkedLiveDirectory(run);
 
-  if (!within(base, actual) || actual === base) {
+  if (
+    !within(base, actual) ||
+    samePath(base, actual)
+  ) {
     throw new Error("LIVE_CACHE_ISOLATION_FAILED");
   }
 

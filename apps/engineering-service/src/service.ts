@@ -28,9 +28,21 @@ import {
 } from "../../runtime/cache-policy.ts";
 
 import {
+  diagnoseEngine,
   exitCode,
   type EngineeringStatus,
 } from "./evidence.ts";
+
+import {
+  auditWithExternal,
+  createWithExternal,
+
+  type ExternalEngineeringOptions,
+} from "./external-engineering.ts";
+
+import type {
+  PlannerOutcome,
+} from "../../runtime/planner.ts";
 
 import {
   validateLoadEnvelope,
@@ -106,7 +118,10 @@ export interface CommonOptions {
 
 export interface ProjectOptions extends CommonOptions {
   project: string;
+
   envelope?: LoadEnvelope;
+
+  external?: ExternalEngineeringOptions;
 }
 
 export interface RepairOptions extends ProjectOptions {
@@ -123,7 +138,10 @@ export interface MigrationOptions extends RepairOptions {
 
 export interface CreateOptions extends CommonOptions {
   spec: string;
+
   dryRun?: boolean;
+
+  external?: ExternalEngineeringOptions;
 }
 
 export type EngineeringCommand =
@@ -172,6 +190,13 @@ function errorStatus(
   workspace?: ProjectWorkspace
 ): EngineeringStatus {
   const message = errorMessage(error);
+
+  if (
+    /EXTERNAL_OPTIONS_NOT_ALLOWED_ON_INTERNAL_EXECUTOR/
+      .test(message)
+  ) {
+    return "INVALID_REQUEST";
+  }
 
   if (
     workspace?.checkpoints.some(
@@ -284,66 +309,77 @@ export async function doctor(
   try {
     validateOptions(options);
 
-    const adapter =
-      new ScopedLcedaAdapter(options.bin);
+    const adapter = new ScopedLcedaAdapter(
+      options.bin
+    );
 
     const [version, health, mode, sessions] =
       await Promise.all([
         adapter.getVersionBanner(),
+
         adapter.doctor(),
+
         adapter.queryMode(),
+
         adapter.listSessions(),
       ]);
 
     const nodeVersion = process.versions.node;
 
-    const nodeMajor = Number(
-      nodeVersion.split(".")[0]
-    );
+    const entries =
+      sessions.ok &&
+      Array.isArray(sessions.value) &&
+      sessions.value.every(
+        (s) =>
+          s &&
+          typeof s.sessionId === "string" &&
+          s.sessionId.trim().length > 0
+      )
+        ? sessions.value
+        : null;
 
-    const alive = sessions.ok
-      ? sessions.value.filter(
-          (s) =>
-            s.status === "alive" ||
-            s.status === undefined
+    const alive = entries
+      ? entries.filter(
+          (s) => s.status !== "closed"
         )
       : null;
 
-    const userGuiSessions = alive
-      ? alive.filter(
-          (s) => s.origin === "user"
-        ).length
-      : null;
+    const diagnosis = diagnoseEngine({
+      nodeVersion,
 
-    const cliHeadlessSessions = alive
-      ? alive.filter(
-          (s) =>
-            s.origin === "cli" &&
-            s.headless === true
-        ).length
-      : null;
+      editorVersion: version,
 
-    const unknownOriginSessions = alive
-      ? alive.filter(
-          (s) =>
-            s.origin !== "user" &&
-            s.origin !== "cli"
-        ).length
-      : null;
+      runMode: mode.ok
+        ? mode.value.mode
+        : null,
 
-    const ready =
-      nodeMajor >= 24 &&
-      health.ok &&
-      health.value.connected === true &&
-      health.value.versionMatch !== false &&
-      mode.ok &&
-      mode.value.mode === "HALF_OFFLINE" &&
-      sessions.ok;
+      health: health.ok
+        ? health.value
+        : null,
+
+      sessionInventoryMeasured:
+        entries !== null,
+
+      activeSessions:
+        alive?.length ?? null,
+
+      allListedSessionsClosed:
+        entries !== null &&
+        entries.every(
+          (s) => s.status === "closed"
+        ),
+    });
 
     return engineeringResult(
       "doctor",
-      ready ? "READY" : "BLOCKED",
+
+      diagnosis.engineReady
+        ? "READY"
+        : "BLOCKED",
+
       {
+        ...diagnosis,
+
         nodeVersion,
 
         editorVersion: version,
@@ -356,13 +392,33 @@ export async function doctor(
           ? mode.value.mode
           : null,
 
-        activeSessions: alive?.length ?? null,
+        activeSessions:
+          alive?.length ?? null,
 
-        userGuiSessions,
-        cliHeadlessSessions,
-        unknownOriginSessions,
+        userGuiSessions: alive
+          ? alive.filter(
+              (s) => s.origin === "user"
+            ).length
+          : null,
 
-        sessionInventoryMeasured: sessions.ok,
+        cliHeadlessSessions: alive
+          ? alive.filter(
+              (s) =>
+                s.origin === "cli" &&
+                s.headless === true
+            ).length
+          : null,
+
+        unknownOriginSessions: alive
+          ? alive.filter(
+              (s) =>
+                s.origin !== "user" &&
+                s.origin !== "cli"
+            ).length
+          : null,
+
+        sessionInventoryMeasured:
+          entries !== null,
 
         eprj3LocalReady:
           mode.ok &&
@@ -371,17 +427,37 @@ export async function doctor(
             mode.value.mode === "OFFLINE"
           ),
 
-        calibratedEditor:
-          version.includes("4.1.128"),
+        bridgeConnected:
+          health.ok
+            ? health.value.connected
+            : null,
+
+        hardwareRelease: "HOLD",
       }
     );
   } catch (error) {
     return engineeringResult(
       "doctor",
+
       "EXECUTION_FAILED",
+
       {
         nodeVersion: process.versions.node,
+
+        engineReadiness: "UNAVAILABLE",
+
+        engineReady: false,
+
+        calibratedEditor: false,
+
+        reason: "ENGINE_PROBE_FAILED",
+
+        message:
+          "无法执行本地EDA环境探测，请检查编辑器安装及二进制路径。",
+
         error: errorMessage(error),
+
+        hardwareRelease: "HOLD",
       }
     );
   }
@@ -568,6 +644,12 @@ async function existing(
 
   try {
     validateOptions(options);
+
+    assert(
+      options.external === undefined,
+
+      "EXTERNAL_OPTIONS_NOT_ALLOWED_ON_INTERNAL_EXECUTOR"
+    );
 
     assert(
       typeof options.project === "string" &&
@@ -1259,6 +1341,9 @@ async function existing(
         workspaceState:
           workspace?.state ?? null,
 
+        workspaceRecoveryMethod:
+          workspace?.recoveryMethod ?? null,
+
         originalTreeSha256:
           workspace?.originalTreeSha256 ?? null,
 
@@ -1304,7 +1389,32 @@ async function existing(
 export function audit(
   options: ProjectOptions
 ): Promise<EngineeringResult> {
-  return existing("audit", options);
+  if (options.external === undefined) {
+    return existing("audit", options);
+  }
+
+  const {
+    external: _external,
+    ...local
+  } = options;
+
+  return auditWithExternal(
+    options,
+
+    () => existing(
+      "audit",
+
+      {
+        ...local,
+
+        llm: "off",
+
+        criticB: undefined,
+
+        cacheDir: undefined,
+      }
+    )
+  );
 }
 
 export function verify(
@@ -1332,6 +1442,12 @@ export async function planCreation(
   options: CreateOptions
 ) {
   validateOptions(options);
+
+  assert(
+    options.external === undefined,
+
+    "USE_APPROVED_EXTERNAL_CREATE_ENTRYPOINT"
+  );
 
   assert(
     typeof options.spec === "string" &&
@@ -1364,8 +1480,10 @@ export async function planCreation(
   return outcome;
 }
 
-export async function create(
-  options: CreateOptions
+async function createCore(
+  options: CreateOptions,
+
+  suppliedOutcome?: PlannerOutcome
 ): Promise<EngineeringResult> {
   const journal = newSynthesisJournal();
 
@@ -1393,7 +1511,10 @@ export async function create(
       context.admitted
     );
 
-    if (mode === "off") {
+    if (
+      mode === "off" &&
+      suppliedOutcome === undefined
+    ) {
       return engineeringResult(
         "create",
         "LLM_REQUIRED",
@@ -1437,7 +1558,9 @@ export async function create(
       );
     }
 
-    const outcome = await planCreation(options);
+    const outcome =
+      suppliedOutcome ??
+      await planCreation(options);
 
     const base = {
       locks: outcome.locks,
@@ -1669,6 +1792,38 @@ export async function create(
       }
     );
   }
+}
+
+export async function create(
+  options: CreateOptions
+): Promise<EngineeringResult> {
+  if (options.external === undefined) {
+    return createCore(options);
+  }
+
+  const {
+    external: _external,
+    ...local
+  } = options;
+
+  return createWithExternal(
+    options,
+
+    (outcome) =>
+      createCore(
+        {
+          ...local,
+
+          llm: "off",
+
+          criticB: undefined,
+
+          cacheDir: undefined,
+        },
+
+        outcome
+      )
+  );
 }
 
 export const engineeringService = Object.freeze({

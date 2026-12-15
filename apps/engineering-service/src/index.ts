@@ -26,3 +26,11 @@ export {
 
   type SynthesisJournal,
 } from "./synthesis.ts";
+
+export type {
+  ExternalEngineeringOptions,
+} from "./external-engineering.ts";
+
+export type {
+  ProductExternalPreview,
+} from "./external-approval.ts";
