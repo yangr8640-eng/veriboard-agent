@@ -1,0 +1,89 @@
+name: VeriBoard P0-4B External Applicability
+
+on:
+  push:
+    branches:
+      - main
+
+  pull_request:
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: p0-4b-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline:
+    name: P0-4B offline (${{ matrix.os }})
+
+    runs-on: ${{ matrix.os }}
+
+    timeout-minutes: 20
+
+    strategy:
+      fail-fast: false
+
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+
+    env:
+      CI: "true"
+
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: "false"
+
+      GIT_TERMINAL_PROMPT: "0"
+
+      VB_P04B_PROTOCOL_COMMIT: "75e8dc2ee49f7e59df6c886ceb6101460633520a"
+
+      VB_P04B_REGISTRATION_SHA256: "152127bb993111dde3fe98ab18cf35b2b2015fdbf158f9a930d20d25d484bcaa"
+
+    steps:
+      - name: Checkout complete Git history
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Show runtime
+        run: node --version
+
+      - name: Verify historical frozen boundaries
+        run: node scripts/p0-3/run.ts freeze
+
+      - name: Verify registration and product history
+        run: node scripts/p0-4b/run.ts freeze
+
+      - name: Check Studio frontend syntax
+        run: node --check apps/studio/public/app.js
+
+      - name: Run 254 P0-4B offline checks
+        run: node scripts/p0-4b/run.ts offline
+
+      - name: Verify public evidence and acceptance document
+        run: node scripts/p0-4b/run.ts published
+
+      - name: Verify product entrypoints
+        run: node scripts/p0-2/run.ts entrypoints
+
+      - name: Check evidence privacy and submission scope
+        run: node scripts/p0-4b/run.ts privacy
+
+      - name: Recheck frozen boundaries
+        run: node scripts/p0-4b/run.ts freeze
+
+      - name: Ensure tracked workspace remains clean
+        run: git diff --exit-code -- .
