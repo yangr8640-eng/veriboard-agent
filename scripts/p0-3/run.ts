@@ -7,6 +7,18 @@ import {
 } from "node:child_process";
 
 import {
+  lstatSync,
+} from "node:fs";
+
+import {
+  resolve,
+} from "node:path";
+
+import {
+  HOLDOUT_PIN,
+} from "../p0-1/verify-pins.ts";
+
+import {
   ROOT,
   isEntry,
 } from "../p0-1/common.ts";
@@ -199,10 +211,97 @@ function verifyStudioCases(
   }
 }
 
+/**
+ * A26 留出缓存分发状态检查。
+ *
+ * 内容摘要、录制文件数量及封存锁内容由
+ * verifyFrozenBoundary() 下游的 P0-1 verifyPins()
+ * 统一校验。
+ *
+ * 本函数额外核对物理存在状态与已验证的计数，
+ * 防止将残缺归档、目录链接或错误计数解释为合法缺席。
+ *
+ * 合法状态仅有两种：
+ *
+ *   - 目录与封存锁同时缺席，计数为 0。
+ *   - 目录与封存锁同时存在，计数为 11。
+ *
+ * 测试可指定独立临时目录，不接触真实 fixtures。
+ */
+export function assertP03HoldoutLayout(
+  count: number,
+
+  directory: string = resolve(
+    ROOT,
+
+    HOLDOUT_PIN.path
+  )
+): void {
+  const cache = lstatSync(
+    directory,
+
+    {
+      throwIfNoEntry: false,
+    }
+  );
+
+  const seal = lstatSync(
+    directory + ".sha256",
+
+    {
+      throwIfNoEntry: false,
+    }
+  );
+
+  if (
+    cache === undefined &&
+    seal === undefined
+  ) {
+    assert.equal(
+      count,
+
+      0,
+
+      "A26_HOLDOUT_CACHE_COUNT_CHANGED"
+    );
+
+    return;
+  }
+
+  assert(
+    cache !== undefined &&
+      seal !== undefined,
+
+    "PARTIAL_HOLDOUT_CACHE"
+  );
+
+  assert(
+    cache.isDirectory() &&
+      !cache.isSymbolicLink() &&
+      seal.isFile() &&
+      !seal.isSymbolicLink(),
+
+    "A26_HOLDOUT_CACHE_LAYOUT_INVALID"
+  );
+
+  assert.equal(
+    count,
+
+    11,
+
+    "A26_HOLDOUT_CACHE_COUNT_CHANGED"
+  );
+}
+
 function frozen() {
+  // 必须先完成原有全部冻结资产校验。
   const boundary = verifyFrozenBoundary();
 
-  assert.equal(boundary.verified, true);
+  assert.equal(
+    boundary.verified,
+
+    true
+  );
 
   assert.equal(
     boundary.publicCacheCount,
@@ -212,12 +311,8 @@ function frozen() {
     "A26_PUBLIC_CACHE_COUNT_CHANGED"
   );
 
-  assert.equal(
-    boundary.holdoutCacheCount,
-
-    11,
-
-    "A26_HOLDOUT_CACHE_COUNT_CHANGED"
+  assertP03HoldoutLayout(
+    boundary.holdoutCacheCount
   );
 
   assert.equal(

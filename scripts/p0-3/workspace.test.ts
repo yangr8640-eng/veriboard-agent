@@ -72,6 +72,10 @@ import {
   temporaryDirectory,
 } from "./helpers.ts";
 
+import {
+  assertP03HoldoutLayout,
+} from "./run.ts";
+
 function fakeAdapter(
   closeConfirmed = true
 ): ScopedLcedaAdapter {
@@ -283,6 +287,232 @@ test("A03 冻结路径、目录链接和硬链接拒绝", () => {
   const temp = temporaryDirectory();
 
   try {
+    // A26 留出缓存分发状态回归。
+    // 以下仅测试物理状态与计数的一致性。
+    // 真实缓存内容继续由 P0-1 verifyPin 校验。
+    {
+      const directory = join(
+        temp.root,
+
+        "holdout-v1"
+      );
+
+      const seal = directory + ".sha256";
+
+      // 1. 干净克隆，目录与封存锁同步缺席。
+      assert.doesNotThrow(
+        () => assertP03HoldoutLayout(
+          0,
+
+          directory
+        )
+      );
+
+      // 2. 物理缺席时不得虚报任何其他计数。
+      for (const count of [
+        -1,
+        1,
+        10,
+        11,
+        12,
+        10.5,
+        Number.NaN,
+        Number.POSITIVE_INFINITY,
+      ]) {
+        assert.throws(
+          () => assertP03HoldoutLayout(
+            count,
+
+            directory
+          ),
+
+          /A26_HOLDOUT_CACHE_COUNT_CHANGED/
+        );
+      }
+
+      // 3. 仅存在目录，封存锁缺失。
+      mkdirSync(directory);
+
+      for (const count of [0, 11]) {
+        assert.throws(
+          () => assertP03HoldoutLayout(
+            count,
+
+            directory
+          ),
+
+          /PARTIAL_HOLDOUT_CACHE/
+        );
+      }
+
+      // 4. 仅存在封存锁，缓存目录缺失。
+      const sealOnly = join(
+        temp.root,
+
+        "holdout-seal-only"
+      );
+
+      writeFileSync(
+        sealOnly + ".sha256",
+
+        "layout-test-only\n",
+
+        {
+          flag: "wx",
+        }
+      );
+
+      for (const count of [0, 11]) {
+        assert.throws(
+          () => assertP03HoldoutLayout(
+            count,
+
+            sealOnly
+          ),
+
+          /PARTIAL_HOLDOUT_CACHE/
+        );
+      }
+
+      // 5. 目录与普通封存锁同时存在。
+      // 此处仅构造布局测试替身，不构造真实封存证据。
+      writeFileSync(
+        seal,
+
+        "layout-test-only\n",
+
+        {
+          flag: "wx",
+        }
+      );
+
+      assert.doesNotThrow(
+        () => assertP03HoldoutLayout(
+          11,
+
+          directory
+        )
+      );
+
+      // 6. 物理存在时严禁降级为 0 或其他计数。
+      for (const count of [
+        -1,
+        0,
+        1,
+        9,
+        10,
+        12,
+        11.5,
+        Number.NaN,
+        Number.POSITIVE_INFINITY,
+      ]) {
+        assert.throws(
+          () => assertP03HoldoutLayout(
+            count,
+
+            directory
+          ),
+
+          /A26_HOLDOUT_CACHE_COUNT_CHANGED/
+        );
+      }
+
+      // 7. 缓存目录位置被普通文件占用。
+      const wrongDirectory = join(
+        temp.root,
+
+        "holdout-wrong-directory"
+      );
+
+      writeFileSync(
+        wrongDirectory,
+
+        "invalid-directory",
+
+        {
+          flag: "wx",
+        }
+      );
+
+      writeFileSync(
+        wrongDirectory + ".sha256",
+
+        "layout-test-only\n",
+
+        {
+          flag: "wx",
+        }
+      );
+
+      assert.throws(
+        () => assertP03HoldoutLayout(
+          11,
+
+          wrongDirectory
+        ),
+
+        /A26_HOLDOUT_CACHE_LAYOUT_INVALID/
+      );
+
+      // 8. 封存锁位置被目录占用。
+      const wrongSeal = join(
+        temp.root,
+
+        "holdout-wrong-seal"
+      );
+
+      mkdirSync(wrongSeal);
+
+      mkdirSync(wrongSeal + ".sha256");
+
+      assert.throws(
+        () => assertP03HoldoutLayout(
+          11,
+
+          wrongSeal
+        ),
+
+        /A26_HOLDOUT_CACHE_LAYOUT_INVALID/
+      );
+
+      // 9. 不允许使用目录链接或 Windows Junction。
+      const linkedDirectory = join(
+        temp.root,
+
+        "holdout-linked-directory"
+      );
+
+      symlinkSync(
+        directory,
+
+        linkedDirectory,
+
+        process.platform === "win32"
+          ? "junction"
+          : "dir"
+      );
+
+      writeFileSync(
+        linkedDirectory + ".sha256",
+
+        "layout-test-only\n",
+
+        {
+          flag: "wx",
+        }
+      );
+
+      assert.throws(
+        () => assertP03HoldoutLayout(
+          11,
+
+          linkedDirectory
+        ),
+
+        /A26_HOLDOUT_CACHE_LAYOUT_INVALID/
+      );
+    }
+
     const actual = join(temp.root, "actual");
 
     mkdirSync(actual);
