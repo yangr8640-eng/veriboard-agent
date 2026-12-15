@@ -646,6 +646,110 @@ export function printProductResult(
     }
   }
 
+  if (typeof result.readClass === "string") {
+    console.log(
+      `Read class        ${result.readClass}`
+    );
+  }
+
+  if (typeof result.denialStage === "string") {
+    console.log(
+      `Denial stage      ${result.denialStage}`
+    );
+  }
+
+  const structural = result.structuralDiagnostic as
+    | {
+        code: string;
+
+        relativePath: string | null;
+
+        line: number | null;
+
+        missingCount: number | null;
+      }
+
+    | null
+    | undefined;
+
+  if (structural) {
+    console.log(
+      `Input diagnosis   ${structural.code}`
+    );
+
+    if (structural.relativePath !== null) {
+      console.log(
+        `  File            ${structural.relativePath}`
+      );
+    }
+
+    if (structural.line !== null) {
+      console.log(
+        `  Line            ${structural.line}`
+      );
+    }
+
+    if (structural.missingCount !== null) {
+      console.log(
+        `  Missing docs    ${structural.missingCount}`
+      );
+    }
+  }
+
+  const coverage = result.measurement as
+    | {
+        declaredPageCount: number;
+
+        activePageCount: number;
+
+        sampledPageCount: number;
+
+        omittedActivePageCount: number;
+
+        sampledProject: boolean;
+      }
+
+    | null
+    | undefined;
+
+  if (coverage) {
+    console.log(
+      `SCH pages         ` +
+
+      `${coverage.activePageCount} active / ` +
+
+      `${coverage.declaredPageCount} declared`
+    );
+
+    console.log(
+      `SCH components    ` +
+
+      `${coverage.sampledPageCount} sampled pages / ` +
+
+      `${coverage.omittedActivePageCount} omitted`
+    );
+
+    if (coverage.sampledProject) {
+      console.log(
+        "WARNING           元件清点仅覆盖抽样页。"
+      );
+    }
+  }
+
+  const scratch = result.scratch as
+    | {
+        disposition: string;
+      }
+
+    | null
+    | undefined;
+
+  if (scratch) {
+    console.log(
+      `Read copy         ${scratch.disposition}`
+    );
+  }
+
   const native = result.native as {
     schDrc: {
       state: string;
@@ -679,6 +783,69 @@ export function printProductResult(
         )
       );
     }
+  }
+
+  if (
+    result.evidenceScope ===
+      "ISOLATED_DIAGNOSTIC_READ"
+  ) {
+    type Metric = {
+      state: string;
+      value: number | null;
+    };
+
+    const docs = result.perDocument as
+      | {
+          sch: Array<{
+            uuid: string;
+
+            drc: Metric;
+          }>;
+
+          pcb: Array<{
+            uuid: string;
+
+            drc: Metric;
+
+            ratlines: Metric;
+          }>;
+        }
+
+      | undefined;
+
+    const show = (
+      value: Metric
+    ): string =>
+      value.state === "MEASURED" &&
+      value.value !== null
+
+        ? String(value.value)
+
+        : value.state;
+
+    for (const row of docs?.sch ?? []) {
+      console.log(
+        `  SCH ${row.uuid}  DRC=${show(row.drc)}`
+      );
+    }
+
+    for (const row of docs?.pcb ?? []) {
+      console.log(
+        `  PCB ${row.uuid}  ` +
+
+        `DRC=${show(row.drc)}  ` +
+
+        `Ratlines=${show(row.ratlines)}`
+      );
+    }
+
+    console.log(
+      "Scope             只读诊断，未证明完整物理绑定。"
+    );
+
+    console.log(
+      "Hardware release  HOLD"
+    );
   }
 
   const plan = result.plan as {
@@ -861,7 +1028,7 @@ export function productHelp(): string {
     "repair --project path [--dry-run] [--select opId,...]",
     "repair --project path --apply --plan-sha256 hash",
     "",
-    "migrate --project path --envelope file.json",
+    "migrate --project path [--envelope file.json]",
     "        [--batch N] [--out-of-stock Cxxxx,...]",
     "        [--select opId,...] [--dry-run]",
     "        [--apply --plan-sha256 hash]",
@@ -869,6 +1036,10 @@ export function productHelp(): string {
     "bench B01|B02|B03|all [--llm off|replay|live]",
     "",
     "repair/migrate 默认只预演，apply 仅写隔离副本。",
+    "修改请求先核验工程支持域，超域工程拒绝自动写入。",
+    "迁移进入实际规划前必须提供与源工程绑定的电气负载约束。",
+    "多页工程可能采用确定性元件抽样，原生 DRC 按原理图报告。",
+    "缺失 PCB 或未完成的检查保持 UNMEASURED，禁止解释为零。",
     "迁移报价采用受控目录快照，不代表实时采购报价。",
     "",
     "外部模型仅支持 create、audit，默认仅预览。",

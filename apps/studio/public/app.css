@@ -669,7 +669,7 @@ main {
 .board-art {
   position: absolute;
   width: 130px;
-  max-width:  fiftypercent;
+  max-width: 50%;
   height: 100px;
   right: -12px;
   bottom: -10px;
@@ -1272,5 +1272,125 @@ footer {
   *::after {
     transition: none !important;
     animation: none !important;
+  }
+}
+
+/* Read-only engineering applicability */
+
+.diagnostic-panel {
+  border-left: 4px solid #b57522;
+}
+
+.diagnostic-panel .diagnostic-summary {
+  display: grid;
+  grid-template-columns:
+    repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  gap: 11px;
+}
+
+.diagnostic-panel .document-id {
+  display: block;
+  font-family: var(--mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.diagnostic-panel .document-scope {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.diagnostic-panel .document-value {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 42px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.diagnostic-panel .evidence-note {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.75;
+}
+
+.diagnostic-panel .scope-warning {
+  border: 1px solid #ebcb92;
+  background: #fff6e6;
+  color: #744309;
+  border-radius: 8px;
+  padding: 13px 15px;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.diagnostic-panel .physical-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.diagnostic-panel .physical-summary h3 {
+  margin-top: 4px;
+}
+
+.diagnostic-panel .scroll {
+  min-width: 0;
+}
+
+.diagnostic-panel table {
+  min-width: 590px;
+}
+
+.diagnostic-panel .metric strong {
+  font-size: 17px;
+}
+
+.diagnostic-panel .evidence-groups {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.diagnostic-panel .evidence-groups details {
+  margin-top: 0;
+}
+
+.diagnostic-panel .diagnostic-boundary {
+  background: #f2f6f8;
+  border-radius: 8px;
+  padding: 13px 15px;
+  color: #385467;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+#audit-source[data-review-state="DIAGNOSTIC"],
+#audit-source[data-review-state="INELIGIBLE"] {
+  color: var(--warn);
+}
+
+#audit-source[data-review-state="AVAILABLE"] {
+  color: var(--accent-dark);
+}
+
+@media (max-width: 540px) {
+  .diagnostic-panel .diagnostic-summary {
+    grid-template-columns:
+      repeat(2, minmax(0, 1fr));
+  }
+
+  .diagnostic-panel .metric strong {
+    font-size: 15px;
+  }
+
+  .diagnostic-panel .scope-warning {
+    padding: 11px 12px;
   }
 }

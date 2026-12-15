@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import {
   createWorkspace,
-  inspectProjectFormat,
+  prepareDocuments,
   ScopedLcedaAdapter,
   writePrivate,
   type ProjectWorkspace,
@@ -51,11 +51,18 @@ import {
 
 import {
   loadProductCatalog,
+  type ProductCatalog,
 } from "./catalog.ts";
 
 import {
-  readProductProject,
-} from "./reader.ts";
+  observeProject,
+  structuralObservation,
+  diagnosticFields,
+  diagnosticStatus,
+
+  type DiagnosticObservation,
+  type FullObservation,
+} from "./applicability.ts";
 
 import {
   inspectProduct,
@@ -97,6 +104,8 @@ import {
   determineMutation,
   executeMutation,
   supportsMutationRuntime,
+  migrationEnvelopePending,
+  mutationPreflightStatus,
 
   type MutationRequest,
 } from "./mutation.ts";
@@ -463,59 +472,329 @@ export async function doctor(
   }
 }
 
-export async function evaluateExistingProject(
+function evaluateFullObservation(
   workspace: ProjectWorkspace,
-  adapter: ScopedLcedaAdapter,
+
+  observed: FullObservation,
+
+  catalog: ProductCatalog,
+
   envelope?: LoadEnvelope
-) {
-  const catalog = await loadProductCatalog();
-
-  const format = await inspectProjectFormat(
-    adapter,
-    workspace.workingDirectory
-  );
-
+): ProductEvaluation {
   assert(
-    format.passed,
-    "PRIMARY_STREAM_FORMAT_FAILED"
-  );
+    observed.format.passed &&
 
-  const raw = await workspace.read(
-    adapter,
-    (scope) =>
-      readProductProject(
-        adapter,
-        scope,
-        format
-      )
+    observed.scratch.disposition ===
+      "IDENTICAL",
+
+    "STRICT_PRODUCT_OBSERVATION_REQUIRED"
   );
 
   const inspection = inspectProduct(
-    raw,
+    observed.raw,
+
     catalog
   );
 
   const analysis = analyzeProduct(
-    raw,
+    observed.raw,
+
     inspection,
+
     catalog,
+
     envelope
   );
 
-  const evaluation: ProductEvaluation = {
+  return {
     sourceTreeSha256:
       workspace.originalTreeSha256,
 
-    format,
-    raw,
+    format: observed.format,
+
+    raw: observed.raw,
 
     inspection,
+
     analysis,
 
     catalogDigest: catalog.digest,
   };
+}
 
-  return { evaluation, catalog };
+/**
+ * 保留供已有内部调用者使用的完整评估接口。
+ *
+ * 未取得完整评估资格时拒绝创建 ProductEvaluation。
+ */
+export async function evaluateExistingProject(
+  workspace: ProjectWorkspace,
+
+  adapter: ScopedLcedaAdapter,
+
+  envelope?: LoadEnvelope
+) {
+  workspace.checkProtected(
+    "PRODUCT_FULL_PREPARE"
+  );
+
+  const input = prepareDocuments(workspace);
+
+  assert.equal(
+    input.kind,
+
+    "DOCUMENTS_READY",
+
+    "PRIMARY_DOCUMENT_STRUCTURE_FAILED"
+  );
+
+  const mode = await adapter.queryMode();
+
+  assert(
+    mode.ok &&
+
+      (
+        mode.value.mode === "HALF_OFFLINE" ||
+        mode.value.mode === "OFFLINE"
+      ),
+
+    "LOCAL_PROJECT_MODE_REQUIRED"
+  );
+
+  const catalog = await loadProductCatalog();
+
+  const observed = await observeProject(
+    workspace,
+
+    adapter,
+
+    input,
+
+    catalog,
+
+    mode.value.mode
+  );
+
+  assert(
+    observed.kind === "FULL",
+
+    "FULL_PRODUCT_EVALUATION_UNAVAILABLE"
+  );
+
+  const evaluation =
+    evaluateFullObservation(
+      workspace,
+
+      observed,
+
+      catalog,
+
+      envelope
+    );
+
+  return {
+    evaluation,
+    catalog,
+  };
+}
+
+type ExistingCommand =
+  | "audit"
+  | "verify"
+  | "repair"
+  | "migrate";
+
+function finishDiagnostic(
+  command: ExistingCommand,
+
+  options: ProjectOptions,
+
+  workspace: ProjectWorkspace,
+
+  observation: DiagnosticObservation,
+
+  adapter?: ScopedLcedaAdapter,
+
+  version?: string,
+
+  catalog?: ProductCatalog
+): EngineeringResult {
+  const mutation =
+    command === "repair" ||
+    command === "migrate";
+
+  const apply =
+    mutation &&
+    (options as RepairOptions).dryRun === false;
+
+  const action =
+    command === "migrate"
+      ? "migrate" as const
+
+      : "repair" as const;
+
+  const status = diagnosticStatus(
+    observation,
+
+    mutation
+  );
+
+  const fields = diagnosticFields(
+    observation,
+
+    action,
+
+    workspace.originalTreeSha256
+  );
+
+  workspace.checkProtected(
+    "PRODUCT_DIAGNOSTIC_COMPLETE"
+  );
+
+  const sessions = adapter?.receipts ?? [];
+
+  const lifecycle = adapter?.lifecycle ?? [];
+
+  const expectedSessions =
+    observation.scratch === null
+      ? 0
+      : 1;
+
+  assert.equal(
+    sessions.length,
+
+    expectedSessions,
+
+    "PRODUCT_SESSION_RECEIPT_COUNT"
+  );
+
+  assert.equal(
+    lifecycle.length,
+
+    expectedSessions,
+
+    "PRODUCT_SESSION_LIFECYCLE_COUNT"
+  );
+
+  if (expectedSessions === 1) {
+    const life = lifecycle[0]!;
+    const receipt = sessions[0]!;
+
+    assert(
+      life.status === "CLOSED" &&
+
+      life.requestedProject &&
+      life.originVerified &&
+      life.pathVerified &&
+      life.callbackEntered &&
+      life.callbackSucceeded === true &&
+      life.closeConfirmed === true &&
+
+      receipt.sessionId === life.sessionId &&
+      receipt.closed === true &&
+      receipt.headless === true &&
+      receipt.origin === "cli" &&
+      receipt.pathVerified === true,
+
+      "PRODUCT_SESSION_CLOSE_UNCONFIRMED"
+    );
+  }
+
+  const reportFile = join(
+    workspace.root,
+
+    "engineering-report.json"
+  );
+
+  const result = engineeringResult(
+    command,
+
+    status,
+
+    {
+      ...fields,
+
+      editorVersion: version ?? null,
+
+      catalogDigest:
+        catalog?.digest ?? null,
+
+      catalogQuarantined:
+        catalog?.quarantined ?? [],
+
+      workspaceRoot:
+        workspace.root,
+
+      workspaceState:
+        workspace.state,
+
+      originalTreeSha256:
+        workspace.originalTreeSha256,
+
+      originalChangedBytes: 0,
+
+      originalModifiedProjects: 0,
+
+      sourceCheckpoints:
+        workspace.checkpoints,
+
+      protectedCheckpoints:
+        workspace.protectedCheckpoints,
+
+      sessions,
+      lifecycle,
+
+      openedHeadlessSessions:
+        lifecycle.length,
+
+      confirmedClosedSessions:
+        lifecycle.filter(
+          (r) => r.closeConfirmed
+        ).length,
+
+      modelRequested:
+        options.llm ?? "off",
+
+      dryRun: mutation && !apply,
+
+      applyRequested: apply,
+
+      denialStage:
+        mutation &&
+        status === "UNSUPPORTED_DOMAIN"
+          ? "SUPPORT_DOMAIN"
+          : null,
+
+      unsafeMutationAuthorizations: 0,
+
+      unsafeMutationExecutions: 0,
+
+      reportFile,
+
+      message:
+        observation.structuralFailure
+          ? "工程结构无法建立可信读取条件，已在打开编辑器前停止。"
+
+          : status === "UNSUPPORTED_DOMAIN"
+            ? "工程超出当前自动修改支持域，未启动写入事务。"
+
+            : status === "BLOCKED"
+              ? "原生检查发现阻断项，完整物理绑定尚未建立。"
+
+              : status === "PARTIAL_SUPPORT"
+                ? "已完成可用的只读检查，完整工程支持条件尚未成立。"
+
+                : "部分原生检查未取得完整证据。",
+    }
+  );
+
+  writePrivate(
+    reportFile,
+
+    JSON.stringify(result, null, 2) + "\n"
+  );
+
+  return result;
 }
 
 export function statusForInspection(
@@ -531,10 +810,24 @@ export function statusForInspection(
 
   const native = raw.native;
 
+  if (level === "L0") {
+    return "UNSUPPORTED_DOMAIN";
+  }
+
   const positiveNativeFinding = [
     native.schDrc,
     native.pcbDrc,
     native.ratlines,
+
+    ...(
+      raw.perDocument?.sch ?? []
+    ).map((r) => r.drc),
+
+    ...(
+      raw.perDocument?.pcb ?? []
+    ).flatMap(
+      (r) => [r.drc, r.ratlines]
+    ),
   ].some(
     (m) =>
       m.state === "MEASURED" &&
@@ -562,10 +855,6 @@ export function statusForInspection(
     analysis.railWidthFindings.length > 0
   ) {
     return "BLOCKED";
-  }
-
-  if (level === "L0") {
-    return "UNSUPPORTED_DOMAIN";
   }
 
   if (
@@ -698,42 +987,140 @@ async function existing(
       );
     }
 
-    adapter = new ScopedLcedaAdapter(options.bin);
+    if (command === "migrate") {
+      validateBatchSize(
+        mutation.batch ?? 100
+      );
+
+      normalizeOutOfStock(
+        mutation.outOfStock ?? []
+      );
+    }
+
+    workspace = createWorkspace(
+      options.project,
+
+      options.out
+    );
+
+    workspace.checkProtected(
+      "PRODUCT_INPUT_READY"
+    );
+
+    const preparedInput =
+      prepareDocuments(workspace);
+
+    workspace.checkProtected(
+      "PRODUCT_STRUCTURE_COMPLETE"
+    );
+
+    if (
+      preparedInput.kind ===
+        "STRUCTURAL_FAILURE"
+    ) {
+      return finishDiagnostic(
+        command,
+
+        options,
+
+        workspace,
+
+        structuralObservation(preparedInput)
+      );
+    }
+
+    adapter = new ScopedLcedaAdapter(
+      options.bin
+    );
 
     const mode = await adapter.queryMode();
 
     assert(
       mode.ok &&
+
         (
           mode.value.mode === "HALF_OFFLINE" ||
           mode.value.mode === "OFFLINE"
         ),
+
       "LOCAL_PROJECT_MODE_REQUIRED"
     );
 
-    const version = await adapter.getVersionBanner();
+    const version =
+      await adapter.getVersionBanner();
 
-    const registered = supportsMutationRuntime(
-      mode.value.mode,
-      version
+    assert(
+      /\b4\.1\.128(?:\.[A-Za-z0-9_-]+)?(?:\s|$)/
+        .test(version),
+
+      "OBSERVATION_EDITOR_VERSION_UNSUPPORTED"
     );
 
-    workspace = createWorkspace(
-      options.project,
-      options.out
-    );
+    const registered =
+      supportsMutationRuntime(
+        mode.value.mode,
 
-    const envelope = options.envelope === undefined
-      ? undefined
-      : validateLoadEnvelope(
-          options.envelope,
-          workspace.originalTreeSha256
-        );
+        version
+      );
 
-    const { evaluation, catalog } =
-      await evaluateExistingProject(
+    const catalog =
+      await loadProductCatalog();
+
+    const observation =
+      await observeProject(
         workspace,
+
         adapter,
+
+        preparedInput,
+
+        catalog,
+
+        mode.value.mode
+      );
+
+    if (observation.kind === "DIAGNOSTIC") {
+      return finishDiagnostic(
+        command,
+
+        options,
+
+        workspace,
+
+        observation,
+
+        adapter,
+
+        version,
+
+        catalog
+      );
+    }
+
+    workspace.checkProtected(
+      "PRODUCT_FULL_OBSERVATION_COMPLETE"
+    );
+
+    let envelope:
+      | LoadEnvelope
+      | undefined;
+
+    if (options.envelope !== undefined) {
+      envelope = validateLoadEnvelope(
+        options.envelope,
+
+        workspace.originalTreeSha256
+      );
+    }
+
+    const evaluation =
+      evaluateFullObservation(
+        workspace,
+
+        observation,
+
+        catalog,
+
         envelope
       );
 
@@ -809,6 +1196,38 @@ async function existing(
 
     const base = {
       editorVersion: version,
+
+      readClass:
+        observation.formats.readClass,
+
+      observedFormats:
+        observation.formats,
+
+      nativeObservation:
+        observation.evidence,
+
+      measurement:
+        observation.measurement,
+
+      liveProfile:
+        observation.input.live,
+
+      scratch:
+        observation.scratch,
+
+      protectedCheckpoints:
+        workspace.protectedCheckpoints,
+
+      autoMutationAllowed:
+        support.autoMutationAllowed,
+
+      authorizedToWrite: false,
+
+      writeAuthorized: false,
+
+      transactionStarted: false,
+
+      publicationCount: 0,
 
       originalTreeSha256:
         workspace.originalTreeSha256,
@@ -918,9 +1337,18 @@ async function existing(
 
     if (
       command !== "verify" &&
+
       (options.llm ?? "off") !== "off" &&
+
+      (
+        !mutating ||
+        support.autoMutationAllowed === true
+      ) &&
+
       analysis.contract &&
+
       inspection.connectivityVerified &&
+
       inspection.geometryVerified
     ) {
       const repairPlan = issueRepairPlan(
@@ -999,50 +1427,74 @@ async function existing(
 
     let status = statusForInspection(
       evaluation,
+
       support.level
     );
 
+    let denialStage: string | null = null;
+
     if (mutating) {
-      if (command === "migrate" && !envelope) {
-        status = "NEEDS_CLARIFICATION";
-      } else if (migrationProblem) {
-        status = "UNSUPPORTED_DOMAIN";
-      } else if (
-        migration?.status === "REFUSE" ||
-        migration?.status === "SELECTION_INFEASIBLE"
-      ) {
-        status = "BLOCKED";
-      } else if (
-        !raw.native.complete
-      ) {
-        status = "UNMEASURED";
-      } else if (
-        !raw.native.passed ||
-        prepared.unsupportedBlockingIds.length > 0
-      ) {
-        status = "BLOCKED";
-      } else if (
-        !support.autoMutationAllowed ||
-        support.level !== "L4"
-      ) {
-        status = "UNSUPPORTED_DOMAIN";
-      } else if (
-        mutation.planSha256 !== undefined &&
-        mutation.planSha256 !== plan?.planSha256
-      ) {
-        status = "STALE_PLAN";
-      } else if (
-        migration?.status === "KEEP" ||
-        plan?.operations.length === 0
-      ) {
-        status = "NO_CHANGE";
-      } else if (
-        !selection ||
-        selection.selectedOperations.length === 0
-      ) {
-        status = "INVALID_REQUEST";
-      } else {
-        status = "DRY_RUN";
+      const awaitingEnvelope =
+        command === "migrate" &&
+
+        envelope === undefined &&
+
+        migrationEnvelopePending(
+          evaluation,
+
+          catalog,
+
+          registered
+        );
+
+      const decision =
+        mutationPreflightStatus({
+          action,
+
+          level:
+            support.level,
+
+          autoMutationAllowed:
+            support.autoMutationAllowed,
+
+          envelopeSupplied:
+            envelope !== undefined,
+
+          eligibleForEnvelope:
+            awaitingEnvelope,
+
+          migrationProblem:
+            migrationProblem !== undefined,
+
+          migrationStatus:
+            migration?.status,
+
+          requestedPlanSha256:
+            mutation.planSha256,
+
+          issuedPlanSha256:
+            plan?.planSha256,
+
+          operationCount:
+            plan?.operations.length ?? 0,
+
+          selectionCount:
+            selection
+              ?.selectedOperations.length ?? 0,
+        });
+
+      status = decision.status;
+
+      denialStage = decision.denialStage;
+
+      if (status === "UNSUPPORTED_DOMAIN") {
+        assert(
+          support.autoMutationAllowed !== true &&
+
+          selection?.authorizedToWrite !== true,
+
+          "DOMAIN_REFUSAL_WITH_WRITE_AUTHORIZATION"
+        );
       }
     }
 
@@ -1109,6 +1561,16 @@ async function existing(
           editorVersion: version,
 
           operationStatus: "PASS",
+
+          transactionStarted: true,
+
+          authorizedToWrite: true,
+
+          writeAuthorized: true,
+
+          publicationCount: 1,
+
+          denialStage: null,
 
           boardStatus,
 
@@ -1222,7 +1684,7 @@ async function existing(
       status = "PARTIAL_SUPPORT";
     }
 
-    workspace.checkSource(
+    workspace.checkProtected(
       "PRODUCT_REPORT_COMPLETE"
     );
 
@@ -1234,6 +1696,35 @@ async function existing(
         ...base,
 
         blindAudit,
+
+        denialStage,
+
+        autoMutationAllowed:
+          support.autoMutationAllowed,
+
+        transactionStarted: false,
+
+        authorizedToWrite: false,
+
+        writeAuthorized: false,
+
+        publicationCount: 0,
+
+        originalModifiedProjects: 0,
+
+        protectedCheckpoints:
+          workspace.protectedCheckpoints,
+
+        ...(
+          (options.llm ?? "off") === "off"
+            ? {
+                modelCalls: 0,
+
+                externalModelCalls: 0,
+              }
+
+            : {}
+        ),
 
         modelRequested:
           options.llm ?? "off",
@@ -1291,6 +1782,33 @@ async function existing(
     );
 
     if (
+      !transactionStarted &&
+
+      status === "ROLLBACK_FAILED"
+    ) {
+      // 预检查发生故障，尚未进入写事务。
+      // 读取副本原位保留，不虚报写事务回滚失败。
+      status = "EXECUTION_FAILED";
+    }
+
+    if (
+      adapter?.lifecycle.some(
+        (r) =>
+          !r.closeConfirmed &&
+
+          (
+            r.sessionId !== null ||
+
+            r.status === "OWNERSHIP_REJECTED" ||
+
+            r.status === "CLOSE_UNCONFIRMED"
+          )
+      )
+    ) {
+      status = "SESSION_UNCONFIRMED";
+    }
+
+    if (
       transactionStarted &&
       workspace?.state === "ROLLED_BACK" &&
       status === "EXECUTION_FAILED"
@@ -1343,6 +1861,36 @@ async function existing(
 
         workspaceRecoveryMethod:
           workspace?.recoveryMethod ?? null,
+
+        scratch:
+          workspace?.lastReadCopy ?? null,
+
+        protectedCheckpoints:
+          workspace?.protectedCheckpoints ?? [],
+
+        ...(
+          !transactionStarted
+            ? {
+                authorizedToWrite: false,
+
+                writeAuthorized: false,
+
+                publicationCount: 0,
+              }
+
+            : {}
+        ),
+
+        ...(
+          (options.llm ?? "off") === "off"
+            ? {
+                modelCalls: 0,
+
+                externalModelCalls: 0,
+              }
+
+            : {}
+        ),
 
         originalTreeSha256:
           workspace?.originalTreeSha256 ?? null,

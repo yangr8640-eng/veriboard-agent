@@ -44,9 +44,22 @@ import type {
   ScopedLcedaAdapter,
 } from "./session.ts";
 
+import {
+  createDisposableRead,
+  verifySessionLedger,
+
+  type ReadCopyEvidence,
+} from "./read-copy.ts";
+
 export * from "./tree.ts";
 export * from "./session.ts";
 export * from "./format.ts";
+export * from "./document-error.ts";
+export * from "./applicability.ts";
+
+export type {
+  ReadCopyEvidence,
+} from "./read-copy.ts";
 
 export type WorkspaceState =
   | "READY"
@@ -429,6 +442,399 @@ export function createWorkspace(
   }
 
   const workspaceIdentity = directoryIdentity(root);
+
+  const snapshotIdentity =
+    directoryIdentity(snapshot);
+
+  const originalIdentity =
+    directoryIdentity(original);
+
+  const originalBaseline =
+    scanTree(original);
+
+  let lastReadCopy:
+    | ReadCopyEvidence
+    | null = null;
+
+  const protectedCheckpoints: Array<{
+    stage: string;
+    source: string;
+    snapshot: string;
+    working: string;
+    originalDirectory: string;
+  }> = [];
+
+  function checkProtected(
+    stage: string
+  ): void {
+    const sourceEvidence = checkSource(stage);
+
+    assert.deepEqual(
+      directoryIdentity(root),
+
+      workspaceIdentity,
+
+      "WORKSPACE_ROOT_IDENTITY_CHANGED"
+    );
+
+    assert.deepEqual(
+      directoryIdentity(original),
+
+      originalIdentity,
+
+      "ORIGINAL_DIRECTORY_IDENTITY_CHANGED"
+    );
+
+    assert.deepEqual(
+      directoryIdentity(snapshot),
+
+      snapshotIdentity,
+
+      "SNAPSHOT_DIRECTORY_IDENTITY_CHANGED"
+    );
+
+    assert.deepEqual(
+      directoryIdentity(working),
+
+      initialWorkingIdentity,
+
+      "PROTECTED_WORKING_IDENTITY_CHANGED"
+    );
+
+    assert.equal(
+      sha256(
+        readFileSync(
+          checkedRegular(baselineFile)
+        )
+      ),
+
+      manifestDigest,
+
+      "BASELINE_MANIFEST_TAMPERED"
+    );
+
+    const originalNow = scanTree(original);
+    const snapshotNow = scanTree(snapshot);
+    const workingNow = scanTree(working);
+
+    assert.deepEqual(
+      originalNow,
+
+      originalBaseline,
+
+      "ORIGINAL_DIRECTORY_CHANGED"
+    );
+
+    assert.deepEqual(
+      snapshotNow,
+
+      baseline,
+
+      "ORIGINAL_SNAPSHOT_CHANGED"
+    );
+
+    assert.deepEqual(
+      workingNow,
+
+      baseline,
+
+      "PROTECTED_WORKING_CHANGED"
+    );
+
+    requireAbsent(candidate);
+    requireAbsent(result);
+
+    protectedCheckpoints.push({
+      stage,
+
+      source:
+        sourceEvidence.afterSha256,
+
+      snapshot:
+        snapshotNow.treeSha256,
+
+      working:
+        workingNow.treeSha256,
+
+      originalDirectory:
+        originalNow.treeSha256,
+    });
+  }
+
+  async function readDisposable<T>(
+    adapter: ScopedLcedaAdapter,
+
+    reader: (
+      scope: SessionScope
+    ) => Promise<T>
+  ): Promise<{
+    data: T;
+
+    scratch: ReadCopyEvidence;
+  }> {
+    assert.equal(
+      state,
+      "READY",
+
+      "WORKSPACE_NOT_READY"
+    );
+
+    assert(
+      !uncertain,
+
+      "WORKSPACE_SESSION_UNCONFIRMED"
+    );
+
+    lastReadCopy = null;
+    recoveryMethod = "NONE";
+    confirmedFailedReadSid = null;
+
+    state = "READING";
+
+    const lifeStart =
+      adapter.lifecycle.length;
+
+    const receiptStart =
+      adapter.receipts.length;
+
+    let callbackStarted = false;
+
+    let ledgerConfirmed = false;
+
+    let scratchChecked = false;
+
+    try {
+      checkProtected(
+        "DISPOSABLE_READ_BEGIN"
+      );
+
+      const draft = createDisposableRead(
+        {
+          root,
+
+          originalDirectory: original,
+
+          workingDirectory: working,
+
+          manifestName:
+            source.manifestName,
+
+          checkSource,
+        },
+
+        source.directory,
+
+        baseline
+      );
+
+      const directory = ownedDirectory(
+        draft.directory
+      );
+
+      for (const protectedPath of [
+        original,
+        working,
+        candidate,
+        result,
+      ]) {
+        assertDisjoint(
+          directory,
+
+          protectedPath
+        );
+      }
+
+      assert(
+        samePath(
+          dirname(directory),
+
+          root
+        ),
+
+        "DISPOSABLE_DIRECTORY_NOT_DIRECT_CHILD"
+      );
+
+      draft.verifyIdentity();
+
+      assert.deepEqual(
+        scanTree(directory),
+
+        baseline,
+
+        "DISPOSABLE_PREOPEN_CHANGED"
+      );
+
+      checkProtected(
+        "DISPOSABLE_BEFORE_OPEN"
+      );
+
+      uncertain = true;
+
+      const outcome =
+        await adapter.withHeadlessSession(
+          async (sid) => {
+            callbackStarted = true;
+
+            try {
+              const scope = draft.scope(
+                adapter,
+
+                sid
+              );
+
+              await scope.assertLive();
+
+              checkProtected(
+                "DISPOSABLE_SESSION_OWNED"
+              );
+
+              const data = await reader(scope);
+
+              await scope.assertLive();
+
+              checkProtected(
+                "DISPOSABLE_READER_COMPLETE"
+              );
+
+              return {
+                ok: true as const,
+
+                sid,
+                data,
+              };
+            } catch (error) {
+              adapter.noteCallbackFailure(
+                sid,
+
+                error
+              );
+
+              return {
+                ok: false as const,
+
+                sid,
+                error,
+              };
+            }
+          },
+
+          {
+            path: draft.file,
+          }
+        );
+
+      const lifecycle =
+        adapter.lifecycle.slice(lifeStart);
+
+      const receipts =
+        adapter.receipts.slice(receiptStart);
+
+      verifySessionLedger(
+        outcome.sid,
+
+        lifecycle,
+
+        receipts
+      );
+
+      assert.equal(
+        lifecycle[0]!.callbackSucceeded,
+
+        outcome.ok,
+
+        "DISPOSABLE_CALLBACK_LEDGER_MISMATCH"
+      );
+
+      ledgerConfirmed = true;
+      uncertain = false;
+
+      const scratch =
+        await draft.inspectAfterClose();
+
+      lastReadCopy = frozenCopy(scratch);
+
+      assert(
+        scratch.disposition === "IDENTICAL" ||
+
+        scratch.disposition ===
+          "MANIFEST_WHITESPACE_ONLY" ||
+
+        (
+          scratch.disposition ===
+            "ECFG_DOCHEAD_TICKET_BACKFILL" &&
+
+          scratch.ecfgBackfill
+            ?.remainingBytesIdentical === true
+        ),
+
+        "DISPOSABLE_FORBIDDEN_CHANGE"
+      );
+
+      scratchChecked = true;
+
+      checkProtected(
+        "DISPOSABLE_AFTER_CLOSE"
+      );
+
+      if (!outcome.ok) {
+        throw outcome.error;
+      }
+
+      state = "READY";
+
+      return {
+        data: outcome.data,
+
+        scratch: frozenCopy(scratch),
+      };
+    } catch (error) {
+      const failures: unknown[] = [error];
+
+      if (lifecycleUncertain(error)) {
+        uncertain = true;
+      }
+
+      let protectedVerified = false;
+
+      try {
+        checkProtected(
+          "DISPOSABLE_FAILURE_FINAL"
+        );
+
+        protectedVerified = true;
+      } catch (secondary) {
+        failures.push(secondary);
+      }
+
+      if (
+        callbackStarted &&
+        ledgerConfirmed &&
+        scratchChecked &&
+        protectedVerified &&
+        !uncertain
+      ) {
+        recoveryMethod =
+          "READ_ONLY_VERIFIED_UNCHANGED";
+
+        state = "ROLLED_BACK";
+      } else {
+        state = "QUARANTINED";
+      }
+
+      // 一次性读取目录始终原地保留。
+      // 禁止在关闭不确定时移动任何目录。
+      // 不触发写事务使用的 working 快照恢复。
+      if (failures.length > 1) {
+        throw new AggregateError(
+          failures,
+
+          "DISPOSABLE_READ_INVARIANT_FAILURE"
+        );
+      }
+
+      throw error;
+    }
+  }
 
   async function renameOwnedDirectory(
     from: string,
@@ -864,6 +1270,16 @@ export function createWorkspace(
 
     const generated = "generated" in options;
 
+    if (!generated && lastReadCopy !== null) {
+      assert.equal(
+        lastReadCopy.disposition,
+
+        "IDENTICAL",
+
+        "DISPOSABLE_READ_NOT_WRITE_QUALIFIED"
+      );
+    }
+
     state = "WRITING";
 
     try {
@@ -1193,8 +1609,25 @@ export function createWorkspace(
       return structuredClone(checkpoints);
     },
 
+    get protectedCheckpoints() {
+      return structuredClone(
+        protectedCheckpoints
+      );
+    },
+
+    get lastReadCopy():
+      ReadCopyEvidence | null {
+      return lastReadCopy === null
+        ? null
+        : frozenCopy(lastReadCopy);
+    },
+
     checkSource,
+    checkProtected,
+
     read,
+    readDisposable,
+
     transact,
   });
 }

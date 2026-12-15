@@ -252,12 +252,17 @@ export async function inspectProjectFormat(
   for (const entry of tree.entries) {
     if (entry.kind !== "file") continue;
 
-    if (/\.(ecfg|epan2)$/i.test(entry.path)) {
-      auxiliaryFilesNotNativelyValidated.push(entry.path);
+    if (entry.path === project.manifestName) {
       continue;
     }
 
-    if (!/\.(esch2|epcb2)$/i.test(entry.path)) continue;
+    if (!/\.(esch2|epcb2)$/i.test(entry.path)) {
+      auxiliaryFilesNotNativelyValidated.push(
+        entry.path
+      );
+
+      continue;
+    }
 
     const file = checkedRegular(
       join(project.directory, entry.path)
@@ -318,6 +323,16 @@ export async function inspectProjectFormat(
     scanTree(project.directory),
     tree,
     "FORMAT_VALIDATION_CHANGED_PROJECT"
+  );
+
+  assert.equal(
+    1 +
+      streams.length +
+      auxiliaryFilesNotNativelyValidated.length,
+
+    tree.fileCount,
+
+    "STRICT_FORMAT_PARTITION_INCOMPLETE"
   );
 
   return {

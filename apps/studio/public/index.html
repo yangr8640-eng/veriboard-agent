@@ -269,7 +269,9 @@
             </div>
 
             <p class="help">
-              在独立副本及无头会话中采集证据。未测量项目不会显示为零。
+              在独立读取副本中采集原生证据。
+              大型原理图按确定性规则抽样清点元件，DRC 按原理图执行。
+              未测量项目不会显示为零。
             </p>
           </article>
 
@@ -286,14 +288,25 @@
               </button>
             </header>
 
-            <div id="audit-source" class="help"></div>
+            <div id="audit-source"
+                 class="help"
+                 role="status"
+                 aria-live="polite"></div>
 
             <div class="actions">
-              <button id="audit-single" data-run data-project>
+              <button id="audit-single"
+                      data-run data-project
+                      data-blocked="1"
+                      aria-describedby="audit-source"
+                      disabled>
                 单模型审查预览
               </button>
 
-              <button id="audit-dual" data-run data-project>
+              <button id="audit-dual"
+                      data-run data-project
+                      data-blocked="1"
+                      aria-describedby="audit-source"
+                      disabled>
                 异构双盲审预览
               </button>
             </div>
@@ -421,8 +434,9 @@
                 <input id="envelope-tree" class="mono" readonly>
 
                 <p class="help">
-                  示例工况取自受控迁移验收。仅支持 always_on。
-                  电气安全性需要结合实际负载重新核定。
+                  示例工况取自受控迁移验收，仅支持 always_on。
+                  请勿把示例参数用于未经确认的外部工程。
+                  提供负载包络不会扩大自动修改支持域。
                 </p>
 
                 <label class="check-row">

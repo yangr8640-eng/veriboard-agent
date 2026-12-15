@@ -73,7 +73,22 @@
       "工程已解除登记，请重新登记。",
 
     STUDIO_LOCAL_AUDIT_REQUIRED:
-      "请先对当前工程完成一次本地确定性体检。",
+      "当前工程缺少具备完整物理绑定和契约证据的本地体检报告。",
+
+    STUDIO_AUDIT_EVIDENCE_CHANGED:
+      "本地报告或工程契约已变化，请重新执行确定性体检。",
+
+    STUDIO_DIAGNOSTIC_CONTRADICTION:
+      "诊断证据与修改权限存在矛盾，已停止后续操作。",
+
+    STUDIO_DIAGNOSTIC_SESSION_MISMATCH:
+      "无法确认诊断会话已完整关闭。",
+
+    STUDIO_DIAGNOSTIC_INTEGRITY_FAILURE:
+      "诊断结果未满足原工程保护或零模型调用要求。",
+
+    STUDIO_DIAGNOSTIC_FOLLOWUP_REJECTED:
+      "只读诊断不能生成后续确认任务。",
 
     STUDIO_CONFIRMATION_EXPIRED:
       "确认已过期，请重新生成预演。",
@@ -153,15 +168,11 @@
 
   let stateVersion = 0;
 
-  let auditLookupVersion = 0;
-
   let viewerVersion = 0;
 
   let migrationVersion = 0;
 
   let createVersion = 0;
-
-  const localAudits = new Map();
 
   const modelPanels = new Map();
 
@@ -745,8 +756,6 @@
 
     activeId = id;
 
-    auditLookupVersion++;
-
     migrationVersion++;
 
     for (const name of [
@@ -872,8 +881,6 @@
 
               {}
             );
-
-            localAudits.delete(p.projectId);
 
             await refresh();
 
@@ -1077,6 +1084,70 @@
     );
   }
 
+  function retireUnavailableConfirmations() {
+    for (const prefix of [
+      "repair",
+
+      "migrate"
+    ]) {
+      const target = $(prefix + "-result");
+
+      const confirm = $(
+        prefix + "-confirm"
+      );
+
+      const reprice = $(
+        prefix + "-reprice"
+      );
+
+      if (!confirm && !reprice) {
+        continue;
+      }
+
+      const header = target.querySelector(
+        "[data-job-id]"
+      );
+
+      const sourceJobId =
+        header?.dataset.jobId;
+
+      const expected = prefix === "repair"
+        ? "REPAIR"
+        : "MIGRATE";
+
+      const active = project();
+
+      const available = state.jobs.some(
+        job =>
+          job.jobId === sourceJobId &&
+
+          job.projectId === active?.projectId &&
+
+          job.originalTreeSha256 ===
+            active?.treeSha256 &&
+
+          job.state === "COMPLETED" &&
+
+          job.status === "DRY_RUN" &&
+
+          job.evidenceScope !==
+            DIAGNOSTIC_SCOPE &&
+
+          job.confirmation === expected
+      );
+
+      if (!available) {
+        target.replaceChildren(
+          explain(
+            "原预演的确认资格已经失效，请重新生成预演。",
+
+            "warn"
+          )
+        );
+      }
+    }
+  }
+
   async function refresh(preferredId) {
     const version = ++stateVersion;
 
@@ -1110,19 +1181,6 @@
       activeId = "__refresh__";
 
       selectProject(next);
-
-      if (next) {
-        const cached = localAudits.get(next);
-
-        if (
-          cached &&
-          !state.jobs.some(
-            job => job.jobId === cached
-          )
-        ) {
-          localAudits.delete(next);
-        }
-      }
     }
 
     if (
@@ -1139,6 +1197,8 @@
     renderModels();
 
     renderJobs();
+
+    retireUnavailableConfirmations();
 
     syncControls();
 
@@ -1499,8 +1559,1481 @@
     );
   }
 
+  const DIAGNOSTIC_SCOPE =
+    "ISOLATED_DIAGNOSTIC_READ";
+
+  const READ_CLASS_LABELS = {
+    INVALID_MANIFEST: "工程清单无效",
+
+    MALFORMED_STREAM: "主文档流结构损坏",
+
+    MISSING_STREAMS: "主文档流缺失",
+
+    DOCUMENT_IDENTITY_CONFLICT:
+      "文档身份不一致",
+
+    FORMAT_UNMEASURED:
+      "格式证据不完整",
+
+    FORMAT_REJECTED:
+      "格式不满足读取条件",
+
+    SCHEMA_ONLY:
+      "历史格式兼容读取",
+
+    DANGLING_DIAGNOSTIC:
+      "悬空引用诊断读取",
+
+    STRICT:
+      "严格格式读取"
+  };
+
+  const SCRATCH_LABELS = {
+    IDENTICAL:
+      "读取副本字节一致",
+
+    MANIFEST_WHITESPACE_ONLY:
+      "仅清单 JSON 空白变化",
+
+    ECFG_DOCHEAD_TICKET_BACKFILL:
+      "仅 ECFG 文档头票据回填",
+
+    FORBIDDEN_CHANGE:
+      "存在未获认可的副本变化"
+  };
+
+  const DENIAL_LABELS = {
+    SUPPORT_DOMAIN:
+      "工程支持域",
+
+    LOAD_ENVELOPE:
+      "电气负载包络",
+
+    PLAN_BINDING:
+      "计划指纹",
+
+    OPERATION_SELECTION:
+      "操作选择",
+
+    SUPPLY_FEASIBILITY:
+      "供应可行性"
+  };
+
+  function diagnosticResult(value) {
+    return value?.evidenceScope ===
+      DIAGNOSTIC_SCOPE;
+  }
+
+  function nonnegative(value) {
+    return (
+      Number.isSafeInteger(value) &&
+      value >= 0
+    );
+  }
+
+  function observedCount(value) {
+    return nonnegative(value)
+      ? String(value)
+      : "未测量";
+  }
+
+  function diagnosticMetric(
+    title,
+
+    value,
+
+    id,
+
+    note
+  ) {
+    const node = metric(
+      title,
+
+      observedCount(value),
+
+      nonnegative(value)
+        ? "info"
+        : "warn",
+
+      note
+    );
+
+    if (id) node.id = id;
+
+    node.dataset.state =
+      nonnegative(value)
+        ? "MEASURED"
+        : "UNMEASURED";
+
+    return node;
+  }
+
+  function documentMetric(
+    value,
+
+    name,
+
+    uuid
+  ) {
+    const measured =
+      value?.state === "MEASURED" &&
+      nonnegative(value.value);
+
+    const state = measured
+      ? "MEASURED"
+
+      : value?.state === "FAILED"
+        ? "FAILED"
+
+        : "UNMEASURED";
+
+    const node = el(
+      "span",
+
+      measured
+        ? String(value.value)
+
+        : state === "FAILED"
+          ? "采集失败"
+          : "未测量",
+
+      "document-value " + (
+        measured
+          ? value.value === 0
+            ? "good"
+            : "bad"
+
+          : state === "FAILED"
+            ? "bad"
+            : "warn"
+      )
+    );
+
+    node.dataset.documentMetric = name;
+
+    node.dataset.documentId =
+      uuid || "";
+
+    node.dataset.state = state;
+
+    if (measured) {
+      node.dataset.value =
+        String(value.value);
+    }
+
+    node.title = measured
+      ? "MEASURED"
+
+      : value?.reason || state;
+
+    return node;
+  }
+
+  function diagnosticId(value) {
+    return el(
+      "code",
+
+      value || "未确认",
+
+      "document-id"
+    );
+  }
+
+  function renderStructuralDiagnosis(
+    r,
+
+    prefix
+  ) {
+    const d = r.structuralDiagnostic;
+
+    if (!d) return null;
+
+    const card = labeled(
+      panel(
+        "工程结构诊断",
+
+        "结构检查在启动无头编辑器之前结束。"
+      ),
+
+      prefix + "-structural-diagnostic"
+    );
+
+    card.classList.add("diagnostic-panel");
+
+    card.dataset.diagnosticCode =
+      d.code || "UNKNOWN";
+
+    card.append(
+      labeled(
+        badge(
+          d.code || "PROJECT_STRUCTURE_INVALID",
+
+          "bad"
+        ),
+
+        prefix + "-diagnostic-code"
+      )
+    );
+
+    if (d.relativePath) {
+      card.append(
+        labeled(
+          hashLine(
+            "工程内相对文件",
+
+            d.relativePath
+          ),
+
+          prefix + "-diagnostic-path"
+        )
+      );
+    }
+
+    const values = group(
+      "diagnostic-summary"
+    );
+
+    if (nonnegative(d.line)) {
+      values.append(
+        diagnosticMetric(
+          "故障行号",
+
+          d.line,
+
+          prefix + "-diagnostic-line"
+        )
+      );
+    }
+
+    if (nonnegative(d.bytes)) {
+      values.append(
+        diagnosticMetric(
+          "故障记录长度 / B",
+
+          d.bytes,
+
+          prefix + "-diagnostic-bytes"
+        )
+      );
+    }
+
+    if (nonnegative(d.missingCount)) {
+      values.append(
+        diagnosticMetric(
+          "缺失主文档",
+
+          d.missingCount,
+
+          prefix + "-missing-documents"
+        )
+      );
+    }
+
+    if (values.childElementCount) {
+      card.append(values);
+    }
+
+    if (d.lineSha256) {
+      card.append(
+        labeled(
+          hashLine(
+            "故障记录 SHA-256",
+
+            d.lineSha256
+          ),
+
+          prefix + "-diagnostic-line-hash"
+        )
+      );
+    }
+
+    card.append(
+      explain(
+        "未尝试修复输入文件，未创建缺失文档，未执行原生 DRC。",
+
+        "warn"
+      )
+    );
+
+    return card;
+  }
+
+  function renderPageCoverage(
+    r,
+
+    prefix
+  ) {
+    const m = r.measurement;
+
+    if (!m) return null;
+
+    const card = labeled(
+      panel(
+        "原理图与元件清点范围",
+
+        "原理图 DRC 按原理图文档执行，元件清点按图页执行。"
+      ),
+
+      prefix + "-page-coverage"
+    );
+
+    card.classList.add("diagnostic-panel");
+
+    const complete =
+      m.measurementsCompleteForProbeScope === true;
+
+    const sampled =
+      m.sampledProject === true;
+
+    card.dataset.sampled =
+      sampled ? "true" : "false";
+
+    card.dataset.complete =
+      complete ? "true" : "false";
+
+    card.append(
+      group(
+        "diagnostic-summary",
+
+        diagnosticMetric(
+          "声明图页",
+
+          m.declaredPageCount,
+
+          prefix + "-declared-pages"
+        ),
+
+        diagnosticMetric(
+          "活动图页",
+
+          m.activePageCount,
+
+          prefix + "-active-pages"
+        ),
+
+        diagnosticMetric(
+          complete
+            ? "已清点图页"
+            : "计划清点图页",
+
+          m.sampledPageCount,
+
+          prefix + "-sampled-pages"
+        ),
+
+        diagnosticMetric(
+          "未抽取活动图页",
+
+          m.omittedActivePageCount,
+
+          prefix + "-omitted-pages"
+        ),
+
+        diagnosticMetric(
+          "已证明删除的图页",
+
+          r.documentCoverage?.tombstoneCount,
+
+          prefix + "-tombstone-pages"
+        ),
+
+        diagnosticMetric(
+          "抽样页元件记录",
+
+          r.observed?.sampledSchComponentCount,
+
+          prefix + "-sampled-components",
+
+          "跨页记录合计，未按物理器件去重"
+        )
+      )
+    );
+
+    if (sampled) {
+      const warning = labeled(
+        el(
+          "div",
+
+          `元件清点采用确定性抽样。` +
+
+          `活动图页 ${observedCount(m.activePageCount)}，` +
+
+          `抽取 ${observedCount(m.sampledPageCount)}，` +
+
+          `未抽取 ${observedCount(m.omittedActivePageCount)}。` +
+
+          "超过 8 页的原理图按 UUID 顺序选择首、下中位、末页。" +
+
+          "未抽页的元件清单与物理绑定未获得证明。",
+
+          "scope-warning"
+        ),
+
+        prefix + "-sampling-warning"
+      );
+
+      card.append(warning);
+    }
+
+    if (!complete) {
+      card.append(
+        explain(
+          "部分计划证据未收集完整，不能据此推断所有计划图页均已完成清点。",
+
+          "warn"
+        )
+      );
+    }
+
+    const orphan = list(
+      r.documentCoverage?.orphanBoardUuids
+    );
+
+    if (orphan.length) {
+      card.append(
+        labeled(
+          explain(
+            `清单包含 ${orphan.length} 个未被文档引用的空板。` +
+
+            "已保留清单声明，原生板级身份仅完成数量对账。",
+
+            "warn"
+          ),
+
+          prefix + "-orphan-board-warning"
+        ),
+
+        details(
+          "未引用板 UUID",
+
+          bullets(orphan)
+        )
+      );
+    }
+
+    const documentGroups = list(
+      r.perDocument?.sch
+    );
+
+    for (const item of documentGroups) {
+      card.append(
+        details(
+          "原理图 " +
+            (item.schematicUuid || item.uuid) +
+            " · 抽样清单",
+
+          group(
+            "stack",
+
+            el("h3", "抽取图页"),
+
+            bullets(
+              item.sampled,
+
+              "未取得抽样清单"
+            ),
+
+            el("h3", "未抽取活动图页"),
+
+            bullets(
+              item.omitted,
+
+              complete
+                ? "无未抽取活动图页"
+                : "未取得完整清单"
+            ),
+
+            el("h3", "已删除图页"),
+
+            bullets(
+              item.tombstonePageUuids,
+
+              complete
+                ? "无已证明删除的图页"
+                : "未取得完整清单"
+            )
+          )
+        )
+      );
+    }
+
+    return card;
+  }
+
+  function renderDocumentNative(
+    r,
+
+    prefix
+  ) {
+    const card = labeled(
+      panel(
+        "逐文档原生检查",
+
+        "逐项保留测量状态。缺少 PCB 时不生成模拟板或零飞线结果。"
+      ),
+
+      prefix + "-document-native"
+    );
+
+    card.classList.add("diagnostic-panel");
+
+    const sch = list(
+      r.perDocument?.sch
+    );
+
+    const pcb = list(
+      r.perDocument?.pcb
+    );
+
+    const checks = list(
+      r.observed?.schematicChecks
+    );
+
+    card.append(
+      labeled(
+        renderNative(r.native),
+
+        prefix + "-native"
+      )
+    );
+
+    if (r.structuralDiagnostic) {
+      card.append(
+        explain(
+          "输入结构检查未通过，本次没有启动原生文档检查。",
+
+          "warn"
+        )
+      );
+
+      return card;
+    }
+
+    card.append(
+      group(
+        "badges",
+
+        badge(
+          r.native?.schWarningsIncluded === true
+            ? "已包含 SCH 警告"
+            : "SCH 警告未确认",
+
+          r.native?.schWarningsIncluded === true
+            ? "info"
+            : "warn"
+        ),
+
+        badge(
+          "只读观测 · 未签发整板通过结论",
+
+          "warn"
+        )
+      )
+    );
+
+    if (sch.length) {
+      card.append(
+        el("h3", "原理图 DRC"),
+
+        labeled(
+          table(
+            [
+              "原理图 UUID",
+
+              "DRC 总数",
+
+              "Fatal",
+
+              "Error",
+
+              "Warn",
+
+              "Unknown"
+            ],
+
+            sch.map(item => {
+              const uuid =
+                item.schematicUuid || item.uuid;
+
+              const check = checks.find(
+                x => x.schematicUuid === uuid
+              );
+
+              return [
+                diagnosticId(uuid),
+
+                documentMetric(
+                  item.drc,
+
+                  "schDrc",
+
+                  uuid
+                ),
+
+                observedCount(check?.fatalError),
+
+                observedCount(check?.errorCount),
+
+                observedCount(check?.warn),
+
+                observedCount(check?.unknown)
+              ];
+            })
+          ),
+
+          prefix + "-schematic-table"
+        )
+      );
+    } else {
+      card.append(
+        explain(
+          "未取得可展示的原理图 DRC 文档证据。",
+
+          "warn"
+        )
+      );
+    }
+
+    if (pcb.length) {
+      const inventory = list(
+        r.observed?.pcbDocuments
+      );
+
+      card.append(
+        el("h3", "PCB DRC 与飞线"),
+
+        labeled(
+          table(
+            [
+              "PCB UUID",
+
+              "板级归属",
+
+              "PCB DRC",
+
+              "Ratlines",
+
+              "铜层数",
+
+              "观测范围"
+            ],
+
+            pcb.map(item => {
+              const physical = inventory.find(
+                x => x.uuid === item.uuid
+              );
+
+              return [
+                diagnosticId(item.uuid),
+
+                physical?.detached === true
+                  ? badge("游离 PCB", "warn")
+
+                  : item.boardUuid
+                    ? diagnosticId(item.boardUuid)
+                    : "未确认",
+
+                documentMetric(
+                  item.drc,
+
+                  "pcbDrc",
+
+                  item.uuid
+                ),
+
+                documentMetric(
+                  item.ratlines,
+
+                  "ratlines",
+
+                  item.uuid
+                ),
+
+                observedCount(
+                  physical?.copperLayers
+                ),
+
+                physical?.singleObservationOnly === true
+                  ? "单次原生观测"
+                  : "未确认"
+              ];
+            })
+          ),
+
+          prefix + "-pcb-table"
+        )
+      );
+    } else {
+      const missing =
+        r.observed?.pcbCount === 0 &&
+
+        r.native?.pcbDrc?.reason ===
+          "PCB_DOCUMENT_MISSING";
+
+      card.append(
+        labeled(
+          explain(
+            missing
+
+              ? "工程没有 PCB 文档。PCB DRC 与飞线均为 UNMEASURED。"
+
+              : "未取得可展示的 PCB 原生文档证据。",
+
+            "warn"
+          ),
+
+          prefix + "-pcb-unmeasured"
+        )
+      );
+    }
+
+    return card;
+  }
+
+  function renderDiagnosticPhysical(
+    r,
+
+    prefix
+  ) {
+    const pcbs = list(
+      r.observed?.pcbDocuments
+    );
+
+    if (!pcbs.length) return null;
+
+    const card = labeled(
+      panel(
+        "PCB 物理清单与铜层证据",
+
+        "立创料号匹配仅核对字符串，未完成引脚、焊盘及器件模型绑定。"
+      ),
+
+      prefix + "-physical-inventory"
+    );
+
+    card.classList.add("diagnostic-panel");
+
+    card.append(
+      labeled(
+        table(
+          [
+            "PCB UUID",
+
+            "元件",
+
+            "SKU 匹配",
+
+            "铜走线",
+
+            "过孔",
+
+            "铜层"
+          ],
+
+          pcbs.map(p => [
+            diagnosticId(p.uuid),
+
+            observedCount(p.componentCount),
+
+            observedCount(p.catalogSkuMatchCount),
+
+            observedCount(p.traceCount),
+
+            observedCount(p.viaCount),
+
+            observedCount(p.copperLayers)
+          ])
+        ),
+
+        prefix + "-physical-table"
+      )
+    );
+
+    card.append(
+      el("h3", "未纳入完整铜模型的图元"),
+
+      labeled(
+        table(
+          [
+            "PCB UUID",
+
+            "Pour",
+
+            "Arc",
+
+            "Fill",
+
+            "Region",
+
+            "Polyline"
+          ],
+
+          pcbs.map(p => [
+            diagnosticId(p.uuid),
+
+            observedCount(
+              p.unsupportedCopper?.Pour
+            ),
+
+            observedCount(
+              p.unsupportedCopper?.Arc
+            ),
+
+            observedCount(
+              p.unsupportedCopper?.Fill
+            ),
+
+            observedCount(
+              p.unsupportedCopper?.Region
+            ),
+
+            observedCount(
+              p.unsupportedCopper?.Polyline
+            )
+          ])
+        ),
+
+        prefix + "-copper-table"
+      )
+    );
+
+    const area = group(
+      "physical-summary"
+    );
+
+    for (const pcb of pcbs) {
+      const stackup = pcb.stackup;
+
+      if (!stackup) {
+        area.append(
+          explain(
+            `PCB ${pcb.uuid} 未取得可用叠层。`,
+
+            "warn"
+          )
+        );
+
+        continue;
+      }
+
+      const content = group("stack");
+
+      const tied =
+        stackup.orderBasis ===
+          "NATIVE_ARRAY_DIELECTRIC_COPPER_TIE";
+
+      const positions = Object.entries(
+        stackup.conductorZMil || {}
+      ).filter(
+        ([, z]) =>
+          typeof z === "number" &&
+          Number.isFinite(z) &&
+          z >= 0
+      ).sort(
+        (a, b) => a[1] - b[1]
+      );
+
+      content.append(
+        group(
+          "badges",
+
+          badge(
+            stackup.valid === true
+              ? "叠层观测成立"
+              : "叠层未证明",
+
+            stackup.valid === true
+              ? "info"
+              : "warn"
+          ),
+
+          badge(
+            "未获制造叠层认证",
+
+            "warn"
+          )
+        ),
+
+        el(
+          "p",
+
+          "排序依据 " +
+            (stackup.orderBasis || "未确认"),
+
+          "evidence-note"
+        )
+      );
+
+      if (tied) {
+        content.append(
+          explain(
+            "原生 zIndex 存在介质与内铜并列。" +
+
+            "按原始物理数组顺序积分，保留连续介质子层。" +
+
+            "并列索引 " +
+
+            list(stackup.tiedZIndices).join("、"),
+
+            "warn"
+          )
+        );
+      }
+
+      if (
+        stackup.valid === true &&
+
+        positions.length > 0 &&
+
+        positions.length ===
+          stackup.copperLayers
+      ) {
+        content.append(
+          table(
+            [
+              "物理次序",
+
+              "铜层 ID",
+
+              "铜中心 Z / mil"
+            ],
+
+            positions.map(
+              ([id, z], index) => [
+                index + 1,
+
+                id,
+
+                numeric(z, 9)
+              ]
+            )
+          )
+        );
+      } else {
+        content.append(
+          explain(
+            "铜中心坐标证据不完整。",
+
+            "warn"
+          )
+        );
+      }
+
+      area.append(
+        details(
+          "PCB " + pcb.uuid + " · 原生叠层",
+
+          content,
+
+          tied || pcbs.length === 1
+        )
+      );
+    }
+
+    card.append(area);
+
+    return card;
+  }
+
+  function renderReadCopy(
+    r,
+
+    prefix
+  ) {
+    const scratch = r.scratch;
+
+    const card = labeled(
+      panel(
+        "读取副本与执行边界"
+      ),
+
+      prefix + "-read-copy"
+    );
+
+    card.classList.add("diagnostic-panel");
+
+    const sessionText =
+      nonnegative(r.openedHeadlessSessions) &&
+
+      nonnegative(r.confirmedClosedSessions)
+
+        ? `${r.confirmedClosedSessions} / ` +
+          `${r.openedHeadlessSessions}`
+
+        : "未确认";
+
+    const noSession =
+      r.openedHeadlessSessions === 0 &&
+
+      r.confirmedClosedSessions === 0;
+
+    card.append(
+      group(
+        "diagnostic-summary",
+
+        labeled(
+          metric(
+            "无头会话 · 已关闭 / 开启",
+
+            sessionText,
+
+            noSession ? "neutral" : "info"
+          ),
+
+          prefix + "-session-count"
+        ),
+
+        diagnosticMetric(
+          "原工程变化 / B",
+
+          r.originalChangedBytes,
+
+          prefix + "-original-bytes"
+        ),
+
+        diagnosticMetric(
+          "外部模型调用",
+
+          r.externalModelCalls,
+
+          prefix + "-external-calls"
+        ),
+
+        diagnosticMetric(
+          "发布工程数",
+
+          r.publicationCount,
+
+          prefix + "-publication-count"
+        )
+      )
+    );
+
+    if (scratch) {
+      const disposition =
+        scratch.disposition || "UNKNOWN";
+
+      const node = labeled(
+        group(
+          "stack",
+
+          badge(
+            disposition,
+
+            disposition === "IDENTICAL"
+              ? "info"
+              : "warn"
+          ),
+
+          el(
+            "p",
+
+            SCRATCH_LABELS[disposition] ||
+              "读取副本变化未获确认。",
+
+            "evidence-note"
+          )
+        ),
+
+        prefix + "-scratch-disposition"
+      );
+
+      node.dataset.disposition =
+        disposition;
+
+      card.append(node);
+
+      if (scratch.ecfgBackfill) {
+        const b = scratch.ecfgBackfill;
+
+        card.append(
+          details(
+            "ECFG 票据回填证明",
+
+            group(
+              "stack",
+
+              hashLine(
+                "工程内相对文件",
+
+                b.path
+              ),
+
+              table(
+                ["检查项", "结果"],
+
+                [
+                  [
+                    "原理图 UUID",
+
+                    diagnosticId(
+                      b.schematicUuid
+                    )
+                  ],
+
+                  [
+                    "回填票据",
+
+                    observedCount(b.ticket)
+                  ],
+
+                  [
+                    "原文件 / B",
+
+                    observedCount(b.beforeBytes)
+                  ],
+
+                  [
+                    "读取后 / B",
+
+                    observedCount(b.afterBytes)
+                  ],
+
+                  [
+                    "插入字节数",
+
+                    observedCount(b.insertedBytes)
+                  ],
+
+                  [
+                    "其余字节一致",
+
+                    display(
+                      b.remainingBytesIdentical
+                    )
+                  ]
+                ]
+              ),
+
+              hashLine(
+                "回填前文件 SHA-256",
+
+                b.beforeSha256
+              ),
+
+              hashLine(
+                "回填后文件 SHA-256",
+
+                b.afterSha256
+              )
+            )
+          )
+        );
+      }
+
+      card.append(
+        details(
+          "读取副本树摘要",
+
+          group(
+            "stack",
+
+            hashLine(
+              "读取前 Tree SHA-256",
+
+              scratch.beforeSha256
+            ),
+
+            hashLine(
+              "读取后 Tree SHA-256",
+
+              scratch.afterSha256
+            )
+          )
+        )
+      );
+    } else {
+      card.append(
+        explain(
+          noSession
+            ? "本次没有开启无头读取会话。"
+
+            : "没有取得完整的读取副本证据。",
+
+          "info"
+        )
+      );
+    }
+
+    card.append(
+      el(
+        "div",
+
+        "自动修改未授权，未启动 ECO 写入事务。" +
+
+        "原生检查及目录清点不能证明完整电气连接、" +
+
+        "去耦几何、阻抗、制造可行性或实物上电安全。",
+
+        "diagnostic-boundary"
+      )
+    );
+
+    return card;
+  }
+
+  function renderDiagnostic(
+    job,
+
+    prefix
+  ) {
+    const r = job.result;
+
+    const target = $(prefix + "-result");
+
+    const support = r.support;
+
+    const title = job.command === "audit"
+      ? "工程体检结果"
+
+      : job.command === "verify"
+        ? "独立验签结果"
+
+        : job.command === "repair"
+          ? "修复适用性诊断"
+
+          : "换料适用性诊断";
+
+    const header = jobHeader(
+      job,
+
+      title
+    );
+
+    header.classList.add("diagnostic-panel");
+
+    header.dataset.evidenceScope =
+      DIAGNOSTIC_SCOPE;
+
+    header.dataset.readClass =
+      r.readClass || "";
+
+    header.dataset.supportLevel =
+      support?.level || "";
+
+    header.append(
+      group(
+        "diagnostic-summary",
+
+        labeled(
+          metric(
+            "支持等级",
+
+            support?.level,
+
+            "warn"
+          ),
+
+          prefix === "audit"
+            ? "support-level"
+
+            : prefix + "-support-level"
+        ),
+
+        labeled(
+          metric(
+            "读取分类",
+
+            r.readClass,
+
+            "info",
+
+            READ_CLASS_LABELS[r.readClass] ||
+              "未确认"
+          ),
+
+          prefix + "-read-class"
+        ),
+
+        labeled(
+          metric(
+            "自动修改权限",
+
+            "只读",
+
+            "warn"
+          ),
+
+          prefix + "-mutation-policy"
+        ),
+
+        metric(
+          "实物放行",
+
+          "HOLD",
+
+          "warn"
+        )
+      ),
+
+      explain(
+        r.structuralDiagnostic
+          ? "输入结构未通过检查。未开启工程读取会话。"
+
+          : r.status === "UNSUPPORTED_DOMAIN"
+            ? "当前工程超出自动修改支持域，未签发可执行计划。"
+
+            : r.status === "BLOCKED"
+              ? "原生检查存在正数结果，请逐文档核对。"
+
+              : r.status === "PARTIAL_SUPPORT"
+                ? "已完成当前只读检查范围，完整物理绑定仍未建立。"
+
+                : "当前读取范围存在未测量项目。",
+
+        "warn"
+      )
+    );
+
+    if (r.denialStage) {
+      const stage = labeled(
+        metric(
+          "请求停止阶段",
+
+          r.denialStage,
+
+          "warn",
+
+          DENIAL_LABELS[r.denialStage] ||
+            "请查看工程证据"
+        ),
+
+        prefix + "-denial-stage"
+      );
+
+      stage.dataset.denialStage =
+        r.denialStage;
+
+      header.append(stage);
+    }
+
+    header.append(
+      details(
+        "自动修改阻断原因",
+
+        bullets(
+          support?.blockedReasons,
+
+          "未提供阻断明细"
+        ),
+
+        true
+      ),
+
+      hashLine(
+        "源工程 Tree SHA-256",
+
+        r.originalTreeSha256
+      ),
+
+      hashLine(
+        "本次诊断 SHA-256",
+
+        r.diagnosticSha256
+      )
+    );
+
+    const cards = [
+      header,
+
+      renderStructuralDiagnosis(
+        r,
+
+        prefix
+      ),
+
+      renderPageCoverage(
+        r,
+
+        prefix
+      ),
+
+      renderDocumentNative(
+        r,
+
+        prefix
+      ),
+
+      renderDiagnosticPhysical(
+        r,
+
+        prefix
+      ),
+
+      renderReadCopy(
+        r,
+
+        prefix
+      )
+    ];
+
+    const limits = panel(
+      "检查覆盖与未验证范围"
+    );
+
+    limits.classList.add(
+      "diagnostic-panel"
+    );
+
+    limits.append(
+      explain(
+        "本次未执行完整 VEMRE 电气规则、引脚与焊盘物理绑定、" +
+
+        "三维去耦验算或受控整单换料求解。",
+
+        "warn"
+      ),
+
+      group(
+        "evidence-groups",
+
+        details(
+          "已取得的检查证据",
+
+          bullets(
+            support?.coveredChecks
+          ),
+
+          true
+        ),
+
+        details(
+          "未覆盖能力与限制",
+
+          bullets([
+            ...new Set([
+              ...list(
+                support?.uncoveredAreas
+              ),
+
+              ...list(
+                r.limitations
+              )
+            ])
+          ])
+        )
+      )
+    );
+
+    cards.push(limits);
+
+    target.replaceChildren(
+      ...cards.filter(Boolean)
+    );
+  }
+
   function renderInspection(job) {
     const r = job.result;
+
+    if (diagnosticResult(r)) {
+      renderDiagnostic(
+        job,
+
+        "audit"
+      );
+
+      return;
+    }
 
     const root = $("audit-result");
 
@@ -1723,89 +3256,151 @@
   }
 
   function eligibleAudit(job, p) {
-    const r = job?.result;
-
     return Boolean(
       p &&
-      job?.command === "audit" &&
+
+      job &&
+
+      job.command === "audit" &&
+
       job.projectId === p.projectId &&
+
       job.state === "COMPLETED" &&
-      r?.modelRequested === "off" &&
-      r.modelParticipation === "NONE" &&
-      r.originalChangedBytes === 0 &&
-      r.originalTreeSha256 === p.treeSha256 &&
-      r.applied === false
+
+      job.localAudit === true &&
+
+      job.externalReviewEligible === true &&
+
+      job.evidenceScope !== DIAGNOSTIC_SCOPE &&
+
+      job.modelRequested === "off" &&
+
+      job.modelParticipation === "NONE" &&
+
+      job.originalTreeSha256 ===
+        p.treeSha256
     );
+  }
+
+  function latestAuditSource(p) {
+    if (!p) return null;
+
+    // state.jobs 按时间倒序排列。
+    // 选择最新本地体检，不回退旧报告。
+    return state.jobs.find(
+      item =>
+        item.projectId === p.projectId &&
+
+        item.command === "audit" &&
+
+        item.localAudit === true
+    ) || null;
   }
 
   function renderAuditSource() {
     const p = project();
 
-    const id = p
-      ? localAudits.get(p.projectId)
-      : null;
+    const item = latestAuditSource(p);
 
-    $("audit-source").textContent = id
-      ? "最近本地体检任务：" + id
-      : "请先完成一次当前工程的本地体检。";
+    const eligible = eligibleAudit(
+      item,
 
-    for (const name of [
+      p
+    );
+
+    const source = $("audit-source");
+
+    let message;
+    let reviewState;
+
+    if (!p) {
+      message = "请先登记并激活本地工程。";
+
+      reviewState = "EMPTY";
+    } else if (!item) {
+      message =
+        "请先完成一次当前工程的本地体检。";
+
+      reviewState = "EMPTY";
+    } else if (item.state === "RUNNING") {
+      message =
+        "正在建立新的本地体检证据。";
+
+      reviewState = "PENDING";
+    } else if (
+      item.evidenceScope === DIAGNOSTIC_SCOPE
+    ) {
+      message =
+        "本次仅取得只读诊断证据，缺少完整引脚、" +
+
+        "焊盘、连接关系或工程契约，外部模型审查已禁用。";
+
+      reviewState = "DIAGNOSTIC";
+    } else if (
+      item.originalTreeSha256 &&
+
+      item.originalTreeSha256 !==
+        p.treeSha256
+    ) {
+      message =
+        "源工程摘要已变化，请重新执行本地体检。";
+
+      reviewState = "STALE";
+    } else if (!eligible) {
+      message =
+        "当前本地报告未取得完整外审资格，请重新体检并检查工程证据。";
+
+      reviewState = "INELIGIBLE";
+    } else {
+      message =
+        "可用本地体检任务 " + item.jobId +
+
+        "。外发前仍需核对正文并单独批准。";
+
+      reviewState = "AVAILABLE";
+    }
+
+    source.textContent = message;
+
+    source.dataset.reviewState =
+      reviewState;
+
+    for (const id of [
       "audit-single",
+
       "audit-dual"
     ]) {
-      $(name).dataset.blocked =
-        id ? "0" : "1";
+      $(id).dataset.blocked =
+        eligible ? "0" : "1";
+    }
+
+    const priorPreview =
+      $("audit-external").querySelector(
+        "[data-approval-job]"
+      );
+
+    if (priorPreview) {
+      const stillPending =
+        state.jobs.some(
+          job =>
+            job.jobId ===
+              priorPreview.dataset.approvalJob &&
+
+            job.projectId ===
+              p?.projectId &&
+
+            job.confirmation === "EXTERNAL"
+        );
+
+      if (!eligible || !stillPending) {
+        $("audit-external").replaceChildren();
+      }
     }
 
     syncControls();
   }
 
-  async function findLocalAudit() {
-    const version = ++auditLookupVersion;
-
-    const p = project();
-
-    if (!p) {
-      renderAuditSource();
-
-      return;
-    }
-
-    const jobs = state.jobs.filter(
-      job =>
-        job.command === "audit" &&
-        job.projectId === p.projectId &&
-        job.state === "COMPLETED" &&
-        job.modelParticipation === "NONE"
-    );
-
-    let found = null;
-
-    for (const item of jobs) {
-      const full = await api(
-        "/api/jobs/" + item.jobId
-      );
-
-      if (
-        version !== auditLookupVersion ||
-        activeId !== p.projectId
-      ) return;
-
-      if (eligibleAudit(full, p)) {
-        found = full.jobId;
-
-        break;
-      }
-    }
-
-    if (version !== auditLookupVersion) return;
-
-    if (found) {
-      localAudits.set(p.projectId, found);
-    } else {
-      localAudits.delete(p.projectId);
-    }
-
+  function findLocalAudit() {
     renderAuditSource();
   }
 
@@ -1828,17 +3423,7 @@
       job => {
         renderInspection(job);
 
-        if (eligibleAudit(job, project())) {
-          auditLookupVersion++;
-
-          localAudits.set(
-            p.projectId,
-
-            job.jobId
-          );
-
-          renderAuditSource();
-        }
+        renderAuditSource();
       }
     );
   }
@@ -2232,12 +3817,14 @@
   function auditReview(mode) {
     const p = requireProject();
 
-    const reportJobId = localAudits.get(
-      p.projectId
-    );
+    const source = latestAuditSource(p);
 
-    if (!reportJobId) {
-      throw new Error("STUDIO_LOCAL_AUDIT_REQUIRED");
+    if (!eligibleAudit(source, p)) {
+      renderAuditSource();
+
+      throw new Error(
+        "STUDIO_LOCAL_AUDIT_REQUIRED"
+      );
     }
 
     return runTask(
@@ -2248,7 +3835,7 @@
 
         mode,
 
-        reportJobId
+        reportJobId: source.jobId
       },
 
       renderReview
@@ -2589,6 +4176,16 @@
   ) {
     const r = job.result;
 
+    if (diagnosticResult(r)) {
+      renderDiagnostic(
+        job,
+
+        prefix
+      );
+
+      return;
+    }
+
     if (r.applied === true) {
       renderApplied(job, prefix);
 
@@ -2607,9 +4204,35 @@
 
     target.replaceChildren(card);
 
-    if (migrate) {
+    if (
+      migrate &&
+
+      (
+        r.migration ||
+        Number.isSafeInteger(quoteOf(r))
+      )
+    ) {
       target.append(
         renderQuote(r, previousQuote)
+      );
+    }
+
+    if (r.denialStage) {
+      card.append(
+        labeled(
+          metric(
+            "请求停止阶段",
+
+            r.denialStage,
+
+            "warn",
+
+            DENIAL_LABELS[r.denialStage] ||
+              "请查看工程证据"
+          ),
+
+          prefix + "-denial-stage"
+        )
       );
     }
 
@@ -2676,7 +4299,25 @@
 
     if (
       r.status !== "DRY_RUN" ||
-      !["REPAIR", "MIGRATE"].includes(job.confirmation)
+
+      r.support?.level !== "L4" ||
+
+      r.support?.autoMutationAllowed !== true ||
+
+      r.autoMutationAllowed === false ||
+
+      r.denialStage != null ||
+
+      r.applied !== false ||
+
+      r.transactionStarted === true ||
+
+      job.confirmation !== (
+        migrate
+          ? "MIGRATE"
+
+          : "REPAIR"
+      )
     ) {
       if (r.findings) {
         card.append(

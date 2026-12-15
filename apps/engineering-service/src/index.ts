@@ -34,3 +34,25 @@ export type {
 export type {
   ProductExternalPreview,
 } from "./external-approval.ts";
+
+export {
+  nativeObservation,
+
+  diagnosticStatus,
+
+  mayReadFullPhysicalModel,
+
+  type DiagnosticObservation,
+
+  type FullObservation,
+} from "./applicability.ts";
+
+export {
+  inspectProbeStackup as inspectObservedStackup,
+} from "./observed-stackup.ts";
+
+export {
+  migrationEnvelopePending,
+
+  mutationPreflightStatus,
+} from "./mutation.ts";

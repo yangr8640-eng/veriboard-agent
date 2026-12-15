@@ -356,7 +356,7 @@ export function inspectBinding(
   );
 
   let connectivityPassed = Boolean(
-    pcb && exported
+    pcb && exported && model
   );
 
   let maxSchAxisError: number | null = null;
@@ -656,6 +656,16 @@ export function inspectBinding(
         }
       }
     }
+  }
+
+  if (
+    !identityPassed ||
+    !pinMapPassed ||
+    !footprintPassed ||
+    !model ||
+    model.role === "other"
+  ) {
+    connectivityPassed = false;
   }
 
   const qualified =

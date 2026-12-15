@@ -70,6 +70,18 @@ import {
   type Data,
 } from "./guard.ts";
 
+import {
+  auditPinMatches,
+
+  diagnosticStudioView,
+
+  isDiagnosticResult,
+
+  pinLocalAudit,
+
+  type LocalAuditPin,
+} from "./applicability.ts";
+
 export type StudioService =
   typeof engineeringService;
 
@@ -148,7 +160,7 @@ interface TaskOutput {
 
   next?: FollowUp;
 
-  localAuditReport?: string;
+  localAuditReport?: LocalAuditPin;
 }
 
 interface Task {
@@ -156,15 +168,19 @@ interface Task {
 
   projectId?: string;
 
+  localAudit?: boolean;
+
   run: () => Promise<TaskOutput>;
 }
 
 interface InternalJob {
   view: StudioJob;
 
+  localAudit?: boolean;
+
   next?: FollowUp;
 
-  localAuditReport?: string;
+  localAuditReport?: LocalAuditPin;
 }
 
 const MAX_JOBS = 32;
@@ -199,6 +215,37 @@ const RESULT_KEYS = [
 
   "originalTreeSha256",
   "originalChangedBytes",
+  "readClass",
+
+  "evidenceScope",
+
+  "diagnosticSha256",
+
+  "denialStage",
+
+  "autoMutationAllowed",
+
+  "authorizedToWrite",
+
+  "writeAuthorized",
+
+  "transactionStarted",
+
+  "publicationCount",
+
+  "applyRequested",
+
+  "openedHeadlessSessions",
+
+  "confirmedClosedSessions",
+
+  "fabricationStackupCertified",
+
+  "wholeBoardPassEstablished",
+
+  "externalModelCalls",
+
+  "originalModifiedProjects",
   "finalSourceVerification",
   "reportFileScope",
 
@@ -288,6 +335,10 @@ const RESULT_KEYS = [
 function engineeringView(
   value: EngineeringResult
 ): Data {
+  if (isDiagnosticResult(value)) {
+    return diagnosticStudioView(value);
+  }
+
   const output = selectedFields(
     value,
 
@@ -419,7 +470,20 @@ function requirePlan(
       result.originalChangedBytes === 0 &&
       result.originalTreeSha256 ===
         source.treeSha256 &&
+      !isDiagnosticResult(result) &&
+
+      result.autoMutationAllowed !== false &&
+
+      result.transactionStarted !== true &&
+
+      result.authorizedToWrite !== true &&
+
+      result.writeAuthorized !== true &&
+
+      result.denialStage == null &&
+
       support.level === "L4" &&
+
       support.autoMutationAllowed === true &&
       digest(result.planSha256) ===
         digest(plan.planSha256),
@@ -725,34 +789,73 @@ export class StudioJobs {
   list() {
     return [...this.#jobs.values()]
       .reverse()
-      .map(({ view }) => ({
-        jobId: view.jobId,
+      .map((item) => {
+        const { view } = item;
 
-        projectId: view.projectId,
+        return {
+          jobId: view.jobId,
 
-        command: view.command,
+          projectId: view.projectId,
 
-        state: view.state,
+          command: view.command,
 
-        startedAtIso: view.startedAtIso,
+          state: view.state,
 
-        finishedAtIso: view.finishedAtIso,
+          startedAtIso: view.startedAtIso,
 
-        status: view.result?.status ?? null,
+          finishedAtIso: view.finishedAtIso,
 
-        operationStatus:
-          view.result?.operationStatus ?? null,
+          status:
+            view.result?.status ?? null,
 
-        boardStatus:
-          view.result?.boardStatus ?? null,
+          operationStatus:
+            view.result?.operationStatus ??
+              null,
 
-        modelParticipation:
-          view.result?.modelParticipation ?? null,
+          boardStatus:
+            view.result?.boardStatus ??
+              null,
 
-        confirmation: view.confirmation,
+          modelParticipation:
+            view.result?.modelParticipation ??
+              null,
 
-        error: view.error,
-      }));
+          modelRequested:
+            view.result?.modelRequested ??
+              null,
+
+          evidenceScope:
+            view.result?.evidenceScope ??
+              null,
+
+          readClass:
+            view.result?.readClass ??
+              null,
+
+          originalTreeSha256:
+            view.result?.originalTreeSha256 ??
+              null,
+
+          localAudit:
+            item.localAudit === true,
+
+          externalReviewEligible:
+            item.localAuditReport !== undefined &&
+
+            view.state === "COMPLETED" &&
+
+            view.command === "audit" &&
+
+            view.result?.externalReviewEligible
+              === true,
+
+          confirmation:
+            view.confirmation,
+
+          error:
+            view.error,
+        };
+      });
   }
 
   get(jobId: string): StudioJob {
@@ -763,6 +866,50 @@ export class StudioJobs {
     return structuredClone(job.view);
   }
 
+  #retireProjectEvidence(
+    projectId: string,
+
+    includeMutation: boolean
+  ): void {
+    for (const item of this.#jobs.values()) {
+      if (item.view.projectId !== projectId) {
+        continue;
+      }
+
+      item.localAuditReport = undefined;
+
+      if (
+        item.view.result
+          ?.externalReviewEligible === true
+      ) {
+        item.view.result
+          .externalReviewEligible = false;
+      }
+
+      const kind = item.next?.kind;
+
+      if (
+        kind === "EXTERNAL" ||
+
+        (
+          includeMutation &&
+
+          (
+            kind === "REPAIR" ||
+            kind === "MIGRATE"
+          )
+        )
+      ) {
+        item.next = undefined;
+
+        item.view.confirmation = null;
+
+        item.view.confirmationExpiresAtIso =
+          null;
+      }
+    }
+  }
+
   invalidateProject(projectId: string): void {
     this.requireIdle();
 
@@ -770,17 +917,11 @@ export class StudioJobs {
 
     this.registry.unregister(id);
 
-    for (const job of this.#jobs.values()) {
-      if (job.view.projectId === id) {
-        job.next = undefined;
+    this.#retireProjectEvidence(
+      id,
 
-        job.localAuditReport = undefined;
-
-        job.view.confirmation = null;
-
-        job.view.confirmationExpiresAtIso = null;
-      }
-    }
+      true
+    );
   }
 
   #start(task: Task): StudioJob {
@@ -822,7 +963,12 @@ export class StudioJobs {
       confirmationExpiresAtIso: null,
     };
 
-    const item: InternalJob = { view };
+    const item: InternalJob = {
+      view,
+
+      localAudit:
+        task.localAudit === true,
+    };
 
     this.#jobs.set(view.jobId, item);
 
@@ -831,11 +977,46 @@ export class StudioJobs {
     this.#active = Promise.resolve()
       .then(task.run)
       .then((output) => {
-        view.result = structuredClone(
+        const diagnostic =
+          isDiagnosticResult(output.result);
+
+        if (diagnostic) {
+          check(
+            task.projectId &&
+
+              output.next === undefined &&
+
+              output.localAuditReport === undefined,
+
+            "STUDIO_DIAGNOSTIC_FOLLOWUP_REJECTED",
+
+            500
+          );
+
+          this.#retireProjectEvidence(
+            task.projectId,
+
+            true
+          );
+        }
+
+        const result = structuredClone(
           output.result
         );
 
-        view.result.hardwareRelease = "HOLD";
+        result.hardwareRelease = "HOLD";
+
+        if (task.command === "audit") {
+          result.externalReviewEligible =
+            task.localAudit === true &&
+
+            !diagnostic &&
+
+            output.localAuditReport !==
+              undefined;
+        }
+
+        view.result = result;
 
         view.state = "COMPLETED";
 
@@ -860,6 +1041,14 @@ export class StudioJobs {
         }
       })
       .catch((error: unknown) => {
+        item.next = undefined;
+
+        item.localAuditReport = undefined;
+
+        view.confirmation = null;
+
+        view.confirmationExpiresAtIso = null;
+
         view.state = "FAILED";
 
         view.error = safeError(error).code;
@@ -1199,17 +1388,19 @@ export class StudioJobs {
       "STUDIO_AUDIT_MODE_INVALID"
     );
 
-    const load = body.envelope === undefined
-      ? undefined
-      : envelope(
-          body.envelope,
+    const load =
+      body.envelope === undefined
 
-          source.treeSha256
-        );
+        ? undefined
 
-    const out = this.registry.allocateOutput(
-      source
-    );
+        : envelope(
+            body.envelope,
+
+            source.treeSha256
+          );
+
+    const out =
+      this.registry.allocateOutput(source);
 
     const local = {
       bin: this.#bin,
@@ -1232,10 +1423,23 @@ export class StudioJobs {
         "STUDIO_REPORT_NOT_EXPECTED"
       );
 
+      if (command === "audit") {
+        // 新本地体检开始时撤销旧外审来源。
+        // 即使新任务随后失败，也不能自动回退旧报告。
+        this.#retireProjectEvidence(
+          projectId,
+
+          false
+        );
+      }
+
       return {
         command,
 
         projectId,
+
+        localAudit:
+          command === "audit",
 
         run: async () => {
           this.registry.current(
@@ -1244,19 +1448,30 @@ export class StudioJobs {
             source.treeSha256
           );
 
-          const value = command === "verify"
-            ? await this.#service.verify(local)
-            : await this.#service.audit(local);
+          const value =
+            command === "verify"
+
+              ? await this.#service.verify(local)
+
+              : await this.#service.audit(local);
 
           const output = finish(value);
 
           if (
             command === "audit" &&
+
+            !isDiagnosticResult(value) &&
+
             value.originalChangedBytes === 0 &&
+
             value.originalTreeSha256 ===
               source.treeSha256 &&
-            typeof value.reportFile === "string" &&
-            value.modelParticipation === "NONE"
+
+            typeof value.reportFile ===
+              "string" &&
+
+            value.modelParticipation ===
+              "NONE"
           ) {
             const file = checkedRegular(
               value.reportFile
@@ -1270,7 +1485,23 @@ export class StudioJobs {
               500
             );
 
-            output.localAuditReport = file;
+            const pin = pinLocalAudit(
+              value,
+
+              source,
+
+              out
+            );
+
+            if (pin) {
+              this.registry.current(
+                projectId,
+
+                source.treeSha256
+              );
+
+              output.localAuditReport = pin;
+            }
           }
 
           return output;
@@ -1278,17 +1509,38 @@ export class StudioJobs {
       };
     }
 
+    const priorId = uuid(
+      body.reportJobId
+    );
+
     const prior = this.#jobs.get(
-      uuid(body.reportJobId)
+      priorId
     );
 
     check(
       prior &&
+
+        prior.localAudit === true &&
+
         prior.view.command === "audit" &&
+
         prior.view.projectId === projectId &&
+
         prior.view.state === "COMPLETED" &&
-        prior.view.result?.originalTreeSha256 ===
-          source.treeSha256 &&
+
+        prior.view.result &&
+
+        !isDiagnosticResult(
+          prior.view.result
+        ) &&
+
+        prior.view.result
+          .externalReviewEligible === true &&
+
+        prior.view.result
+          .originalTreeSha256 ===
+            source.treeSha256 &&
+
         prior.localAuditReport,
 
       "STUDIO_LOCAL_AUDIT_REQUIRED",
@@ -1296,25 +1548,76 @@ export class StudioJobs {
       409
     );
 
-    const report = checkedRegular(
-      prior.localAuditReport
-    );
+    const pin = prior.localAuditReport;
+
+    const requireCurrentReport = (): void => {
+      const current = this.#jobs.get(
+        priorId
+      );
+
+      check(
+        current === prior &&
+
+          current.localAuditReport ===
+            pin &&
+
+          current.view.result
+            ?.externalReviewEligible === true,
+
+        "STUDIO_LOCAL_AUDIT_REQUIRED",
+
+        409
+      );
+
+      this.registry.current(
+        projectId,
+
+        source.treeSha256
+      );
+
+      if (
+        !auditPinMatches(
+          pin,
+
+          source.treeSha256
+        )
+      ) {
+        this.#retireProjectEvidence(
+          projectId,
+
+          false
+        );
+
+        check(
+          false,
+
+          "STUDIO_AUDIT_EVIDENCE_CHANGED",
+
+          409
+        );
+      }
+    };
+
+    requireCurrentReport();
 
     const execute = (
       approvalSha256?: string
     ) => {
-      const external: ExternalEngineeringOptions = {
-        gateway: this.#gateway,
+      requireCurrentReport();
 
-        mode,
+      const external:
+        ExternalEngineeringOptions = {
+          gateway: this.#gateway,
 
-        auditReportFile: report,
+          mode,
 
-        previewOnly:
-          approvalSha256 === undefined,
+          auditReportFile: pin.file,
 
-        approvalSha256,
-      };
+          previewOnly:
+            approvalSha256 === undefined,
+
+          approvalSha256,
+        };
 
       return this.#service.audit({
         ...local,
@@ -1329,13 +1632,11 @@ export class StudioJobs {
       projectId,
 
       run: async () => {
-        this.registry.current(
-          projectId,
-
-          source.treeSha256
-        );
-
         const preview = await execute();
+
+        if (isDiagnosticResult(preview)) {
+          return finish(preview);
+        }
 
         return externalConfirmation(
           this.#gateway,
@@ -1343,28 +1644,17 @@ export class StudioJobs {
           preview,
 
           (approval) => {
-            this.registry.current(
-              projectId,
-
-              source.treeSha256
-            );
+            requireCurrentReport();
 
             return {
               command: "audit",
 
               projectId,
 
-              run: async () => {
-                this.registry.current(
-                  projectId,
-
-                  source.treeSha256
-                );
-
-                return finish(
+              run: async () =>
+                finish(
                   await execute(approval)
-                );
-              },
+                ),
             };
           }
         );
@@ -1481,6 +1771,10 @@ export class StudioJobs {
         );
 
         const output = finish(value);
+
+        if (isDiagnosticResult(value)) {
+          return output;
+        }
 
         if (value.status !== "DRY_RUN") {
           return output;

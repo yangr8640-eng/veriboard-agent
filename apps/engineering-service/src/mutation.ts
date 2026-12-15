@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 
 import {
+  AssertionError,
+} from "node:assert";
+
+import {
   inspectProjectFormat,
   scanTree,
 
@@ -111,6 +115,293 @@ export async function requireMutationRuntime(
   );
 }
 
+function knownSupplySourceFailure(
+  error: unknown
+): boolean {
+  return (
+    error instanceof AssertionError &&
+
+    /^(?:SUPPLY_SOURCE_BINDING_REQUIRED|SUPPLY_SOURCE_REGULATOR_MISSING|SOURCE_NET_CONFLICT|SUPPLY_BULK_TOPOLOGY)(?:$|:|\r?\n)/
+      .test(error.message)
+  );
+}
+
+export function migrationEnvelopePending(
+  evaluation: ProductEvaluation,
+
+  catalog: ProductCatalog,
+
+  executorRegistered: boolean
+): boolean {
+  if (
+    !executorRegistered ||
+
+    !evaluation.format.passed ||
+
+    !nativeZero(evaluation.raw.native) ||
+
+    !evaluation.raw.allDocumentsMatched ||
+
+    evaluation.raw.documentErrors.length !== 0 ||
+
+    !evaluation.inspection.paired ||
+
+    !evaluation.inspection.geometryVerified ||
+
+    !evaluation.inspection.connectivityVerified ||
+
+    !evaluation.inspection.componentSetsMatched ||
+
+    evaluation.inspection
+      .unknownOrCustom.length !== 0 ||
+
+    evaluation.inspection
+      .unsupportedCopperCount !== 0 ||
+
+    !evaluation.inspection.stackup.valid ||
+
+    evaluation.inspection.stackup
+      .copperLayers !== 2 ||
+
+    evaluation.raw.pcbs.length !== 1 ||
+
+    !evaluation.raw.pcbs[0]!
+      .outlineVerifiedRectangle ||
+
+    !evaluation.analysis.contract ||
+
+    evaluation.analysis.unsupportedFeatures
+      .length !== 0 ||
+
+    !evaluation.analysis.executedRules
+      .includes("E08_PIN_PAD_MAP") ||
+
+    !evaluation.analysis.executedRules
+      .includes("M11_JLC_DFM") ||
+
+    evaluation.analysis.findings.some(
+      (finding) =>
+        finding.severity === "P0" ||
+        finding.severity === "P1"
+    )
+  ) {
+    return false;
+  }
+
+  if (
+    evaluation.analysis.executedRules.includes(
+      "E06_DECOUPLING_3D"
+    ) &&
+
+    (
+      evaluation.analysis.decoupling.length === 0 ||
+
+      evaluation.analysis.decoupling.some(
+        (d) =>
+          d.measured !== true ||
+          d.passed !== true ||
+          d.distanceMm === null ||
+
+          !Number.isFinite(d.distanceMm) ||
+          d.distanceMm < 0 ||
+
+          !Number.isFinite(d.limitMm) ||
+          d.limitMm <= 0 ||
+
+          d.distanceMm > d.limitMm
+      )
+    )
+  ) {
+    return false;
+  }
+
+  const preliminary = classifyEvaluation(
+    evaluation,
+
+    "migrate",
+
+    catalog,
+
+    {
+      executionStrategyAvailable: true,
+    }
+  );
+
+  // 缺失 envelope 时不可签发 L4。
+  // 只有其余可独立核实的资格全部成立才允许追问。
+  const pending = new Set([
+    "LOAD_ENVELOPE_UNPROVEN",
+
+    "WHOLE_ORDER_NOT_QUALIFIED",
+  ]);
+
+  if (
+    preliminary.level !== "L3" ||
+
+    preliminary.autoMutationAllowed ||
+
+    !preliminary.blockedReasons.every(
+      (reason) => pending.has(reason)
+    )
+  ) {
+    return false;
+  }
+
+  try {
+    const source = supplyBoardFromInspection(
+      evaluation.inspection
+    );
+
+    if (source.components.U1 !== "C2891839") {
+      return false;
+    }
+
+    for (const [
+      refs,
+
+      sourceId,
+    ] of catalog.pricing.groups) {
+      if (
+        !refs.every(
+          (ref) =>
+            source.components[ref] === sourceId
+        )
+      ) {
+        return false;
+      }
+    }
+
+    return true;
+  } catch (error) {
+    if (knownSupplySourceFailure(error)) {
+      return false;
+    }
+
+    throw error;
+  }
+}
+
+export function mutationPreflightStatus(
+  input: {
+    action: MutationAction;
+
+    level: "L0" | "L1" | "L2" | "L3" | "L4";
+
+    autoMutationAllowed: boolean;
+
+    envelopeSupplied: boolean;
+
+    eligibleForEnvelope: boolean;
+
+    migrationProblem: boolean;
+
+    migrationStatus?:
+      | "MIGRATE"
+      | "KEEP"
+      | "REFUSE"
+      | "SELECTION_INFEASIBLE";
+
+    requestedPlanSha256?: string;
+
+    issuedPlanSha256?: string;
+
+    operationCount: number;
+
+    selectionCount: number;
+  }
+) {
+  if (
+    input.action === "migrate" &&
+
+    !input.envelopeSupplied &&
+
+    input.eligibleForEnvelope
+  ) {
+    return {
+      status: "NEEDS_CLARIFICATION" as const,
+
+      denialStage: "LOAD_ENVELOPE" as const,
+    };
+  }
+
+  if (
+    input.level !== "L4" ||
+
+    input.autoMutationAllowed !== true ||
+
+    input.migrationProblem
+  ) {
+    return {
+      status: "UNSUPPORTED_DOMAIN" as const,
+
+      denialStage: "SUPPORT_DOMAIN" as const,
+    };
+  }
+
+  if (
+    input.action === "migrate" &&
+    !input.envelopeSupplied
+  ) {
+    return {
+      status: "NEEDS_CLARIFICATION" as const,
+
+      denialStage: "LOAD_ENVELOPE" as const,
+    };
+  }
+
+  if (
+    input.migrationStatus === "REFUSE" ||
+
+    input.migrationStatus ===
+      "SELECTION_INFEASIBLE"
+  ) {
+    return {
+      status: "BLOCKED" as const,
+
+      denialStage: "SUPPLY_FEASIBILITY" as const,
+    };
+  }
+
+  if (
+    input.requestedPlanSha256 !== undefined &&
+
+    input.requestedPlanSha256 !==
+      input.issuedPlanSha256
+  ) {
+    return {
+      status: "STALE_PLAN" as const,
+
+      denialStage: "PLAN_BINDING" as const,
+    };
+  }
+
+  if (
+    input.migrationStatus === "KEEP" ||
+
+    input.operationCount === 0
+  ) {
+    return {
+      status: "NO_CHANGE" as const,
+
+      denialStage: null,
+    };
+  }
+
+  if (input.selectionCount === 0) {
+    return {
+      status: "INVALID_REQUEST" as const,
+
+      denialStage: "OPERATION_SELECTION" as const,
+    };
+  }
+
+  return {
+    status: "DRY_RUN" as const,
+
+    denialStage: null,
+  };
+}
+
 export function determineMutation(
   evaluation: ProductEvaluation,
   catalog: ProductCatalog,
@@ -166,11 +457,7 @@ export function determineMutation(
           ? error.message
           : String(error);
 
-        if (
-          /SUPPLY_SOURCE|SOURCE_NET_CONFLICT|SUPPLY_BULK_TOPOLOGY/.test(
-            message
-          )
-        ) {
+        if (knownSupplySourceFailure(error)) {
           migrationProblem = message;
         } else {
           throw error;
@@ -274,6 +561,11 @@ export function determineMutation(
 
   const selection = (
     plan &&
+
+    support.level === "L4" &&
+
+    support.autoMutationAllowed === true &&
+
     (
       request.action === "repair" ||
       migration?.status === "MIGRATE"
