@@ -1,0 +1,19 @@
+{
+  "schema": "vb-p04b-registration-v1",
+  "preProductCommit": "ea766fe10ec8e8236e162820a44399b0b09cad5f",
+  "cohortSha256": "fb86b0f81ba5a1c9443c6df223bf98aae18856632af94257cb98df9ed56d58fe",
+  "screeningArtifactsSha256": "e484425acdc2dc638de510c3d0acd131739249614194c3792dff288b65bedf31",
+  "screeningBatchId": "db04e5be-1e77-409b-9459-f98d507b5866",
+  "registry": {
+    "file": "registry-v1.json",
+    "bytes": 445475,
+    "sha256": "38051842d49b808f9f1eca0274219e351ca06e14b720f8473cc542161088070c"
+  },
+  "protocol": {
+    "file": "protocol-v1.json",
+    "bytes": 85044,
+    "sha256": "836249d06fcbfc67b46b14a24336689e13072bd09b84641398624dd715c7e3e3"
+  },
+  "originalQuotaSatisfied": false,
+  "formalAcceptanceExecutedAtFreeze": false
+}
