@@ -73,6 +73,9 @@ jobs:
       - name: Verify original evidence publication
         run: node scripts/p0-4b/run.ts published
 
+      - name: Verify independent historical boundary tests
+        run: node scripts/p1/run.ts boundary
+
       - name: Check Studio frontend syntax
         run: node --check apps/studio/public/app.js
 
@@ -88,6 +91,9 @@ jobs:
       - name: Verify portable MCP configuration and agent skill
         run: node scripts/p1/run.ts mcp-config
 
+      - name: Verify release manifest and public artwork
+        run: node scripts/p1/run.ts release
+
       - name: Verify product runtime entrypoints
         run: node scripts/p0-2/run.ts entrypoints
 
@@ -98,4 +104,4 @@ jobs:
         run: node scripts/p1/run.ts freeze
 
       - name: Ensure tracked workspace remains clean
-        run: git diff --exit-code -- .
+        run: git diff --exit-code HEAD -- .

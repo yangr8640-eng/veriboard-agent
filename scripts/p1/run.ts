@@ -183,6 +183,10 @@ function privacy() {
     "skills/veriboard/SKILL.md",
 
     "docs/mcp/README.md",
+
+    "docs/releases/v0.4.0.md",
+
+    "docs/releases/v0.4.0.json",
   ];
 
   for (const directory of [
@@ -549,6 +553,61 @@ async function main(
               "HOLD",
           }, null, 2)
         );
+
+        break;
+      }
+
+      case "release": {
+        assert(
+          args.length <= 1,
+
+          "P1_RELEASE_ARGUMENTS_INVALID"
+        );
+
+        const expected = 6;
+
+        const output = suite(
+          ["scripts/p1/release.test.ts"],
+
+          expected
+        );
+
+        for (
+          let i = 1;
+          i <= expected;
+          i++
+        ) {
+          const id =
+            "R" +
+            String(i).padStart(2, "0");
+
+          const matches = [
+            ...output.matchAll(
+              new RegExp(
+                "^ok\\s+\\d+\\s+-\\s+" +
+                  id +
+                  "\\b",
+
+                "gm"
+              )
+            ),
+          ];
+
+          assert.equal(
+            matches.length,
+
+            1,
+
+            "P1_RELEASE_CASE_MISSING:" +
+              id
+          );
+        }
+
+        execute([
+          "scripts/p1/release.ts",
+
+          ...args,
+        ]);
 
         break;
       }

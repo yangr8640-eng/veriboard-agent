@@ -6,7 +6,7 @@
 
 **嘉立创EDA专业版的 AI 硬件设计与工程审查助手**
 
-从自然语言需求到真实 PCB，从原生 DRC 未发现的电气问题到可复核的修复方案。
+从需求规划、原生工程回读，到选择性 ECO、受控换料与贴装前物理对账。
 
 <p>
   <img src="./docs/assets/badges/eda-engine.svg" alt="JLCEDA Pro v4.1.128 无头验证" height="22" />
@@ -17,17 +17,40 @@
   <img src="./docs/assets/badges/license.svg" alt="MIT" height="22" />
 </p>
 
-### 第一次来到这里？先用 30 秒体验一次真实修复。
+### 一块原生 DRC 零错误的板，仍然可能存在电气故障。
 
-**[▶ 30 秒在线体验](https://yangr8640-eng.github.io/veriboard-agent/)　｜　[启动 VeriBoard Studio](#sec-studio)　｜　[评委一键复现](#sec-quickstart)**
+**[▶ 30 秒交互体验](https://yangr8640-eng.github.io/veriboard-agent/)　｜　[观看 1080p 演示片](#sec-video)　｜　[启动本地 Studio](#sec-studio)**
 
-[下载单文件离线 Demo](https://github.com/yangr8640-eng/veriboard-agent/releases/download/v0.3.1-evidence/VeriBoard-Demo.html) · [外部模型安全接入](#sec-external-models)
+[下载离线 Demo](https://github.com/yangr8640-eng/veriboard-agent/releases/download/v0.3.1-evidence/VeriBoard-Demo.html) · [贴装前审查](#sec-smt) · [接入 MCP](#sec-mcp) · [评委复现](#sec-quickstart)
 
-在线及单文件 Demo 无需安装 EDA、Node.js 或配置 API Key。使用本地 Studio 可以登记自己的工程，执行体检、选择性修复、受控换料与契约驱动设计。
-
-[宣传片](#sec-video) · [实测成绩](#sec-scorecard) · [工程画廊](#sec-gallery) · [系统架构](#sec-arch) · [外部真实工程](#sec-p04b) · [能力边界](#sec-boundaries) · [独立证据复算](#sec-3c-eval)
+**v0.4.0** · Node.js 24 · 本地工程工作台 · 7 个受控 MCP 工具
 
 </div>
+
+---
+
+## 快速选择入口
+
+| 希望完成的工作 | 入口 | 运行条件 |
+|---|---|---|
+| 浏览真实故障与修复证据 | [在线交互 Demo](https://yangr8640-eng.github.io/veriboard-agent/) | 浏览器 |
+| 离线查看完整 B02 示例 | [单文件 HTML](https://github.com/yangr8640-eng/veriboard-agent/releases/download/v0.3.1-evidence/VeriBoard-Demo.html) | 下载后直接打开 |
+| 检查自己的工程、预演 ECO | [VeriBoard Studio](#sec-studio) | Node.js 24、JLCEDA Pro |
+| 核对 BOM、CPL、Gerber 与焊盘 | [SMT 贴装前审查](#sec-smt) | 仅制造包模式无需 EDA |
+| 在工程助手中调用确定性工具 | [MCP Server 与 Skill](#sec-mcp) | Node.js 24、支持 stdio 的宿主 |
+| 重新执行历史无头工程基准 | [快速开始](#sec-quickstart) | Node.js、JLCEDA Pro |
+| 独立复核冻结的 90 个场景 | [3C 证据归档](#sec-3c-eval) | 完整 Git 历史、Node.js 24 |
+
+> **工程安全边界**
+>
+> 已有工程的修改只写入独立副本。工程检查、操作验签及整板状态分别判定。
+>
+> 默认工程体检与 SMT 审查不调用外部模型。
+> 实物放行持续保持 `hardwareRelease="HOLD"`。
+>
+> 官方在线 DFM、贴装匹配预览及实物上电测试尚未完成。
+
+[实测成绩](#sec-scorecard) · [工程画廊](#sec-gallery) · [系统架构](#sec-arch) · [外部真实工程](#sec-p04b) · [能力边界](#sec-boundaries) · [独立证据复算](#sec-3c-eval)
 
 ---
 
@@ -58,45 +81,50 @@
 >
 > `v0.3.1-evidence` 中的单文件 Demo 保留其原有离线证据展示功能。Studio 从当前源码运行，尚未提供独立安装包。
 
-### 选择使用方式
-
-| 你的目标 | 推荐入口 | 环境要求 |
-|---|---|---|
-| 快速了解可以发现哪些隐性故障 | [30 秒交互 Demo](https://yangr8640-eng.github.io/veriboard-agent/) | 现代浏览器 |
-| 离线查看全部示例交互 | [下载 VeriBoard-Demo.html](https://github.com/yangr8640-eng/veriboard-agent/releases/download/v0.3.1-evidence/VeriBoard-Demo.html) | 下载后双击打开 |
-| 检查和修复本地工程 | [VeriBoard Studio](#sec-studio) | Node.js 24、JLCEDA Pro |
-| 在自己的电脑上重新执行真实 EDA 基准 | [无头真机复现指南](#sec-quickstart) | Node.js、JLCEDA Pro |
-| 独立检查 90 场景封存证据 | [3C 归档与复算](#sec-3c-eval) | Node.js 24、Git、Windows PowerShell |
-
 ---
 
 <a id="sec-video"></a>
 
 ## 宣传演示片《零错误之后》
 
-> “原生设计规则检查，零错误。这样的板，你会直接打样吗？”
+**03:30 · 1080p · 30 fps · 普通话配音**
 
-174 秒，1080p，普通话旁白。涵盖隐性故障、契约规划、跨封装换料、物理证据复核、失败回滚及制造边界。
+从原生 DRC 零错误的隐性故障开始，演示硬件契约、工程支持等级、
+选择性修复、跨封装引脚映射、整单报价与数字化制造审查。
 
 <div align="center">
-  <a href="https://github.com/yangr8640-eng/veriboard-agent/releases/tag/v0.3.0-preview">
-    <img src="./docs/assets/promo-video-card.jpg" alt="观看 VeriBoard 宣传片" width="100%" />
+  <a href="https://github.com/yangr8640-eng/veriboard-agent/releases/tag/v0.4.0">
+    <img src="./docs/assets/promo-video-card.jpg" alt="观看 VeriBoard v0.4.0 宣传演示片，时长三分三十秒" width="100%" />
   </a>
   <p>
-    <a href="https://github.com/yangr8640-eng/veriboard-agent/releases/download/v0.3.0-preview/VeriBoard-Promo-1080p-Lite.mp4"><b>轻量版 MP4</b></a> ·
-    <a href="https://github.com/yangr8640-eng/veriboard-agent/releases/download/v0.3.0-preview/VeriBoard-Promo-1080p.mp4"><b>1080p 原画母带</b></a> ·
-    <a href="https://github.com/yangr8640-eng/veriboard-agent/releases/download/v0.3.0-preview/VeriBoard-Promo.zh-CN.srt"><b>中文字幕</b></a>
+    <a href="https://github.com/yangr8640-eng/veriboard-agent/releases/download/v0.4.0/VeriBoard-Promo-v2-1080p-Lite.mp4"><b>轻量版 MP4</b></a> ·
+    <a href="https://github.com/yangr8640-eng/veriboard-agent/releases/download/v0.4.0/VeriBoard-Promo-v2-1080p.mp4"><b>1080p 高质量版</b></a> ·
+    <a href="https://github.com/yangr8640-eng/veriboard-agent/releases/download/v0.4.0/VeriBoard-Promo-v2.zh-CN.srt"><b>中文字幕</b></a> ·
+    <a href="https://github.com/yangr8640-eng/veriboard-agent/releases/download/v0.4.0/SHA256SUMS.txt">SHA-256</a>
   </p>
 </div>
 
-**版本说明**：`v0.3.0-preview` 录制于取消实物打样决策之前。片中有关后续下单与回板的内容代表当时计划。本次软件工具赛道提交未实施实物打样、SMT 装配、上电及纹波测试。
+### 片中有哪些真实操作？
+
+第 10 幕包含 30 秒连续 Studio 报告浏览录屏。
+本地工作台通过真实 JLCEDA Pro 无头引擎读取 E2-B 工程，
+与归档制造包完成 BOM、CPL、PCB 和 CAM 专项核对。
+
+录制从计算完成后开始，保留原生引擎告警、贴装专项判定、
+传感器阻焊桥、连接器槽孔和制造证据边界。
+
+其余分镜结合原生 PCB 导出、冻结实验数据与明确标注的工程示意图。
 
 <details>
-<summary>展开查看完整分镜预览</summary>
+<summary>展开查看 22 幕演示片精选分镜</summary>
 
-<img src="./docs/assets/promo-contact-sheet.jpg" alt="宣传片 20 幕工程证据分镜" width="100%" />
+<img src="./docs/assets/promo-contact-sheet.jpg" alt="VeriBoard v2 演示片九宫格精选分镜" width="100%" />
 
 </details>
+
+- [正式发行说明](./docs/releases/v0.4.0.md)
+- [机器可读发行清单](./docs/releases/v0.4.0.json)
+- [历史 v1 预览片](https://github.com/yangr8640-eng/veriboard-agent/releases/tag/v0.3.0-preview)
 
 ---
 
@@ -138,6 +166,22 @@ VeriBoard 将设计需求、实际回读与拟议修改分别记录为 `Required
 | 3C 首次封存留出集 | 28/30 | 预登记总门禁 FAIL |
 | 3C 全集 | 88/90，未观察到不安全放行 | `npm run judge:3c:final` |
 | 证据发行版新增检查 | 入口接线、缓存隔离、ZIP 完整性 | `node scripts/p0-1/run.ts test:p0-1` |
+| P0-2 工程服务离线 | 107/107 | `node scripts/p0-2/run.ts offline` |
+| P0-3 工作台离线 | 156/156，含上述 107 项 | `node scripts/p0-3/run.ts offline` |
+| P0-4B 离线回归 | 254/254 | `node scripts/p0-4b/run.ts offline` |
+| P0-4B 外部工程适用性 | 75/75 请求符合预期，65/65 会话确认关闭 | [正式验收记录](./docs/p0-4b/ACCEPTANCE.md) |
+| P1 贴装审查离线 | 41/41 | `node scripts/p1/run.ts offline` |
+| P1 贴装审查真机 | 5/5 场景，7/7 独立无头会话关闭 | [贴装前审查](#sec-smt) |
+| P1 MCP 离线 | 21/21 | `node scripts/p1/run.ts mcp` |
+| P1 MCP 真机 | 16/16 场景，15/15 会话关闭，2 次隔离副本发布 | [MCP 与 Skill](#sec-mcp) |
+| P1 便携配置与 Skill | 8/8 | `node scripts/p1/run.ts mcp-config` |
+| P1 产品离线合计 | 70/70 | 41 项 SMT + 21 项 MCP + 8 项配置 |
+
+不同阶段存在包含关系及复用测试，未将全部历史套件简单累加为独立样本数。
+P1 历史边界检查及发行资源校验分别统计。
+
+真实 EDA 工程验收使用 Windows 本机的已校准编辑器环境。
+GitHub Actions 的跨平台离线测试不代替真实无头工程执行。
 
 > 3C 的 `88/90` 是场景通过数。由于留出集 B01 物理必拒证明仅达到 `1/2`，预登记总门禁仍为 `officialPass=false`。
 
@@ -184,13 +228,23 @@ VeriBoard 将设计需求、实际回读与拟议修改分别记录为 `Required
 
 **制造证据层级**
 
-| 层级 | 检查内容 | 状态 |
+| 层级 | 检查内容 | 已取得的证据 |
 |---|---|---|
-| M1 | 原生 SCH/PCB DRC、工程格式与飞线 | 已完成 |
-| M2 | 项目定义的电气、网络及功耗筛查 | 已完成，保留适用性限制 |
-| M3 | Gerber 铜层、异网间距、板边及过孔的 CAM 复核 | 已完成 |
-| M4 | 官方在线 DFM 与 SMT 贴装匹配预览 | 尚未取得正式验证记录 |
-| M5 | 实物加工、装配、上电、纹波、温升和通信测试 | 本次未实施 |
+| M1 | 工程格式、SCH/PCB DRC、飞线 | E2 已完成原生观测，保留 SCH 原生警告 |
+| M2 | 项目定义的电气、网络及功耗筛查 | 已取得受控工程专项证据，保留适用性限制 |
+| M3 | Gerber、板边、钻孔、阻焊与钢网等 | 已完成对应历史 CAM 几何复核及 P1 制造专项核查 |
+| M4 | 官方在线 DFM 与 SMT 贴装匹配预览 | 尚未正式取证 |
+| M5 | 实物加工、装配、上电、纹波、温升及通信测试 | 本次未实施 |
+
+E2-A 与 E2-B 在本次 P1 无头复验中均保留一项
+`ATTRMATCHCODE` 原理图警告，PCB DRC 与飞线实测均为零。
+
+两板均记录 `readClass="SCHEMA_ONLY"` 和 `verifiedFormat=true`。
+当前证据不支持宣称原始工程文档流已经通过全部严格格式检查。
+
+P1 贴装工具核对制造文件与工程回读的适用子集，
+没有重新执行历史 CAM 工具的全部异网铜距计算，
+也不签发完整制造认证。
 
 ### 2.3 交互式证据工作台
 
@@ -272,6 +326,12 @@ flowchart TD
 | `dist/release/` | 本地生成或恢复的发行资产，不进入主分支 |
 | `dist/pages/` | 静态体验页面 |
 | `.cache/` | 本地工作区、录制、审批记录和取证文件，不进入 Git |
+| `apps/engineering-service/src/smt/` | 制造文件解析、贴装投影、极性与 CAM 专项复核 |
+| `apps/mcp/` | 原生 stdio MCP、工具白名单、一次性预演账本与配置生成 |
+| `skills/veriboard/` | 硬件工程操作规程及人工审批要求 |
+| `scripts/p1/` | SMT、MCP、配置、发行及历史边界门禁 |
+| `docs/mcp/` | MCP 宿主配置和工程执行说明 |
+| `docs/releases/` | 正式发行说明与公开资源摘要 |
 
 项目采用原生 TypeScript 执行。当前核心运行时不依赖第三方 npm 包。
 
@@ -406,6 +466,26 @@ npm run verify:3c:public
 npm run bench:all:replay
 npm run judge:3b
 ```
+
+P1 产品及发行离线门禁：
+
+```powershell
+node scripts/p1/run.ts freeze
+node scripts/p1/run.ts boundary
+node scripts/p1/run.ts offline
+node scripts/p1/run.ts mcp
+node scripts/p1/run.ts mcp-config
+node scripts/p1/run.ts release
+node scripts/p1/run.ts privacy
+```
+
+需要独立检查 v0.4.0 下载文件时，将七个发行资产完整放入同一独立目录。
+
+```powershell
+node scripts/p1/run.ts release "../veriboard-v040-downloads"
+```
+
+该命令核对受版本控制的发行清单、公开图片与下载文件的字节身份。
 
 P0-2 工程服务离线套件包含 107 项检查。P0-3 工作台门禁会重跑这些检查，并增加 49 项模型网关、HTTP 安全、工程确认和启动器测试。
 
@@ -548,14 +628,27 @@ VeriBoard 提供独立冻结的外部工程适用性实验。
 预登记协议要求同时复核原生测量数值、工程树身份、
 会话关闭、适用性分级、修改拒绝及模型调用边界。
 
+| 正式实测结果 | 数值 |
+|---|---:|
+| 请求结果符合预登记预期 | 75/75 |
+| 独立无头会话确认关闭 | 65/65 |
+| 修改请求在支持域安全拒绝 | 45/45 |
+| 原工程字节变化 | 0 B |
+| 外部模型调用 | 0 |
+| 原始样本配额 | `originalQuotaSatisfied=false` |
+| 外部自动修改成功率 | `null`，尚未建立 |
+
+上述 75 次请求包括正式主样本、辅助诊断及结构负对照。
+
 **实验限制**
 
 该批外部工程没有满足 L4 自动修改资格的样本。
 原定健康、支持域故障及可迁移工程配额未达成。
 
 因此，外部自动修复率及迁移成功率尚未建立。
-作者受控工程的真实写入能力通过独立 T01–T21 回归验证，
-其结果不计入外部工程分母。
+作者受控工程的真实写入能力由 P0-2 独立写入回归及
+P1 MCP 的 T01–T16 无头场景分别验证。
+这些结果不计入外部工程自动修改成功率的分母。
 
 - [实验协议与复现方式](./docs/p0-4b/PROTOCOL.md)
 - [第三方工程及许可证据](./docs/p0-4b/THIRD_PARTY_NOTICES.md)
@@ -581,7 +674,153 @@ N03 的许可版本及适用范围仍待核实，默认不下载。
 诊断级原生零值不能替代完整电气连接、信号完整性、
 制造叠层、实物上电或热安全验证。
 
-### 4.5 模型模式与冻结录制
+<a id="sec-smt"></a>
+
+### 4.5 SMT 贴装前审查
+
+同一份制造包中，物料身份、贴装坐标、实际焊盘和制造层需要逐项对应。
+
+在 Studio 左侧进入「07 SMT 贴装审查」，选择以下输入方式。
+
+| 输入方式 | 实际检查 |
+|---|---|
+| 当前工程 | 两次独立读取，在副本中核对语义后导出制造文件 |
+| 当前工程 + 已导出制造包 | 对照原生 PCB、BOM、CPL 与可用 Gerber |
+| 仅制造包 | 不启动 EDA。保留原生 PCB 实测证据缺口 |
+
+<img src="./docs/assets/studio-smt-review.jpg" alt="真实 E2-B 本地 Studio 报告，21 个位号与 84 个实际表贴焊盘三方对账" width="100%" />
+
+上图来自真实本地 Studio 与 JLCEDA Pro 无头审查。
+E2-B 的贴装专项判定为 `PASS`，最终工程判定保留 `BLOCKED`。
+
+#### CLI 使用
+
+```powershell
+node apps/cli/src/index.ts smt-review --project "<工程路径>" --json
+
+node apps/cli/src/index.ts smt-review --manufacturing-dir "<制造目录>" --dnp J1 --json
+
+node apps/cli/src/index.ts smt-review --project "<工程路径>" --manufacturing-dir "<制造目录>" --dnp J1 --json
+```
+
+制造目录包含 `BOM.csv`、`PickAndPlace.csv` 及可选的 `Gerber.zip`。
+
+BOM 与 CPL 支持 UTF-8、带 BOM 的 UTF-8 和嘉立创EDA 原生导出的
+带 FF FE 字节序标记的 UTF-16LE 文件。
+制造文件身份按原始文件字节计算 SHA-256。
+
+`--dnp J1` 仅适用于已经明确指定 J1 不贴装的工程。
+混装连接器的 `SMD=No` 不自动解释为不贴。
+
+#### E2 双板实测
+
+| 统计项目 | 板 A | 板 B |
+|---|---:|---:|
+| BOM / CPL / PCB 位号 | 21 / 21 / 21 | 21 / 21 / 21 |
+| 明确不贴 | J1 | J1 |
+| 计划工厂装配器件 | 20 | 20 |
+| 工厂装配 SKU | 13 | 13 |
+| 实际表贴焊盘 | 83 | 84 |
+| 全板金属化插件焊盘 | 8 | 8 |
+| 工厂装配插件焊点 | 4 | 4 |
+| 独立物理孔位 | 26 | 32 |
+| 其中过孔 | 16 | 22 |
+| SMT 专项 | PASS | PASS |
+| 最终工程判定 | BLOCKED | BLOCKED |
+
+四组交叉混用制造文件均被拒绝。
+将板 A 原生工程与板 B 制造包交叉核对时，
+识别出 U1 料号、物理焊盘及钻孔关系冲突。
+
+#### 工艺复核事项
+
+**U4 · SHT40 环境传感器**
+
+- 立创编号 `C2909890`。
+- Gerber 开窗几何复算得到 EP 最小阻焊桥 `0.12332 mm`，约 `4.855118 mil`。
+- 当前 EP 钢网接近 1:1，须复核锡膏量与回流浮高。
+- 使用适用的免洗锡膏和助焊剂。禁止水洗、溶剂洗板及超声波清洗。
+- 保护顶部感湿开口，避免污染、遮挡和涂覆。
+
+**USB1 · Type-C 混装连接器**
+
+- 立创编号 `C165948`。
+- 12 个表贴焊盘、4 个金属化槽脚、2 个非金属化定位孔。
+- 槽孔最近板边距离 `2.64074 mm`。
+- 需确认信号焊盘回流、外壳后焊及实际插头护套净空。
+- 库外形包围盒筛查不能替代实体机械装配复核。
+
+**U1 · TLV75533PDBVR**
+
+板 B 使用 `C404027`，按已核验的 BR 封装零度参考核对。
+
+| 焊盘 | 电气角色 | 板 B 实际连接 |
+|---|---|---|
+| 1 | VIN | VBUS |
+| 2 | GND | GND |
+| 3 | EN | VBUS |
+| 4 | NC | 空网且无原生连接图元 |
+| 5 | VOUT | 3V3 |
+
+器件方向仍需核对工厂贴装模型与首件预览。
+实际物理焊盘数量不直接等同于工厂计费折算数量。
+
+<a id="sec-mcp"></a>
+
+### 4.6 MCP Server 与硬件工程 Skill
+
+VeriBoard 提供原生 TypeScript stdio MCP Server，
+工具通过本地工程服务执行确定性审查、预演和独立验签。
+
+| 工具 | 用途 |
+|---|---|
+| `veriboard_doctor` | 环境与已登记别名诊断 |
+| `veriboard_support_level` | 工程支持域评估 |
+| `veriboard_audit` | 确定性工程体检 |
+| `veriboard_repair` | 选择性隔离副本修复 |
+| `veriboard_migrate` | 负载约束与整单换料重算 |
+| `veriboard_verify` | 独立回读验签 |
+| `veriboard_smt_review` | 贴装前制造文件与 PCB 审查 |
+
+生成本机配置片段：
+
+```powershell
+node apps/cli/src/index.ts mcp-config --host generic --project board "<工程绝对路径>" --pack fab "<制造目录绝对路径>"
+```
+
+配置生成器提供通用 JSON、Claude Code、Cursor、Antigravity 与 Codex 模板。
+
+五种配置均已通过仓库外工作目录启动、真实 stdio 初始化和七工具发现测试。
+第三方宿主 UI 实际挂载及其审批行为尚未完成独立验收。
+
+#### 执行边界
+
+- 启动时登记工程和制造包，工具调用只接受已登记别名。
+- 默认只允许审查及预演，MCP 工具固定关闭外部模型。
+- 实际修改需要显式执行许可、工程师确认及进程内有效的一次性凭据。
+- 预演凭据绑定源树、工程身份、操作类型、选择集合、计划摘要与迁移约束。
+- 修改选择范围必须重新预演。换料子集必须重新核算整单成本并确认新计划。
+- 执行结果仅发布到隔离副本。随后通过结果别名独立验签。
+- 超时或通信异常后禁止自动重放写入请求。
+
+#### 两项真实工程案例
+
+| 验收案例 | 实测结果 |
+|---|---|
+| 选择性线宽修复 | 只修复 VBUS，操作 PASS。剩余 3V3 线宽 5.5 mil，整板 BLOCKED |
+| 受控整单重新报价 | 5 片批量，完整方案 ¥271.3842，限定 U1 后 ¥370.4304，差额 +¥99.0462 |
+
+第二项使用受控供应目录快照，`quoteIsLive=false`。
+该案例验证选择范围变化后的整单重算及再次确认机制。
+
+两次真实写入均在隔离副本中完成，
+独立验签会话确认关闭，原工程变化量均为 `0 B`。
+
+- [MCP 挂载与权限说明](./docs/mcp/README.md)
+- [VeriBoard 工程 Skill](./skills/veriboard/SKILL.md)
+- [v0.4.0 发行说明](./docs/releases/v0.4.0.md)
+
+### 4.7 模型模式与冻结录制
 
 | 模式 | 行为 |
 |---|---|
@@ -656,7 +895,7 @@ node apps/cli/src/index.ts create `
 
 3C 和 3D 实验入口各自遵循对应的冻结协议。
 
-### 4.6 发行工具与复核命令
+### 4.8 发行工具与复核命令
 
 ```powershell
 node scripts/p0-1/run.ts --help

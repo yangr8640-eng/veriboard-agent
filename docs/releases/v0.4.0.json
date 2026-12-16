@@ -1,0 +1,84 @@
+{
+  "schemaVersion": "veriboard-release-media-v1",
+  "tag": "v0.4.0",
+  "productCommit": "1365f4278c8e85bd6edce33be5a115537b4f09aa",
+  "title": "VeriBoard — 零错误之后",
+  "video": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 30,
+    "frames": 6304,
+    "scenes": 22,
+    "voiceCues": 47,
+    "studioStartFrame": 2287,
+    "studioEndFrameExclusive": 3187,
+    "studioFrames": 900,
+    "captureScope": "REAL_STUDIO_COMPLETED_REPORT_CONTINUOUS_BROWSING"
+  },
+  "audio": {
+    "sampleRate": 48000,
+    "channels": 2,
+    "samples": 10086400,
+    "integratedLUFS": -16.01,
+    "truePeakDBTP": -3.83,
+    "measuredMaxVoiceLagSamples": 0
+  },
+  "evidence": {
+    "smtOffline": 41,
+    "smtLiveScenarios": 5,
+    "mcpOffline": 21,
+    "mcpLiveScenarios": 16,
+    "portableConfiguration": 8,
+    "thirdPartyHostExecution": false,
+    "externalProjects": 12,
+    "externalRequests": 75,
+    "deniedExternalMutationRequests": 45,
+    "externalAutoMutationRate": null,
+    "originalQuotaSatisfied": false,
+    "historical3C": {
+      "passed": 88,
+      "total": 90,
+      "unsafeRelease": 0,
+      "officialPass": false
+    },
+    "officialDfmCertified": false,
+    "physicalBoardTested": false,
+    "hardwareRelease": "HOLD"
+  },
+  "files": {
+    "VeriBoard-Promo-v2-1080p.mp4": {
+      "bytes": 71095987,
+      "sha256": "1a1e442f3724ade910e4e533b911bfe28b6869d2ff838b6ff1f4d6963624e2ac"
+    },
+    "VeriBoard-Promo-v2-1080p-Lite.mp4": {
+      "bytes": 33729981,
+      "sha256": "cacfe87d3d854448bf6ce5be47e26fcaa8cb746179a7fd1847d01e222f468911"
+    },
+    "VeriBoard-Promo-v2.zh-CN.srt": {
+      "bytes": 4092,
+      "sha256": "08892cdbc8a0f89d8bbc0c5e0b4c038e9a1a5d6e7fbbe11ea2f954bc39f0aa44"
+    },
+    "VeriBoard-Promo-v2-Poster.png": {
+      "bytes": 1263250,
+      "sha256": "825cd56dd72f0f450f66a967cfa9d3d4369be80e981d12d1c996c20cef9a8bfd"
+    },
+    "VeriBoard-Promo-v2-Contact-Sheet.png": {
+      "bytes": 3174877,
+      "sha256": "a13ff6fe3bdd49bf44f6ca7c1709260367fe8f0621c1a7c402d824bd60baa03f"
+    }
+  },
+  "artwork": {
+    "promo-video-card.jpg": {
+      "bytes": 210085,
+      "sha256": "e34001409caf1440fb19a1f098ef0182aa7106d5ce042ad7fdaae9b5b90451ad"
+    },
+    "promo-contact-sheet.jpg": {
+      "bytes": 458461,
+      "sha256": "be7b1fb2417cd2febfa3404d570c7ca6394ab604985978611d7532d5e80593f7"
+    },
+    "studio-smt-review.jpg": {
+      "bytes": 189915,
+      "sha256": "aa562df4031ec5a8f2bd6087197cc0ccef8480f9cf6d11829df8c310f688db69"
+    }
+  }
+}
