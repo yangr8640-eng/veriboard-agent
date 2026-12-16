@@ -166,6 +166,8 @@ function privacy() {
 
     "apps/studio/src/jobs.ts",
 
+    "apps/studio/src/projects.ts",
+
     "apps/studio/src/server.ts",
 
     "apps/studio/src/manufacturing.ts",
@@ -181,6 +183,8 @@ function privacy() {
 
   for (const directory of [
     "apps/engineering-service/src/smt",
+
+    "apps/mcp/src",
 
     "scripts/p1",
   ]) {
@@ -394,6 +398,75 @@ async function main(
             hardwareRelease: "HOLD",
           }, null, 2)
         );
+
+        break;
+      }
+
+      case "mcp": {
+        assert.equal(args.length, 0);
+
+        const output = suite(
+          ["scripts/p1/mcp.test.ts"],
+
+          21
+        );
+
+        for (let i = 1; i <= 21; i++) {
+          const id =
+            "M" + String(i).padStart(2, "0");
+
+          const matches = [
+            ...output.matchAll(
+              new RegExp(
+                "^ok\\s+\\d+\\s+-\\s+" +
+                  id +
+                  "\\b",
+
+                "gm"
+              )
+            ),
+          ];
+
+          assert.equal(
+            matches.length,
+
+            1,
+
+            "P1_MCP_TEST_MISSING:" + id
+          );
+        }
+
+        console.log(
+          JSON.stringify({
+            verified: true,
+
+            phase: "P1-MCP-OFFLINE",
+
+            tools: 7,
+
+            tests: 21,
+
+            realStdioProcesses: true,
+
+            realEdaExecuted: false,
+
+            externalModelCalls: 0,
+
+            privacy: privacy(),
+
+            hardwareRelease: "HOLD",
+          }, null, 2)
+        );
+
+        break;
+      }
+
+      case "mcp-e2e": {
+        const {
+          runMcpE2E,
+        } = await import("./mcp-e2e.ts");
+
+        await runMcpE2E(args);
 
         break;
       }

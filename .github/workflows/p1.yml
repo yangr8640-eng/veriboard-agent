@@ -1,4 +1,4 @@
-name: VeriBoard P1 SMT Gates
+name: VeriBoard P1 SMT and MCP Gates
 
 on:
   push:
@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   offline:
-    name: P1 SMT offline (${{ matrix.os }})
+    name: P1 SMT and MCP offline (${{ matrix.os }})
 
     runs-on: ${{ matrix.os }}
 
@@ -78,6 +78,12 @@ jobs:
 
       - name: Run SMT reviewer and integration tests
         run: node scripts/p1/run.ts offline
+
+      - name: Check MCP stdio entrypoint
+        run: node --check apps/mcp/src/index.ts
+
+      - name: Verify MCP protocol, capability gates and isolated execution policy
+        run: node scripts/p1/run.ts mcp
 
       - name: Verify product runtime entrypoints
         run: node scripts/p0-2/run.ts entrypoints

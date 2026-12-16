@@ -176,6 +176,10 @@ export class ProjectRegistry {
     );
   }
 
+  hasRegistrationSlot(): boolean {
+    return this.#entries.size < 128;
+  }
+
   list(): RegisteredProject[] {
     return [...this.#entries.values()]
       .map(publicProject);
@@ -255,7 +259,7 @@ export class ProjectRegistry {
       }
 
       check(
-        this.#entries.size < 128,
+        this.hasRegistrationSlot(),
 
         "STUDIO_PROJECT_LIMIT",
 
@@ -475,7 +479,7 @@ export class ProjectRegistry {
     );
 
     check(
-      this.#entries.size < 128,
+      this.hasRegistrationSlot(),
 
       "STUDIO_PROJECT_LIMIT",
 

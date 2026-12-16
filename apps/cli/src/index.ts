@@ -240,6 +240,28 @@ async function runAllBenchmarks(flags: CliFlags): Promise<number> {
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
 
+  if (args[0] === "mcp") {
+    try {
+      const {
+        runMcpCli,
+      } = await import(
+        "../../mcp/src/index.ts"
+      );
+
+      process.exitCode = await runMcpCli(
+        args.slice(1)
+      );
+    } catch {
+      process.stderr.write(
+        "[VeriBoard MCP] STARTUP_FAILED\n"
+      );
+
+      process.exitCode = 20;
+    }
+
+    return;
+  }
+
   if (containsSecretArgument(args)) {
     const error = "PLAINTEXT_API_KEY_ARGUMENT_FORBIDDEN";
 
