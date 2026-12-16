@@ -179,6 +179,10 @@ function privacy() {
     "apps/studio/public/app.css",
 
     "apps/studio/public/app.js",
+
+    "skills/veriboard/SKILL.md",
+
+    "docs/mcp/README.md",
   ];
 
   for (const directory of [
@@ -455,6 +459,94 @@ async function main(
             privacy: privacy(),
 
             hardwareRelease: "HOLD",
+          }, null, 2)
+        );
+
+        break;
+      }
+
+      case "mcp-config": {
+        assert.equal(args.length, 0);
+
+        const expected = 8;
+
+        const output = suite(
+          ["scripts/p1/mcp-config.test.ts"],
+
+          expected
+        );
+
+        for (
+          let i = 1;
+          i <= expected;
+          i++
+        ) {
+          const id =
+            "K" + String(i).padStart(2, "0");
+
+          const matches = [
+            ...output.matchAll(
+              new RegExp(
+                "^ok\\s+\\d+\\s+-\\s+" +
+                  id +
+                  "\\b",
+
+                "gm"
+              )
+            ),
+          ];
+
+          assert.equal(
+            matches.length,
+
+            1,
+
+            "P1_CONFIG_CASE_MISSING:" + id
+          );
+        }
+
+        console.log(
+          JSON.stringify({
+            verified: true,
+
+            phase:
+              "P1-MCP-CONFIG-AND-SKILL",
+
+            tests: expected,
+
+            generatedFormats: [
+              "generic",
+
+              "claude-code",
+
+              "cursor",
+
+              "antigravity",
+
+              "codex",
+            ],
+
+            launchedFromIndependentCwd:
+              true,
+
+            discoveredTools: 7,
+
+            thirdPartyHostExecution:
+              false,
+
+            automaticHostConfigurationWrites:
+              0,
+
+            realEdaExecuted:
+              false,
+
+            externalModelCalls:
+              0,
+
+            privacy: privacy(),
+
+            hardwareRelease:
+              "HOLD",
           }, null, 2)
         );
 

@@ -240,6 +240,29 @@ async function runAllBenchmarks(flags: CliFlags): Promise<number> {
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
 
+  if (args[0] === "mcp-config") {
+    try {
+      const {
+        runMcpConfigCli,
+      } = await import(
+        "../../mcp/src/config.ts"
+      );
+
+      process.exitCode =
+        runMcpConfigCli(
+          args.slice(1)
+        );
+    } catch {
+      process.stderr.write(
+        "[VeriBoard MCP Config] STARTUP_FAILED\n"
+      );
+
+      process.exitCode = 20;
+    }
+
+    return;
+  }
+
   if (args[0] === "mcp") {
     try {
       const {
