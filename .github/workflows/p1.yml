@@ -1,0 +1,92 @@
+name: VeriBoard P1 SMT Gates
+
+on:
+  push:
+    branches:
+      - main
+
+  pull_request:
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: p1-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline:
+    name: P1 SMT offline (${{ matrix.os }})
+
+    runs-on: ${{ matrix.os }}
+
+    timeout-minutes: 25
+
+    strategy:
+      fail-fast: false
+
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+
+    env:
+      CI: "true"
+
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: "false"
+
+      GIT_TERMINAL_PROMPT: "0"
+
+      VB_P04B_PROTOCOL_COMMIT: "75e8dc2ee49f7e59df6c886ceb6101460633520a"
+
+      VB_P04B_REGISTRATION_SHA256: "152127bb993111dde3fe98ab18cf35b2b2015fdbf158f9a930d20d25d484bcaa"
+
+      VB_P04B_EVIDENCE_COMMIT: "23a63982666291020c8fdef5064373b2a4b44ff6"
+
+      VB_P04B_HISTORICAL_RUNNER_SHA256: "63516b9ada0d700fc6d6c8f6fd8759144e87e4b7a85ac060b5d2d7ca1632f488"
+
+      VB_P04B_EVIDENCE_SHA256: "7d7a02dfe80655f634bbaac0c5e358c7e4635bc5cf772fdb772f0f184bdb949a"
+
+    steps:
+      - name: Checkout complete Git history
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Show runtime
+        run: node --version
+
+      - name: Verify historical experiment boundaries
+        run: node scripts/p1/run.ts freeze
+
+      - name: Verify original evidence publication
+        run: node scripts/p0-4b/run.ts published
+
+      - name: Check Studio frontend syntax
+        run: node --check apps/studio/public/app.js
+
+      - name: Run SMT reviewer and integration tests
+        run: node scripts/p1/run.ts offline
+
+      - name: Verify product runtime entrypoints
+        run: node scripts/p0-2/run.ts entrypoints
+
+      - name: Verify privacy
+        run: node scripts/p1/run.ts privacy
+
+      - name: Recheck frozen boundaries
+        run: node scripts/p1/run.ts freeze
+
+      - name: Ensure tracked workspace remains clean
+        run: git diff --exit-code -- .

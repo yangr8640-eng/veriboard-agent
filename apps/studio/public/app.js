@@ -45,6 +45,12 @@
       "确认硬约束、规划提案和独立工程门禁。"
     ],
 
+    smt: [
+      "PRE-ASSEMBLY REVIEW",
+      "SMT 贴装前审查",
+      "按位号核对制造文件、焊盘几何与极性，汇总工厂确认事项。"
+    ],
+
     system: [
       "SYSTEM & EVIDENCE",
       "模型与任务",
@@ -59,7 +65,8 @@
     repair: "选择性修复",
     migrate: "整单迁移",
     create: "正向造板",
-    "connection-test": "模型连接测试"
+    "connection-test": "模型连接测试",
+    "smt-review": "SMT 贴装前审查"
   };
 
   const ERRORS = {
@@ -127,7 +134,28 @@
       "未找到已签收的 Demo 发行文件。",
 
     STUDIO_DEMO_DIGEST_MISMATCH:
-      "Demo 文件摘要与发行版本不一致，已拒绝打开。"
+      "Demo 文件摘要与发行版本不一致，已拒绝打开。",
+
+    STUDIO_SMT_INPUT_REJECTED:
+      "输入目录重叠、不安全或不贴位号无效。",
+
+    STUDIO_SMT_DNP_INVALID:
+      "请检查不贴位号格式及重复项。",
+
+    STUDIO_MANUFACTURING_REGISTRATION_REJECTED:
+      "制造目录不可读取，请检查 BOM.csv 和 PickAndPlace.csv。",
+
+    STUDIO_MANUFACTURING_CHANGED:
+      "制造文件或目录身份已变化，请重新登记并审查。",
+
+    STUDIO_SMT_SOURCE_CONFLICT:
+      "工程与审查结果摘要不一致，请重新运行。",
+
+    SMT_NATIVE_FINDING_REQUIRES_REVIEW:
+      "原生 DRC 或飞线存在非零结果，已保留 SMT 专项报告。",
+
+    SMT_FULL_PHYSICAL_MODEL_UNAVAILABLE:
+      "工程未取得完整物理回读资格，未生成三方对账结论。"
   };
 
   const SPEC_EXAMPLE =
@@ -173,6 +201,8 @@
   let migrationVersion = 0;
 
   let createVersion = 0;
+
+  let smtVersion = 0;
 
   const modelPanels = new Map();
 
@@ -630,6 +660,16 @@
 
     $("create-fields").disabled = busy;
 
+    $("smt-fields").disabled = busy;
+
+    const smtProjectRequired =
+      $("smt-mode").value !== "pack";
+
+    $("smt-submit").disabled =
+      !sessionValid ||
+      busy ||
+      (smtProjectRequired && !project());
+
     for (const box of all(".operation input[type=checkbox]")) {
       box.disabled =
         busy ||
@@ -757,6 +797,14 @@
     activeId = id;
 
     migrationVersion++;
+
+    smtVersion++;
+
+    $("smt-result").replaceChildren();
+
+    $("smt-dnp").value = "";
+
+    $("smt-manufacturing-path").value = "";
 
     for (const name of [
       "audit-result",
@@ -1228,12 +1276,17 @@
         let job;
 
         try {
+          const requestBody =
+            typeof body === "function"
+              ? await body()
+              : body;
+
           job = await api(
             path,
 
             "POST",
 
-            body
+            requestBody
           );
 
           const started = Date.now();
@@ -6103,6 +6156,927 @@
     });
   }
 
+  function smtInputsChanged() {
+    smtVersion++;
+
+    $("smt-result").replaceChildren();
+
+    const mode = $("smt-mode").value;
+
+    const pack = mode !== "project";
+
+    $("smt-package-input").hidden = !pack;
+
+    $("smt-manufacturing-path").required = pack;
+
+    $("smt-project-context").hidden =
+      mode === "pack";
+
+    $("smt-scope-note").textContent =
+      mode === "pack"
+
+        ? "仅制造包模式不启动 EDA。库投影焊盘数不能替代 PCB 实测，结果保留证据缺口。"
+
+        : mode === "both"
+
+          ? "使用独立回读副本核对已有制造包。请确认文件来自同一版工程。"
+
+          : "使用两次独立读取副本，比较语义摘要后导出 BOM、CPL 和 Gerber。";
+
+    syncControls();
+  }
+
+  function smtDirection(value) {
+    return ({
+      BR: "右下 BR",
+
+      BL: "左下 BL",
+
+      TL: "左上 TL",
+
+      TR: "右上 TR",
+
+      L: "左侧 L",
+
+      R: "右侧 R",
+
+      T: "上方 T",
+
+      B: "下方 B",
+
+      CENTER: "中心"
+    })[value] || "未测量";
+  }
+
+  function smtMetric(
+    id,
+
+    title,
+
+    value,
+
+    color,
+
+    note
+  ) {
+    const node = labeled(
+      metric(
+        title,
+
+        value === null || value === undefined
+          ? "未测量"
+          : value,
+
+        color,
+
+        note
+      ),
+
+      id
+    );
+
+    node.dataset.state =
+      value === null || value === undefined
+        ? "UNMEASURED"
+        : "MEASURED";
+
+    return node;
+  }
+
+  function smtProcessCards(
+    report,
+
+    target
+  ) {
+    for (const row of list(report.rows)) {
+      if (row.connector) {
+        const usb = row.connector;
+
+        const card = panel(
+          `${row.ref} · 混装连接器`,
+
+          "库外形包围盒只用于机械位置筛查，插头护套及实体边界仍须复核。"
+        );
+
+        card.dataset.smtConnector = row.ref;
+
+        card.append(
+          group(
+            "metrics",
+
+            metric(
+              "表贴焊盘",
+
+              observedCount(usb.smdPads)
+            ),
+
+            metric(
+              "外壳槽脚",
+
+              observedCount(usb.shellPads)
+            ),
+
+            metric(
+              "定位孔匹配",
+
+              observedCount(usb.matchedLocatorHoles)
+            ),
+
+            metric(
+              "槽孔最近板边 / mm",
+
+              numeric(usb.nearestSlotEdgeMm, 6)
+            ),
+
+            metric(
+              "库外形距板边 / mm",
+
+              numeric(usb.libraryEnvelopeEdgeMm, 6)
+            ),
+
+            metric(
+              "插口方向",
+
+              smtDirection(usb.facing)
+            )
+          ),
+
+          explain(
+            row.dnp
+              ? "已明确标为不贴，请再次确认工艺安排。"
+
+              : "核对订单中的器件装配状态、信号焊盘回流焊和金属外壳后焊。",
+
+            "warn"
+          )
+        );
+
+        target.append(card);
+      }
+
+      if (row.sensor) {
+        const sensor = row.sensor;
+
+        const card = panel(
+          `${row.ref} · 环境敏感传感器`,
+
+          "展示 Gerber 开窗实测及库铜盘投影。钢网比例仍需复核。"
+        );
+
+        card.dataset.smtSensor = row.ref;
+
+        card.append(
+          group(
+            "metrics",
+
+            metric(
+              "EP 最小阻焊桥 / mm",
+
+              numeric(sensor.maskBridgeMm, 6)
+            ),
+
+            metric(
+              "EP 最小阻焊桥 / mil",
+
+              numeric(sensor.maskBridgeMil, 6)
+            ),
+
+            metric(
+              "EP 锡膏面积比",
+
+              numeric(sensor.pasteAreaRatio, 6)
+            ),
+
+            metric(
+              "钢网 1:1",
+
+              sensor.pasteOneToOne === true
+                ? "是"
+
+                : sensor.pasteOneToOne === false
+                  ? "否"
+
+                  : "未测量",
+
+              "warn"
+            )
+          ),
+
+          explain(
+            "使用适用的免洗锡膏与助焊剂，严禁水洗、溶剂洗板及超声波清洗。保护顶部感湿开口。",
+
+            "warn"
+          ),
+
+          jsonDetail(
+            "EP 阻焊与钢网证据",
+
+            sensor
+          )
+        );
+
+        target.append(card);
+      }
+    }
+  }
+
+  function renderSmt(job) {
+    const r = job.result;
+
+    const root = $("smt-result");
+
+    const header = jobHeader(
+      job,
+
+      "贴装前审查结果"
+    );
+
+    header.id = "smt-header";
+
+    header.dataset.smtStatus =
+      r.smtStatus || "UNMEASURED";
+
+    root.replaceChildren(header);
+
+    header.append(
+      group(
+        "metrics",
+
+        labeled(
+          metric(
+            "最终工程判定",
+
+            r.status,
+
+            tone(r.status)
+          ),
+
+          "smt-engineering-status"
+        ),
+
+        labeled(
+          metric(
+            "SMT 专项判定",
+
+            r.smtStatus ?? "未测量",
+
+            tone(r.smtStatus)
+          ),
+
+          "smt-special-status"
+        ),
+
+        metric(
+          "无头会话 · 关闭 / 开启",
+
+          nonnegative(r.confirmedClosedSessions) &&
+          nonnegative(r.openedHeadlessSessions)
+
+            ? `${r.confirmedClosedSessions} / ${r.openedHeadlessSessions}`
+
+            : "未测量"
+        ),
+
+        metric(
+          "模型调用",
+
+          observedCount(r.externalModelCalls)
+        )
+      )
+    );
+
+    if (r.originalTreeSha256) {
+      header.append(
+        hashLine(
+          "源工程 Tree SHA-256",
+
+          r.originalTreeSha256
+        )
+      );
+    }
+
+    const native = panel(
+      "原生工程证据",
+
+      "保留原始 DRC 和飞线判定。贴装专项结果不会覆盖原生阻断项。"
+    );
+
+    native.append(
+      labeled(
+        renderNative(r.native),
+
+        "smt-native"
+      )
+    );
+
+    if (list(r.schematicIssues).length) {
+      native.append(
+        table(
+          ["SCH 规则", "原生类型"],
+
+          list(r.schematicIssues).map(
+            item => [
+              item.rule,
+
+              item.type
+            ]
+          )
+        )
+      );
+    }
+
+    root.append(native);
+
+    const report = r.report;
+
+    if (!report) {
+      root.append(
+        explain(
+          "本次未建立可信的完整 SMT 报告，请检查上方工程状态。",
+
+          "warn"
+        )
+      );
+
+      return;
+    }
+
+    const s = report.summary;
+
+    const counts = labeled(
+      panel(
+        "BOM / CPL / PCB 对账",
+
+        "物理焊盘数与工厂实际计费折算分别处理。"
+      ),
+
+      "smt-reconciliation"
+    );
+
+    counts.dataset.threeWay =
+      String(s.threeWayReconciled);
+
+    counts.append(
+      group(
+        "metrics",
+
+        smtMetric(
+          "smt-bom-count",
+
+          "BOM 位号",
+
+          s.bomPlacements
+        ),
+
+        smtMetric(
+          "smt-cpl-count",
+
+          "CPL 位号",
+
+          s.cplPlacements
+        ),
+
+        smtMetric(
+          "smt-pcb-count",
+
+          "PCB 回读器件",
+
+          s.pcbPlacements
+        ),
+
+        smtMetric(
+          "smt-factory-count",
+
+          "计划工厂装配",
+
+          s.factoryPlacements
+        ),
+
+        smtMetric(
+          "smt-expected-pads",
+
+          "库投影表贴焊盘",
+
+          s.expectedSmdPads
+        ),
+
+        smtMetric(
+          "smt-observed-pads",
+
+          "PCB 对账表贴焊盘",
+
+          s.observedSmdPads,
+
+          s.threeWayReconciled
+            ? "good"
+            : "warn"
+        ),
+
+        smtMetric(
+          "smt-factory-through",
+
+          "工厂插件焊点",
+
+          s.factoryThroughPads
+        ),
+
+        metric(
+          "完整三方对账",
+
+          s.threeWayReconciled
+            ? "已建立"
+            : "未建立",
+
+          s.threeWayReconciled
+            ? "good"
+            : "warn"
+        )
+      ),
+
+      table(
+        [
+          "统计范围",
+
+          "SKU",
+
+          "基础库",
+
+          "扩展库",
+
+          "未知"
+        ],
+
+        [
+          [
+            "完整 BOM",
+
+            s.bomSkus.total,
+
+            s.bomSkus.basic,
+
+            s.bomSkus.extended,
+
+            s.bomSkus.unknown
+          ],
+
+          [
+            "工厂装配",
+
+            s.factorySkus.total,
+
+            s.factorySkus.basic,
+
+            s.factorySkus.extended,
+
+            s.factorySkus.unknown
+          ]
+        ]
+      )
+    );
+
+    if (!s.threeWayReconciled) {
+      counts.append(
+        labeled(
+          explain(
+            "PCB 三方物理对账尚未建立。库投影统计不可替代实际工程证据。",
+
+            "warn"
+          ),
+
+          "smt-incomplete-warning"
+        )
+      );
+    }
+
+    root.append(counts);
+
+    const concerns = labeled(
+      panel(
+        "阻断项、证据缺口与人工确认"
+      ),
+
+      "smt-findings"
+    );
+
+    concerns.append(
+      group(
+        "metrics",
+
+        metric(
+          "阻断",
+
+          s.blocking,
+
+          s.blocking ? "bad" : "good"
+        ),
+
+        metric(
+          "证据缺口",
+
+          s.gaps,
+
+          s.gaps ? "warn" : "good"
+        ),
+
+        metric(
+          "工程确认",
+
+          s.manualReviewItems,
+
+          s.manualReviewItems ? "warn" : "info"
+        )
+      ),
+
+      table(
+        [
+          "等级",
+
+          "位号",
+
+          "检查代码",
+
+          "工程说明"
+        ],
+
+        list(report.findings).map(
+          item => [
+            badge(
+              item.level,
+
+              item.level === "BLOCK"
+                ? "bad"
+
+                : item.level === "INFO"
+                  ? "info"
+
+                  : "warn"
+            ),
+
+            item.ref ?? "整板",
+
+            item.code,
+
+            item.detail
+          ]
+        )
+      )
+    );
+
+    root.append(concerns);
+
+    const parts = labeled(
+      panel(
+        "逐器件极性与贴装清单",
+
+        "方向按当前工程顶视坐标表示。贴装系统模型零度仍须人工核对。"
+      ),
+
+      "smt-parts"
+    );
+
+    parts.append(
+      table(
+        [
+          "位号",
+
+          "立创编号",
+
+          "库别",
+
+          "层 / 旋转",
+
+          "SMD 标记",
+
+          "表贴 / 插件",
+
+          "装配",
+
+          "参考方向",
+
+          "极性检查",
+
+          "物理绑定",
+
+          "详情"
+        ],
+
+        list(report.rows).map(row => [
+          row.ref,
+
+          row.lcsc,
+
+          row.tier,
+
+          row.layer
+            ? `${row.layer} / ${numeric(row.rotation)}°`
+            : "未测量",
+
+          row.smdFlag === true
+            ? "Yes"
+            : row.smdFlag === false
+              ? "No"
+              : "未测量",
+
+          `${observedCount(row.smdPads)} / ` +
+            observedCount(row.throughPads),
+
+          row.dnp
+            ? badge("DNP", "neutral")
+            : "计划装配",
+
+          smtDirection(
+            row.polarity?.observedDirection
+          ),
+
+          badge(
+            row.polarity?.state ?? "UNMEASURED",
+
+            row.polarity?.state === "MATCH"
+              ? "good"
+
+              : row.polarity?.state === "MISMATCH"
+                ? "bad"
+
+                : "warn"
+          ),
+
+          row.physicalBindingVerified
+            ? "已验证"
+            : "未建立",
+
+          jsonDetail("焊盘与封装", row)
+        ])
+      )
+    );
+
+    root.append(parts);
+
+    if (report.cam) {
+      const c = report.cam;
+
+      const cam = labeled(
+        panel(
+          "Gerber 与钻孔",
+
+          "本次覆盖板框、钻孔、阻焊和钢网子集，未执行完整异网铜距复算。"
+        ),
+
+        "smt-cam"
+      );
+
+      cam.append(
+        group(
+          "metrics",
+
+          metric(
+            "板框 / mm",
+
+            `${numeric(c.widthMm, 5)} × ` +
+              numeric(c.heightMm, 5)
+          ),
+
+          metric(
+            "独立孔位",
+
+            observedCount(
+              c.physicalHolesInProvidedDrills
+            )
+          ),
+
+          metric(
+            "过孔",
+
+            observedCount(c.vias)
+          ),
+
+          metric(
+            "金属化槽孔",
+
+            observedCount(c.platedSlots)
+          ),
+
+          metric(
+            "NPTH",
+
+            observedCount(c.npth)
+          ),
+
+          metric(
+            "Via 子集",
+
+            c.viaSubsetVerified === true
+              ? "已核验"
+              : "未测量"
+          )
+        ),
+
+        jsonDetail(
+          "CAM 文件及解析范围",
+
+          c
+        )
+      );
+
+      root.append(cam);
+    }
+
+    smtProcessCards(report, root);
+
+    const production = labeled(
+      panel(
+        "生产工程确认备注",
+
+        "仅供人工复核与沟通，未经官方贴装预览和工程确认不得直接生产。"
+      ),
+
+      "smt-production"
+    );
+
+    const notes = (
+      r.status === "PASS"
+
+        ? ""
+
+        : "【当前工程未通过全部检查，禁止直接生产】\n"
+    ) + report.productionNotes;
+
+    const pre = labeled(
+      el("pre", notes),
+
+      "smt-production-notes"
+    );
+
+    pre.tabIndex = 0;
+
+    production.append(
+      pre,
+
+      button(
+        "复制生产备注草稿",
+
+        "smt-copy-notes",
+
+        async () => {
+          if (!navigator.clipboard?.writeText) {
+            const selection = window.getSelection();
+
+            const range = document.createRange();
+
+            range.selectNodeContents(pre);
+
+            selection?.removeAllRanges();
+
+            selection?.addRange(range);
+
+            notice("已选中备注，请手动复制。");
+
+            return;
+          }
+
+          try {
+            await navigator.clipboard.writeText(
+              notes
+            );
+
+            notice("生产备注草稿已复制。", "good");
+          } catch {
+            notice(
+              "浏览器未授权剪贴板，请选中备注手动复制。",
+
+              "warn"
+            );
+          }
+        },
+
+        "quiet"
+      )
+    );
+
+    root.append(production);
+
+    const evidence = panel(
+      "制造证据边界"
+    );
+
+    evidence.append(
+      explain(
+        "M1 原生证据与 M2、M3 专项结果分别保留。" +
+        "本次未建立完整制造认证，M4 尚未取证，M5 未实施。" +
+        "hardwareRelease=HOLD。",
+
+        "warn"
+      ),
+
+      hashLine(
+        "BOM SHA-256",
+
+        report.hashes.bomSha256
+      ),
+
+      hashLine(
+        "CPL SHA-256",
+
+        report.hashes.cplSha256
+      ),
+
+      hashLine(
+        "Gerber SHA-256",
+
+        report.hashes.gerberSha256
+      ),
+
+      hashLine(
+        "物理语义 SHA-256",
+
+        report.hashes.physicalSemanticSha256
+      )
+    );
+
+    root.append(evidence);
+  }
+
+  function submitSmt() {
+    if (!$("smt-form").reportValidity()) {
+      return;
+    }
+
+    const mode = $("smt-mode").value;
+
+    const p = mode === "pack"
+      ? null
+      : requireProject();
+
+    const path = $("smt-manufacturing-path")
+      .value.trim();
+
+    const raw = $("smt-dnp").value.trim();
+
+    const refs = raw
+      ? raw.split(/[,，]/).map(
+          item => item.trim()
+        )
+      : [];
+
+    if (
+      refs.length > 4096 ||
+
+      refs.some(
+        ref =>
+          !/^[A-Za-z][A-Za-z0-9_-]{0,63}$/
+            .test(ref)
+      ) ||
+
+      new Set(
+        refs.map(ref => ref.toUpperCase())
+      ).size !== refs.length
+    ) {
+      throw new Error("STUDIO_SMT_DNP_INVALID");
+    }
+
+    const version = ++smtVersion;
+
+    $("smt-result").replaceChildren();
+
+    return runTask(
+      async () => {
+        const body = {
+          command: "smt-review",
+
+          dnpRefs: refs
+        };
+
+        if (p) {
+          body.projectId = p.projectId;
+        }
+
+        if (mode !== "project") {
+          const pack = await api(
+            "/api/manufacturing",
+
+            "POST",
+
+            { path }
+          );
+
+          body.manufacturingId =
+            pack.manufacturingId;
+
+          $("smt-manufacturing-path").value = "";
+        }
+
+        return body;
+      },
+
+      job => {
+        if (version !== smtVersion) {
+          return;
+        }
+
+        renderSmt(job);
+      }
+    );
+  }
+
   function bind() {
     for (const item of all("[data-go]")) {
       item.addEventListener("click", () => {
@@ -6137,6 +7111,30 @@
     on("sample-b02", () => sample("B02"));
 
     on("sample-b03", () => sample("B03"));
+
+    $("smt-form").addEventListener(
+      "submit",
+
+      event => {
+        event.preventDefault();
+
+        invoke(submitSmt);
+      }
+    );
+
+    $("smt-form").addEventListener(
+      "input",
+
+      smtInputsChanged
+    );
+
+    $("smt-mode").addEventListener(
+      "change",
+
+      smtInputsChanged
+    );
+
+    smtInputsChanged();
 
     on("doctor", diagnose);
 

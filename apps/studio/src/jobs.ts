@@ -82,8 +82,28 @@ import {
   type LocalAuditPin,
 } from "./applicability.ts";
 
+import {
+  ManufacturingRegistry,
+} from "./manufacturing.ts";
+
+import {
+  smtStudioView,
+} from "./smt-view.ts";
+
+import {
+  validateSmtObservationOptions,
+
+  validateSmtLocations,
+
+  type SmtObservationOptions,
+} from "../../engineering-service/src/index.ts";
+
 export type StudioService =
-  typeof engineeringService;
+  Omit<typeof engineeringService, "smtReview"> &
+
+  Partial<
+    Pick<typeof engineeringService, "smtReview">
+  >;
 
 export interface StudioJobOptions {
   registry: ProjectRegistry;
@@ -107,7 +127,8 @@ export type StudioCommand =
   | "repair"
   | "migrate"
   | "create"
-  | "connection-test";
+  | "connection-test"
+  | "smt-review";
 
 export interface StudioJob {
   jobId: string;
@@ -586,6 +607,8 @@ function externalConfirmation(
 export class StudioJobs {
   readonly registry: ProjectRegistry;
 
+  readonly manufacturing: ManufacturingRegistry;
+
   #service: StudioService;
 
   #gateway = new ExternalModelGateway();
@@ -606,6 +629,11 @@ export class StudioJobs {
 
   constructor(options: StudioJobOptions) {
     this.registry = options.registry;
+
+    this.manufacturing =
+      new ManufacturingRegistry(
+        options.registry.workDir
+      );
 
     this.#service =
       options.service ?? engineeringService;
@@ -1149,6 +1177,12 @@ export class StudioJobs {
       });
     }
 
+    if (command === "smt-review") {
+      return this.#start(
+        this.#smtReview(body)
+      );
+    }
+
     if (command === "connection-test") {
       exact(
         body,
@@ -1214,6 +1248,211 @@ export class StudioJobs {
         body
       )
     );
+  }
+
+  #smtReview(
+    body: Data
+  ): Task {
+    exact(
+      body,
+
+      [
+        "command",
+
+        "projectId",
+
+        "manufacturingId",
+
+        "dnpRefs",
+      ],
+
+      ["command"]
+    );
+
+    const service = this.#service.smtReview;
+
+    check(
+      typeof service === "function",
+
+      "STUDIO_SMT_SERVICE_UNAVAILABLE",
+
+      503
+    );
+
+    const source =
+      body.projectId === undefined
+        ? undefined
+
+        : this.registry.current(
+            uuid(body.projectId)
+          );
+
+    const pack =
+      body.manufacturingId === undefined
+        ? undefined
+
+        : this.manufacturing.current(
+            uuid(body.manufacturingId)
+          );
+
+    check(
+      source || pack,
+
+      "STUDIO_SMT_INPUT_REQUIRED"
+    );
+
+    const refs = body.dnpRefs;
+
+    check(
+      refs === undefined ||
+
+      (
+        Array.isArray(refs) &&
+
+        refs.length <= 4096 &&
+
+        refs.every(
+          (r) =>
+            typeof r === "string" &&
+
+            /^[A-Za-z][A-Za-z0-9_-]{0,63}$/
+              .test(r)
+        )
+      ),
+
+      "STUDIO_SMT_DNP_INVALID"
+    );
+
+    const options: SmtObservationOptions = {
+      ...(source
+        ? {
+            project: source.manifestPath,
+
+            bin: this.#bin,
+
+            out:
+              this.registry.allocateOutput(
+                source
+              ),
+          }
+        : {}),
+
+      ...(pack
+        ? {
+            manufacturingDir:
+              pack.directory,
+          }
+        : {}),
+
+      policy: {
+        dnpRefs:
+          refs === undefined
+            ? []
+            : [...refs] as string[],
+      },
+    };
+
+    try {
+      validateSmtObservationOptions(options);
+
+      if (source) {
+        validateSmtLocations(
+          source.manifestPath,
+
+          pack?.directory,
+
+          options.out
+        );
+      }
+    } catch {
+      check(
+        false,
+
+        "STUDIO_SMT_INPUT_REJECTED"
+      );
+    }
+
+    return {
+      command: "smt-review",
+
+      projectId: source?.projectId,
+
+      run: async () => {
+        if (source) {
+          this.registry.current(
+            source.projectId,
+
+            source.treeSha256
+          );
+        }
+
+        if (pack) {
+          this.manufacturing.current(
+            pack.manufacturingId
+          );
+        }
+
+        const value = await service(options);
+
+        if (
+          source &&
+
+          value.status !== "ORIGINAL_CHANGED" &&
+
+          value.status !== "SESSION_UNCONFIRMED"
+        ) {
+          this.registry.current(
+            source.projectId,
+
+            source.treeSha256
+          );
+
+          check(
+            value.originalTreeSha256 ===
+              source.treeSha256 ||
+
+            (
+              value.originalTreeSha256 === null &&
+
+              (
+                value.status === "EXECUTION_FAILED" ||
+                value.status === "INVALID_REQUEST"
+              )
+            ),
+
+            "STUDIO_SMT_SOURCE_CONFLICT",
+
+            409
+          );
+        }
+
+        if (
+          pack &&
+
+          value.status !== "ORIGINAL_CHANGED" &&
+
+          value.status !== "SESSION_UNCONFIRMED"
+        ) {
+          this.manufacturing.verifyResult(
+            pack.manufacturingId,
+
+            value
+          );
+        }
+
+        const projected = smtStudioView(
+          value
+        );
+
+        this.#gateway.assertPublicValue(
+          projected
+        );
+
+        return {
+          result: projected,
+        };
+      },
+    };
   }
 
   #connectionTest(
@@ -2228,6 +2467,8 @@ export class StudioJobs {
       this.#jobs.clear();
 
       this.#doctor = null;
+
+      this.manufacturing.clear();
     }
   }
 }

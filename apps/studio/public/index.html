@@ -68,6 +68,9 @@
         <button id="nav-system" data-go="system">
           <span>06</span>模型与任务
         </button>
+        <button id="nav-smt" data-go="smt">
+          <span>07</span>SMT 贴装审查
+        </button>
       </nav>
 
       <div class="sidebar-bottom">
@@ -181,6 +184,22 @@
               <span class="task-link">建立新设计 →</span>
             </button>
           </div>
+
+          <article class="panel smt-entry">
+            <div>
+              <span class="eyebrow">PRE-ASSEMBLY REVIEW</span>
+              <h2>贴装前再核对一次</h2>
+              <p>
+                查看 BOM、坐标文件、实际焊盘与 Gerber，
+                核查 Pin 1、混装器件及敏感器件工艺。
+              </p>
+            </div>
+
+            <button id="task-smt" data-go="smt"
+                    type="button" class="primary">
+              开始 SMT 审查 →
+            </button>
+          </article>
 
           <div class="home-grid">
             <article class="panel">
@@ -590,6 +609,88 @@
                     referrerpolicy="no-referrer"
                     hidden></iframe>
           </article>
+        </section>
+
+        <section id="view-smt" class="view"
+                 data-view="smt" hidden>
+          <article class="panel">
+            <header class="panel-head">
+              <div>
+                <h2>选择审查证据</h2>
+                <p>本地确定性审查，无模型调用，无 ECO 写入。</p>
+              </div>
+
+              <span class="badge warn">实物放行 HOLD</span>
+            </header>
+
+            <form id="smt-form">
+              <fieldset id="smt-fields">
+                <div class="field-grid two">
+                  <label for="smt-mode">
+                    输入方式
+                    <select id="smt-mode">
+                      <option value="project">
+                        当前工程 · 独立回读与实时导出
+                      </option>
+                      <option value="both">
+                        当前工程 + 已导出制造包
+                      </option>
+                      <option value="pack">
+                        仅检查已导出制造包
+                      </option>
+                    </select>
+                  </label>
+
+                  <label for="smt-dnp">
+                    工厂不贴位号
+                    <input id="smt-dnp"
+                           type="text" maxlength="4096"
+                           autocomplete="off"
+                           spellcheck="false"
+                           placeholder="例如 J1，多个位号用逗号分隔">
+                  </label>
+                </div>
+
+                <div id="smt-project-context"
+                     class="project-context"></div>
+
+                <div id="smt-package-input" hidden>
+                  <label for="smt-manufacturing-path">
+                    制造包目录绝对路径
+                  </label>
+
+                  <input id="smt-manufacturing-path"
+                         type="text" maxlength="4096"
+                         spellcheck="false" autocomplete="off"
+                         placeholder="包含 BOM.csv / PickAndPlace.csv / Gerber.zip 的目录">
+
+                  <p class="help">
+                    Gerber.zip 可选。制造包与工程目录须相互独立。
+                  </p>
+                </div>
+
+                <div id="smt-scope-note"
+                     class="notice info"
+                     role="status"></div>
+
+                <div class="actions">
+                  <button id="smt-submit" type="submit"
+                          class="primary" data-run>
+                    执行贴装前审查
+                  </button>
+                </div>
+              </fieldset>
+            </form>
+
+            <p class="help">
+              SMD=No 不自动排除混装连接器。
+              不贴位号须由工程师明确指定。
+              本工具不替代官方在线 DFM、首件贴装图或实物上电验证。
+            </p>
+          </article>
+
+          <div id="smt-result" class="stack"
+               aria-live="polite"></div>
         </section>
 
         <footer>

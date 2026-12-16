@@ -115,6 +115,10 @@ import {
   synthesizeAndPublish,
 } from "./synthesis.ts";
 
+import {
+  smtReview,
+} from "./smt/service.ts";
+
 export interface CommonOptions {
   bin?: string;
   out?: string;
@@ -159,7 +163,8 @@ export type EngineeringCommand =
   | "verify"
   | "create"
   | "repair"
-  | "migrate";
+  | "migrate"
+  | "smt-review";
 
 export interface EngineeringResult {
   schemaVersion: "engineering-service-v1";
@@ -2376,9 +2381,16 @@ export async function create(
 
 export const engineeringService = Object.freeze({
   doctor,
+
   audit,
+
   verify,
+
   create,
+
   repair,
+
   migrate,
+
+  smtReview,
 });

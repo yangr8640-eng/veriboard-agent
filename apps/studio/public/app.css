@@ -1394,3 +1394,98 @@ footer {
     padding: 11px 12px;
   }
 }
+
+
+/* SMT pre-assembly review */
+
+.smt-entry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  justify-content: space-between;
+  align-items: center;
+  border-left: 4px solid var(--accent);
+}
+
+.smt-entry > * + * {
+  margin-top: 0;
+}
+
+.smt-entry h2 {
+  margin: 5px 0;
+}
+
+.smt-entry p {
+  max-width: 720px;
+}
+
+#view-smt .panel {
+  min-width: 0;
+  max-width: 100%;
+}
+
+#smt-package-input .help {
+  margin-top: 7px;
+}
+
+#smt-result [data-smt-connector],
+#smt-result [data-smt-sensor] {
+  border-left: 4px solid #b57522;
+}
+
+#smt-header[data-status="BLOCKED"],
+#smt-header[data-status="ORIGINAL_CHANGED"],
+#smt-header[data-status="SESSION_UNCONFIRMED"] {
+  border-left: 4px solid var(--bad);
+}
+
+#smt-header[data-status="PASS"] {
+  border-left: 4px solid var(--accent);
+}
+
+#smt-parts table {
+  min-width: 1080px;
+}
+
+#smt-parts details {
+  min-width: 120px;
+}
+
+#smt-parts details[open] {
+  min-width: 260px;
+}
+
+#smt-parts pre {
+  max-width: 330px;
+}
+
+#smt-findings table {
+  min-width: 640px;
+}
+
+#smt-production-notes {
+  white-space: pre-wrap;
+  line-height: 1.9;
+  user-select: text;
+}
+
+@media (max-width: 850px) {
+  #nav-smt {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 540px) {
+  .smt-entry {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  #smt-result .metric strong {
+    font-size: 15px;
+  }
+
+  #smt-production-notes {
+    font-size: 12px;
+  }
+}

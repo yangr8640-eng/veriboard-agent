@@ -56,3 +56,27 @@ export {
 
   mutationPreflightStatus,
 } from "./mutation.ts";
+
+export {
+  smtReview,
+
+  validateSmtResult,
+
+  type SmtObservation,
+
+  type SmtEngineeringResult,
+} from "./smt/service.ts";
+
+export {
+  validateSmtObservationOptions,
+
+  validateSmtLocations,
+
+  readManufacturingDirectory,
+
+  type SmtObservationOptions,
+} from "./smt/observation.ts";
+
+export type {
+  SmtReport,
+} from "./smt/review.ts";

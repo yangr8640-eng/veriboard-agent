@@ -44,6 +44,10 @@ import {
   ExternalModelError,
 } from "../../runtime/external.ts";
 
+import {
+  runSmtCli,
+} from "./smt.ts";
+
 const commands = new Set([
   "doctor",
   "audit",
@@ -53,8 +57,12 @@ const commands = new Set([
   "migrate",
 ]);
 
+type StandardProductCommand =
+  Exclude<EngineeringCommand, "smt-review">;
+
 const allowed: Record<
-  EngineeringCommand,
+  StandardProductCommand,
+
   readonly string[]
 > = {
   doctor: [
@@ -110,7 +118,7 @@ const booleanFlags = new Set([
 ]);
 
 export interface ProductFlags {
-  command: EngineeringCommand;
+  command: StandardProductCommand;
 
   json: boolean;
 
@@ -209,7 +217,7 @@ export function parseProductArgs(
     "UNKNOWN_PRODUCT_COMMAND"
   );
 
-  const command = first as EngineeringCommand;
+  const command = first as StandardProductCommand;
 
   const flags = new Map<string, string>();
 
@@ -1033,6 +1041,16 @@ export function productHelp(): string {
     "        [--select opId,...] [--dry-run]",
     "        [--apply --plan-sha256 hash]",
     "",
+    "smt-review --project path [--bin path] [--out dir]",
+    "smt-review --manufacturing-dir dir [--dnp J1,...]",
+    "smt-review --project path --manufacturing-dir dir",
+    "           [--dnp J1,...] [--json]",
+    "",
+    "贴装审查不调用模型，不发起工程修改。",
+    "仅制造包模式保留 PCB 三方物理证据缺口。",
+    "DNP 必须由工程师明确提供，SMD=No 不自动解释为不贴。",
+    "SMT 专项通过仍须复核生产稿、贴装预览与首件方向。",
+    "",
     "bench B01|B02|B03|all [--llm off|replay|live]",
     "",
     "repair/migrate 默认只预演，apply 仅写隔离副本。",
@@ -1065,6 +1083,10 @@ export async function runProductCli(
   argv: string[]
 ): Promise<number> {
   const json = argv.includes("--json");
+
+  if (argv[0] === "smt-review") {
+    return runSmtCli(argv);
+  }
 
   if (argv[0] === "studio") {
     return runStudioProductCli(

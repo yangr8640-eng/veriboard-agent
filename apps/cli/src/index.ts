@@ -255,6 +255,7 @@ async function main(): Promise<void> {
             "verify",
             "repair",
             "migrate",
+            "smt-review",
             "studio",
           ].includes(args[0] ?? "")
             ? args[0]

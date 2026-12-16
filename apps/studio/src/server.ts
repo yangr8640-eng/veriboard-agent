@@ -1009,6 +1009,36 @@ export async function startStudioServer(
 
     if (
       method === "POST" &&
+      path === "/api/manufacturing"
+    ) {
+      jobs.requireIdle();
+
+      exact(
+        body,
+
+        ["path"],
+
+        ["path"]
+      );
+
+      const registered =
+        jobs.manufacturing.register(
+          body.path
+        );
+
+      json(
+        response,
+
+        201,
+
+        registered
+      );
+
+      return;
+    }
+
+    if (
+      method === "POST" &&
       path === "/api/projects"
     ) {
       jobs.requireIdle();
