@@ -53,11 +53,27 @@ import {
   verifyMaterializedCase,
 } from "./fetch.ts";
 
-export const FREEZE =
-  "75e8dc2ee49f7e59df6c886ceb6101460633520a";
+import {
+  FREEZE,
 
-export const PRODUCT =
-  "9922c37c724f59e3f6719e63fc000af3eb1acc2d";
+  PRODUCT,
+
+  RUNNER_FILES,
+
+  HISTORICAL_RUNNER_SHA256,
+
+  inspectP04bHistory,
+
+  type P04bBoundaryMode,
+} from "../p1/p04b-history.ts";
+
+export {
+  FREEZE,
+
+  PRODUCT,
+
+  RUNNER_FILES,
+};
 
 export const PIN =
   "152127bb993111dde3fe98ab18cf35b2b2015fdbf158f9a930d20d25d484bcaa";
@@ -722,17 +738,6 @@ export function issuedPlan(
   return hash;
 }
 
-export const RUNNER_FILES = [
-  "formal-base.ts",
-  "formal-oracle.ts",
-  "formal-wire.ts",
-  "formal-controls.ts",
-  "acceptance.ts",
-  "verify-evidence.ts",
-  "acceptance.test.ts",
-  "run.ts",
-] as const;
-
 export function runnerDigest(): string {
   return hashJson(
     RUNNER_FILES.map(
@@ -749,7 +754,9 @@ export function runnerDigest(): string {
   );
 }
 
-export function boundary() {
+function inspectBoundary(
+  mode: P04bBoundaryMode
+) {
   assert.equal(
     Number(process.versions.node.split(".")[0]),
 
@@ -770,7 +777,7 @@ export function boundary() {
 
       PIN,
     ],
-  ]) {
+  ] as const) {
     if (actual !== undefined) {
       assert.equal(
         actual,
@@ -791,123 +798,43 @@ export function boundary() {
   assert.equal(
     history.frozenFileCount,
 
-    24
+    24,
+
+    "P04B_REGISTRATION_FILE_COUNT"
   );
 
   assert.equal(
     history.productChangesAtFreeze,
 
-    0
+    0,
+
+    "P04B_PRODUCT_CHANGED_AT_FREEZE"
   );
 
-  const parent = repoGit(
-    "show",
+  const archive = inspectP04bHistory(
+    mode
+  );
 
-    "-s",
+  assert.equal(
+    archive.registrationFiles,
 
-    "--format=%P",
+    history.frozenFileCount,
+
+    "P04B_REGISTRATION_COUNT_CONFLICT"
+  );
+
+  assert.equal(
+    archive.productCommit,
 
     PRODUCT
-  ).toString("ascii").trim();
-
-  assert.equal(
-    parent,
-
-    FREEZE,
-
-    "PRODUCT_PARENT_CHANGED"
-  );
-
-  repoGit(
-    "merge-base",
-
-    "--is-ancestor",
-
-    PRODUCT,
-
-    "HEAD"
-  );
-
-  const protectedPaths = [
-    "apps",
-
-    "packages",
-
-    "fixtures",
-
-    "benchmarks/stress-3c/src",
-
-    "scripts/3c",
-
-    "scripts/p0-1",
-
-    "scripts/p0-2",
-
-    "scripts/p0-3",
-
-    "scripts/verify-llm-cache.ts",
-
-    "package.json",
-
-    "scripts/p0-4b/service-applicability.test.ts",
-
-    "scripts/p0-4b/studio-applicability.test.ts",
-  ];
-
-  const changes = repoGit(
-    "diff",
-
-    "--no-renames",
-
-    "--name-only",
-
-    "-z",
-
-    PRODUCT,
-
-    "--",
-
-    ...protectedPaths
-  );
-
-  assert.equal(
-    changes.length,
-
-    0,
-
-    "PRODUCT_OR_FROZEN_FILES_CHANGED"
-  );
-
-  const extras = repoGit(
-    "ls-files",
-
-    "--others",
-
-    "--exclude-standard",
-
-    "-z",
-
-    "--",
-
-    "apps",
-
-    "packages",
-
-    "scripts/p0-3"
-  );
-
-  assert.equal(
-    extras.length,
-
-    0,
-
-    "UNTRACKED_PRODUCT_CODE"
   );
 
   assert.deepEqual(
     wireEntrypoints(false),
 
-    []
+    [],
+
+    "P04B_RUNTIME_ENTRYPOINT_DRIFT"
   );
 
   const current = verifyFrozenBoundary();
@@ -941,9 +868,35 @@ export function boundary() {
     1_800_000
   );
 
-  assert.equal(REQUESTS.length, 75);
+  assert.equal(
+    REQUESTS.length,
 
-  return {
+    75
+  );
+
+  const workingRunnerSha256 =
+    runnerDigest();
+
+  if (mode === "formal") {
+    assert.equal(
+      workingRunnerSha256,
+
+      HISTORICAL_RUNNER_SHA256,
+
+      "P04B_FORMAL_RUNNER_DIGEST_DRIFT"
+    );
+
+    assert.equal(
+      workingRunnerSha256,
+
+      archive.historicalRunnerSha256,
+
+      "P04B_FORMAL_ARCHIVE_IDENTITY_CONFLICT"
+    );
+  }
+
+  // 保持原始正式 header.frozen 的字段和顺序。
+  const frozen = {
     freezeCommit: FREEZE,
 
     productCommit: PRODUCT,
@@ -956,15 +909,99 @@ export function boundary() {
     protocolSha256:
       BUNDLE.registration.protocol.sha256,
 
-    frozenFileCount: history.frozenFileCount,
+    frozenFileCount:
+      history.frozenFileCount,
 
-    runnerSha256: runnerDigest(),
+    runnerSha256:
+      workingRunnerSha256,
 
     publicCacheCount:
       current.publicCacheCount,
 
     holdoutCacheCount:
       current.holdoutCacheCount,
+  };
+
+  return {
+    frozen,
+
+    archive,
+  };
+}
+
+/**
+ * 正式实验入口，默认严格。
+ *
+ * acceptance.ts 和 verify-evidence.ts 的原始实验
+ * 路径继续使用本函数，不接受降级参数。
+ */
+export function boundary() {
+  return inspectBoundary(
+    "formal"
+  ).frozen;
+}
+
+/**
+ * 后继产品的历史证据与离线回归入口。
+ *
+ * 绝不将当前运行器声明为原始运行器。
+ */
+export function successorBoundary() {
+  const {
+    frozen,
+
+    archive,
+  } = inspectBoundary(
+    "successor"
+  );
+
+  return {
+    ...frozen,
+
+    verified: true as const,
+
+    verificationScope:
+      "HISTORICAL_EVIDENCE_AND_SUCCESSOR_REGRESSION",
+
+    headCommit:
+      archive.headCommit,
+
+    evidenceCommit:
+      archive.evidenceCommit,
+
+    historicalRunnerSha256:
+      archive.historicalRunnerSha256,
+
+    historicalRunnerFiles:
+      archive.historicalRunnerFiles,
+
+    historicalDocumentFiles:
+      archive.historicalDocumentFiles,
+
+    evidenceSha256:
+      archive.evidenceSha256,
+
+    protectedFiles:
+      archive.protectedFiles,
+
+    runnerSha256Scope:
+      "CURRENT_WORKTREE",
+
+    runnerMatchesHistorical:
+      frozen.runnerSha256 ===
+        archive.historicalRunnerSha256,
+
+    formalExecutionAuthorized:
+      false,
+
+    formalAcceptanceExecuted:
+      false,
+
+    rawWorkspaceRechecked:
+      false,
+
+    hardwareRelease:
+      "HOLD" as const,
   };
 }
 

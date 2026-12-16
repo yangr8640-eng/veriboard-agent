@@ -34,7 +34,7 @@ import {
 
   RUNNER_FILES,
 
-  boundary,
+  successorBoundary,
   privacyGate,
 
   parseLocations,
@@ -256,7 +256,7 @@ function notices(
 }
 
 function offline(): void {
-  const before = boundary();
+  const before = successorBoundary();
 
   notices(false);
 
@@ -390,7 +390,7 @@ function offline(): void {
 
   const privacy = privacyGate();
 
-  const after = boundary();
+  const after = successorBoundary();
 
   assert.deepEqual(
     after,
@@ -432,7 +432,7 @@ async function main(
 
       console.log(
         JSON.stringify(
-          boundary(),
+          successorBoundary(),
 
           null,
 
@@ -445,6 +445,8 @@ async function main(
 
     case "privacy": {
       assert.equal(args.length, 0);
+
+      successorBoundary();
 
       console.log(
         JSON.stringify(
@@ -462,15 +464,24 @@ async function main(
     case "notices": {
       assert.equal(args.length, 0);
 
-      notices(true);
+      successorBoundary();
+
+      notices(false);
 
       console.log(
         JSON.stringify({
           verified: true,
 
-          registeredCases: CASES.length,
+          registeredCases:
+            CASES.length,
 
-          upstreamDesignRedistributed: false,
+          generatedFiles: 0,
+
+          upstreamDesignRedistributed:
+            false,
+
+          hardwareRelease:
+            "HOLD",
         })
       );
 
@@ -584,20 +595,49 @@ async function main(
     case "published": {
       assert.equal(args.length, 0);
 
-      boundary();
+      const history =
+        successorBoundary();
 
       notices(false);
 
       privacyGate();
 
+      const publication =
+        verifyPublished();
+
+      assert.equal(
+        publication.evidenceSha256,
+
+        history.evidenceSha256,
+
+        "P04B_PUBLISHED_HISTORY_CONFLICT"
+      );
+
       console.log(
-        JSON.stringify(
-          verifyPublished(),
+        JSON.stringify({
+          ...publication,
 
-          null,
+          evidenceCommit:
+            history.evidenceCommit,
 
-          2
-        )
+          historicalRunnerSha256:
+            history.historicalRunnerSha256,
+
+          workingRunnerSha256:
+            history.runnerSha256,
+
+          runnerMatchesHistorical:
+            history.runnerMatchesHistorical,
+
+          historicalPinVerified:
+            true,
+
+          rawWorkspaceRechecked:
+            false,
+
+          formalAcceptanceExecuted:
+            false,
+        }, null, 2)
       );
 
       break;

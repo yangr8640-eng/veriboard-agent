@@ -45,6 +45,12 @@ jobs:
 
       VB_P04B_REGISTRATION_SHA256: "152127bb993111dde3fe98ab18cf35b2b2015fdbf158f9a930d20d25d484bcaa"
 
+      VB_P04B_EVIDENCE_COMMIT: "23a63982666291020c8fdef5064373b2a4b44ff6"
+
+      VB_P04B_HISTORICAL_RUNNER_SHA256: "63516b9ada0d700fc6d6c8f6fd8759144e87e4b7a85ac060b5d2d7ca1632f488"
+
+      VB_P04B_EVIDENCE_SHA256: "7d7a02dfe80655f634bbaac0c5e358c7e4635bc5cf772fdb772f0f184bdb949a"
+
     steps:
       - name: Checkout complete Git history
         uses: actions/checkout@v6
@@ -66,6 +72,9 @@ jobs:
 
       - name: Verify registration and product history
         run: node scripts/p0-4b/run.ts freeze
+
+      - name: Verify successor and formal execution boundaries
+        run: node --test --test-reporter=tap --test-concurrency=1 scripts/p1/boundary.test.ts
 
       - name: Check Studio frontend syntax
         run: node --check apps/studio/public/app.js

@@ -25,9 +25,16 @@ import {
 
 import {
   jsonBytes,
+  parseCanonical,
 
   type NativeReference,
 } from "./registry.ts";
+
+import {
+  HISTORICAL_RUNNER_SHA256,
+
+  PUBLIC_EVIDENCE_SHA256,
+} from "../p1/p04b-history.ts";
 
 import {
   BUNDLE,
@@ -727,6 +734,14 @@ function verifyControlsView(
 export function verifyPublicDocument(
   evidence: Data
 ): void {
+  assert.equal(
+    digest(evidence.runnerSha256),
+
+    HISTORICAL_RUNNER_SHA256,
+
+    "P04B_PUBLIC_RUNNER_IDENTITY_DRIFT"
+  );
+
   const rows = array(
     evidence.rows
   ) as Data[];
@@ -889,15 +904,28 @@ export function verifyPublicFile(
     16 * 1024 * 1024
   );
 
+  const actualSha256 =
+    sha256(bytes);
+
   assert.equal(
-    sha256(bytes),
+    actualSha256,
 
     digest(expectedSha256),
 
     "PUBLIC_EVIDENCE_EXTERNAL_PIN_MISMATCH"
   );
 
-  const evidence = readJson<Data>(file);
+  assert.equal(
+    actualSha256,
+
+    PUBLIC_EVIDENCE_SHA256,
+
+    "P04B_PUBLIC_EVIDENCE_NOT_ARCHIVED_V1"
+  );
+
+  // 摘要核验和语义解析共用同一份内存字节。
+  const evidence =
+    parseCanonical<Data>(bytes);
 
   verifyPublicDocument(evidence);
 
@@ -907,22 +935,40 @@ export function verifyPublicFile(
     verificationScope:
       "PUBLIC_PROJECTION_AND_FROZEN_PROTOCOL",
 
-    rawWorkspaceRechecked: false,
+    externalPinVerified:
+      true,
 
-    runId: evidence.runId,
+    historicalPinVerified:
+      true,
+
+    rawWorkspaceRechecked:
+      false,
+
+    runId:
+      evidence.runId,
 
     evidenceSha256:
-      expectedSha256,
+      actualSha256,
 
-    summary: evidence.summary,
+    historicalRunnerSha256:
+      HISTORICAL_RUNNER_SHA256,
 
-    hardwareRelease: "HOLD",
+    summary:
+      evidence.summary,
+
+    hardwareRelease:
+      "HOLD",
   };
 }
 
 export async function reconstruct(
   completedPin: string
 ): Promise<Data> {
+  // 在接触原始正式实验目录之前核验产品和运行器身份。
+  const frozen = boundary();
+
+  privacyGate();
+
   const root =
     checkedDirectory(FIRST);
 
@@ -985,10 +1031,6 @@ export async function reconstruct(
   const locations = validateLocations(
     header.locations as Locations
   );
-
-  const frozen = boundary();
-
-  privacyGate();
 
   assert.deepEqual(
     header.frozen,
@@ -1972,27 +2014,46 @@ export function verifyPublished() {
     "evidence-v1.json"
   );
 
-  const evidence = readJson<Data>(
-    file
+  const bytes = readBytes(
+    file,
+
+    16 * 1024 * 1024
   );
+
+  const evidenceSha256 =
+    sha256(bytes);
+
+  assert.equal(
+    evidenceSha256,
+
+    PUBLIC_EVIDENCE_SHA256,
+
+    "P04B_PUBLISHED_EVIDENCE_DIGEST_DRIFT"
+  );
+
+  const evidence =
+    parseCanonical<Data>(bytes);
 
   verifyPublicDocument(
     evidence
   );
 
-  const markdown =
-    acceptanceMarkdown(evidence);
+  const markdown = Buffer.from(
+    acceptanceMarkdown(evidence),
 
-  assert.equal(
-    readBytes(
-      join(
-        DOCS,
+    "utf8"
+  );
 
-        "ACCEPTANCE.md"
-      )
-    ).toString("utf8"),
+  const publishedMarkdown = readBytes(
+    join(
+      DOCS,
 
-    markdown,
+      "ACCEPTANCE.md"
+    )
+  );
+
+  assert(
+    publishedMarkdown.equals(markdown),
 
     "ACCEPTANCE_DOCUMENT_DRIFT"
   );
@@ -2000,14 +2061,28 @@ export function verifyPublished() {
   return {
     verified: true,
 
-    evidenceSha256:
-      hashJson(evidence),
+    verificationScope:
+      "ARCHIVED_PUBLIC_EVIDENCE_V1",
 
-    runId: evidence.runId,
+    evidenceSha256,
 
-    externalPinVerified: false,
+    runId:
+      evidence.runId,
 
-    hardwareRelease: "HOLD",
+    historicalRunnerSha256:
+      HISTORICAL_RUNNER_SHA256,
+
+    historicalPinVerified:
+      true,
+
+    externalPinVerified:
+      false,
+
+    rawWorkspaceRechecked:
+      false,
+
+    hardwareRelease:
+      "HOLD",
   };
 }
 
