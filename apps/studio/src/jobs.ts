@@ -1157,10 +1157,39 @@ export class StudioJobs {
     return this.#start(task);
   }
 
-  submit(body: Data): StudioJob {
+  submit(
+    body: Data,
+
+    expectedProjectTreeSha256?: string
+  ): StudioJob {
     this.requireIdle();
 
     const command = body.command;
+
+    if (expectedProjectTreeSha256 !== undefined) {
+      digest(expectedProjectTreeSha256);
+
+      check(
+        command === "doctor" ||
+
+          (
+            command === "audit" &&
+
+            (
+              body.mode === undefined ||
+              body.mode === "off"
+            ) &&
+
+            body.reportJobId === undefined
+          ) ||
+
+          command === "verify",
+
+        "STUDIO_COMPANION_READ_ONLY",
+
+        403
+      );
+    }
 
     if (command === "doctor") {
       exact(body, ["command"], ["command"]);
@@ -1221,7 +1250,9 @@ export class StudioJobs {
     );
 
     const source = this.registry.current(
-      uuid(body.projectId)
+      uuid(body.projectId),
+
+      expectedProjectTreeSha256
     );
 
     if (
@@ -1234,7 +1265,9 @@ export class StudioJobs {
 
           source,
 
-          body
+          body,
+
+          expectedProjectTreeSha256
         )
       );
     }
@@ -1595,7 +1628,9 @@ export class StudioJobs {
 
     source: RegisteredProject,
 
-    body: Data
+    body: Data,
+
+    expectedProjectTreeSha256?: string
   ): Task {
     exact(
       body,
@@ -1693,6 +1728,45 @@ export class StudioJobs {
               ? await this.#service.verify(local)
 
               : await this.#service.audit(local);
+
+          if (
+            expectedProjectTreeSha256 !== undefined &&
+
+            value.status !== "ORIGINAL_CHANGED" &&
+
+            value.status !== "SESSION_UNCONFIRMED"
+          ) {
+            if (
+              value.originalTreeSha256 != null ||
+
+              value.status === "PASS"
+            ) {
+              check(
+                value.originalTreeSha256 ===
+                  expectedProjectTreeSha256,
+
+                "STUDIO_COMPANION_RESULT_CHANGED",
+
+                409
+              );
+            }
+
+            if (value.status === "PASS") {
+              check(
+                value.originalChangedBytes === 0,
+
+                "STUDIO_COMPANION_RESULT_UNVERIFIED",
+
+                409
+              );
+            }
+
+            this.registry.current(
+              projectId,
+
+              expectedProjectTreeSha256
+            );
+          }
 
           const output = finish(value);
 

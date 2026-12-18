@@ -20,6 +20,10 @@ import {
   type StudioServer,
 } from "../../apps/studio/src/index.ts";
 
+import type {
+  CompanionProject,
+} from "../../apps/studio/src/server.ts";
+
 export interface StudioLaunchOptions {
   port: number;
 
@@ -301,7 +305,9 @@ function openSystemBrowser(
 }
 
 export async function runStudioCli(
-  argv: readonly string[]
+  argv: readonly string[],
+
+  companionProject?: CompanionProject
 ): Promise<number> {
   const jsonRequested = argv.includes("--json");
 
@@ -367,6 +373,10 @@ export async function runStudioCli(
       workDir: options.workDir,
 
       idleTimeoutMs: options.idleTimeoutMs,
+
+      ...(companionProject
+        ? { companionProject }
+        : {}),
     });
 
     if (stopping) {
@@ -401,6 +411,20 @@ export async function runStudioCli(
       );
     } else {
       console.log("VeriBoard Studio");
+
+      if (companionProject) {
+        console.log(
+          "P2 伴侣模式，仅允许指定已保存工程的本地只读检查。"
+        );
+
+        console.log(
+          "修复、迁移、新建、外部模型及其他工程登记已禁用。"
+        );
+
+        console.log(
+          "若工程在确认后发生变化，请重新启动伴侣。"
+        );
+      }
 
       console.log(
         "本地工作台已启动。仅监听 IPv4 回环地址。"

@@ -66,6 +66,12 @@ const BOOT_VALIDITY_MS = 300_000;
 
 const DEFAULT_IDLE_MS = 30 * 60_000;
 
+export interface CompanionProject {
+  readonly manifestPath: string;
+
+  readonly treeSha256: string;
+}
+
 export interface StudioServerOptions {
   port?: number;
 
@@ -82,6 +88,12 @@ export interface StudioServerOptions {
    * 不通过 HTTP 暴露。
    */
   service?: StudioService;
+
+  /**
+   * 仅由受信任本地启动器提供。
+   * HTTP 请求无法设置该参数。
+   */
+  companionProject?: CompanionProject;
 }
 
 export interface StudioServer {
@@ -590,6 +602,31 @@ export async function startStudioServer(
     replayDir,
   });
 
+  const companion = options.companionProject === undefined
+    ? undefined
+    : Object.freeze({
+        manifestPath:
+          options.companionProject.manifestPath,
+
+        treeSha256:
+          options.companionProject.treeSha256,
+      });
+
+  if (companion) {
+    check(
+      typeof companion.manifestPath === "string" &&
+        companion.manifestPath.length > 0 &&
+        companion.manifestPath.length <= 4096 &&
+
+        typeof companion.treeSha256 === "string" &&
+        /^[a-f0-9]{64}$/.test(companion.treeSha256),
+
+      "STUDIO_COMPANION_BINDING_INVALID"
+    );
+  }
+
+  let companionProjectId: string | undefined;
+
   const boot = randomSecret();
 
   const session = randomSecret();
@@ -857,6 +894,41 @@ export async function startStudioServer(
 
       boot.fill(0);
 
+      if (companion) {
+        const registered = registry.register(
+          companion.manifestPath
+        );
+
+        try {
+          check(
+            registered.manifestPath ===
+              companion.manifestPath &&
+
+              registered.treeSha256 ===
+                companion.treeSha256,
+
+            "STUDIO_COMPANION_PROJECT_CHANGED",
+
+            409
+          );
+
+          registry.current(
+            registered.projectId,
+
+            companion.treeSha256
+          );
+
+          companionProjectId =
+            registered.projectId;
+        } catch (error) {
+          registry.unregister(
+            registered.projectId
+          );
+
+          throw error;
+        }
+      }
+
       authenticated = true;
 
       lastAccess = Date.now();
@@ -896,10 +968,35 @@ export async function startStudioServer(
 
     if (method === "GET") {
       if (path === "/api/state") {
+        const state = jobs.state();
+
         json(
           response,
           200,
-          jobs.state()
+          companion
+            ? {
+                ...state,
+
+                companion: {
+                  mode: "SAVED_PROJECT_READ_ONLY",
+
+                  projectId:
+                    companionProjectId,
+
+                  treeSha256:
+                    companion.treeSha256,
+
+                  externalModelCallsAllowed:
+                    false,
+
+                  mutationAllowed:
+                    false,
+
+                  userSessionInvocationAllowed:
+                    false,
+                },
+              }
+            : state
         );
 
         return;
@@ -1006,6 +1103,49 @@ export async function startStudioServer(
     );
 
     authenticate(request);
+
+    if (companion) {
+      check(
+        method === "POST" &&
+          path === "/api/jobs" &&
+
+          (
+            body.command === "doctor" ||
+
+            body.command === "audit" ||
+
+            body.command === "verify"
+          ),
+
+        "STUDIO_COMPANION_READ_ONLY",
+
+        403
+      );
+
+      if (body.command !== "doctor") {
+        check(
+          companionProjectId !== undefined &&
+
+            body.projectId ===
+              companionProjectId &&
+
+            (
+              body.mode === undefined ||
+
+              (
+                body.command === "audit" &&
+                body.mode === "off"
+              )
+            ) &&
+
+            body.reportJobId === undefined,
+
+          "STUDIO_COMPANION_SCOPE_REJECTED",
+
+          403
+        );
+      }
+    }
 
     if (
       method === "POST" &&
@@ -1179,7 +1319,11 @@ export async function startStudioServer(
       method === "POST" &&
       path === "/api/jobs"
     ) {
-      const job = jobs.submit(body);
+      const job = jobs.submit(
+        body,
+
+        companion?.treeSha256
+      );
 
       json(
         response,
