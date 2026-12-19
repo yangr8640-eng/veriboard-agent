@@ -427,7 +427,10 @@ node scripts/p2/connect.ts --bin "<嘉立创EDA可执行文件路径>"
 
 构建产物位于 `.cache/p2/artifacts/`。
 使用 Studio 接入前，请先保存工程。
-本地启动器通过编辑器会话清单列出候选工程，用户选择工程并核对源树 SHA-256 后确认。
+宿主提供有效路径时，可从候选工程中选择。
+本次桌面实测中，用户窗口只提供工程标题而未提供路径；
+可在交互终端明确指定已保存的 `.eprj3`，核对完整路径和源树 SHA-256 后输入 `YES`。
+标题只用于一致性检查，不能独立证明窗口对应的物理工程路径。
 
 伴侣模式在工程登记、任务提交、执行前和成功结果回读时核对工程身份。
 服务端仅允许受控的本地诊断、工程体检与验证。
@@ -466,17 +469,47 @@ VBUS 三方身份对账分别使用网络 RPC 的 `globalIndex`、
 
 #### 桌面 GUI 与发行边界
 
-桌面 GUI 手工导入、顶部菜单实际交互及真实用户桌面工程发现阳性仍待独立实测。
+**桌面独立实测：手工导入与顶部菜单交互通过，工程路径自动发现未取得阳性。**
+
+独立实验使用同一封存的 `0.1.0` 扩展归档。
+实际桌面截图确认原理图 3 项、PCB 5 项菜单，以及 VBUS 属性面板和定位成功提示均显示选中 27 个图元。
+导入身份及权限设置包含操作员核验，未单独取得扩展管理器弹窗截图。
+
+首次路径发现因用户会话返回 `path=null` 而停止，保留原始失败记录。
+后继采用活跃窗口标题见证、用户明确确认工程路径及源树摘要的只读接入方式。
+
+| 桌面独立续测 | 实测结果 |
+|---|---|
+| 用户窗口与菜单 | 4 张关键截图审核；16 项操作员补录 |
+| Studio 本地体检 | L4 PASS，模型参与 NONE |
+| 伴侣范围外请求 | 15/15 返回 403 |
+| 无头体检会话确认关闭 | 1/1，用户窗口保持存活 |
+| 冻结母板和桌面实验工程 | 5 个检查点均一致，净变化 0 B |
+| 工程模型调用 | 0 |
+
+以上为后继桌面续测，不与历史无头校准会话重复计数。
 不支持扩展直接推送 Studio，不自动操作或关闭用户桌面会话。
 
 ```text
-guiImportVerified=false
-headerMenuInteractionVerified=false
+guiImportVerified=true
+headerMenuInteractionVerified=true
 realGuiDiscoveryPositiveObserved=false
+activeUserWindowObserved=true
+hostExposesUserSessionPath=false
+automaticProjectPathDiscovery=false
+titleAssistedSelectionObserved=true
+operatorConfirmedDiskProject=true
+physicalWindowBindingProven=false
 directStudioPushSupported=false
 userSessionAutomationAllowed=false
+userSessionInvocationPerformed=false
 hardwareRelease="HOLD"
 ```
+
+- [桌面 GUI 实测、首次失败及证据边界](./docs/p2/GUI-ACCEPTANCE.md)
+- [首次失败脱敏回执](./docs/p2-gui/attempt-v1.json)
+- [独立续测脱敏回执](./docs/p2-gui/resume-v1.json)
+- 离线复核：`node scripts/p2/gui-evidence.ts verify`
 
 该伴侣属于独立可行性探针，既有 `v0.4.0` 发行资产保持原样。
 

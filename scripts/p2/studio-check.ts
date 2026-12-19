@@ -562,13 +562,21 @@ export async function checkStudio(
         "NONE"
       );
 
-      if (result.modelCalls !== undefined) {
-        assert.equal(result.modelCalls, 0);
-      }
+      assert(
+        Object.hasOwn(result, "modelCalls") &&
+          typeof result.modelCalls === "number" &&
+          Number.isSafeInteger(result.modelCalls) &&
+          result.modelCalls === 0,
+        "P2_STUDIO_MODEL_CALLS_UNMEASURED"
+      );
 
-      if (result.externalModelCalls !== undefined) {
-        assert.equal(result.externalModelCalls, 0);
-      }
+      assert(
+        Object.hasOwn(result, "externalModelCalls") &&
+          typeof result.externalModelCalls === "number" &&
+          Number.isSafeInteger(result.externalModelCalls) &&
+          result.externalModelCalls === 0,
+        "P2_STUDIO_EXTERNAL_CALLS_UNMEASURED"
+      );
 
       assert.equal(result.hardwareRelease, "HOLD");
 
@@ -589,6 +597,12 @@ export async function checkStudio(
         support: result.support.level,
         modelParticipation: result.modelParticipation,
         originalChangedBytes: result.originalChangedBytes,
+        modelCalls: result.modelCalls,
+
+        externalModelCalls: result.externalModelCalls,
+
+        originalTreeSha256:
+          result.originalTreeSha256,
 
         reportedOpenedSessions:
           result.openedHeadlessSessions ?? null,

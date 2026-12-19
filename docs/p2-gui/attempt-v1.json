@@ -1,0 +1,85 @@
+{
+  "schemaVersion": "vb-p2-gui-witness-v1",
+  "runId": "59ebbd7c-1d78-4c3a-af8f-708a9b60a99f",
+  "startedAt": "2026-12-19T10:53:28.527Z",
+  "finishedAt": "2026-12-19T10:55:02.831Z",
+  "phase": "PREPARED",
+  "machineVerified": false,
+  "reviewState": "INCOMPLETE",
+  "errors": [
+    "S1_GUI_TARGET_NOT_UNIQUE"
+  ],
+  "baselineCommit": "8981467bdc06e44a0074069ba654ad4b861d01e9",
+  "editorVersion": "4.1.128.eafc08c8",
+  "editorMode": "HALF_OFFLINE",
+  "archive": {
+    "bytes": 18056,
+    "sha256": "e4797674c9407e965b4ae712cc311133c68f203d36ce2087f5c173443181b7bb",
+    "entrySha256": "913c3d40284986a3cc62e0b1b13665a96d53e74097d6d77eb5c111d42e63b492",
+    "manifestSha256": "09712f217801148f86ac2632514f3842003ff8b64f3a51aece79d5211088d8f1"
+  },
+  "manualEvidenceKind": "OPERATOR_ATTESTATION",
+  "manualComplete": false,
+  "manualObservations": {
+    "G01_IMPORT_IDENTITY": "UNMEASURED",
+    "G02_EXTERNAL_INTERACTION_OFF": "UNMEASURED",
+    "G03_SCH_MENU": "UNMEASURED",
+    "G03_PCB_MENU": "UNMEASURED",
+    "G04_SCH_SUMMARY": "UNMEASURED",
+    "G04_PCB_SUMMARY": "UNMEASURED",
+    "G04_SAME_PROJECT": "UNMEASURED",
+    "G05_SCH_U1": "UNMEASURED",
+    "G06_PCB_U1": "UNMEASURED",
+    "G06_PCB_U1_1": "UNMEASURED",
+    "G06_VBUS_27": "UNMEASURED",
+    "G07_SCH_U99": "UNMEASURED",
+    "G07_CANCEL": "UNMEASURED",
+    "G07_NET_NOPE_SELECTION_RETAINED": "UNMEASURED",
+    "STUDIO_GUIDE": "UNMEASURED",
+    "G09_NO_SAVE": "UNMEASURED"
+  },
+  "screenshotReview": "PENDING_INDEPENDENT_REVIEW",
+  "realGuiDiscoveryPositiveObserved": false,
+  "explicitStudioConsent": false,
+  "initialUserGuiSessions": 0,
+  "observedUserGuiSessions": 1,
+  "discoveredGuiProjects": 0,
+  "userSessionsUnchanged": null,
+  "targetGuiSessionAlive": null,
+  "userSessionAutomationAllowed": false,
+  "userSessionInvocationPerformed": false,
+  "directStudioPushSupported": false,
+  "originalTreeSha256": "13f663052df1df3b7abe220c774cc2bc21252911b466da363fa70656f42c8e1e",
+  "originalChangedBytes": null,
+  "desktopChangedBytes": null,
+  "checkpoints": [
+    {
+      "name": "prepared",
+      "at": "2026-12-19T10:53:28.589Z",
+      "motherTreeSha256": "13f663052df1df3b7abe220c774cc2bc21252911b466da363fa70656f42c8e1e",
+      "desktopTreeSha256": "13f663052df1df3b7abe220c774cc2bc21252911b466da363fa70656f42c8e1e",
+      "motherIdentical": true,
+      "desktopIdentical": true
+    },
+    {
+      "name": "final",
+      "at": "2026-12-19T10:54:54.216Z",
+      "motherTreeSha256": "13f663052df1df3b7abe220c774cc2bc21252911b466da363fa70656f42c8e1e",
+      "desktopTreeSha256": "13f663052df1df3b7abe220c774cc2bc21252911b466da363fa70656f42c8e1e",
+      "motherIdentical": true,
+      "desktopIdentical": true
+    }
+  ],
+  "studio": null,
+  "openedHeadlessSessions": null,
+  "confirmedClosedSessions": null,
+  "modelEvidence": null,
+  "modelCalls": null,
+  "externalModelCalls": null,
+  "publicGuiClaims": {
+    "guiImportVerified": false,
+    "headerMenuInteractionVerified": false,
+    "promotionAuthorized": false
+  },
+  "hardwareRelease": "HOLD"
+}

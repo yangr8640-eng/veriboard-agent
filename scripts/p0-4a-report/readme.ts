@@ -24,6 +24,12 @@ import {
   verifyRepository,
 } from "../p1/release.ts";
 
+import {
+  GUI_PIN,
+  verifyGuiDocument,
+  verifyGuiEvidence,
+} from "../p2/gui-evidence.ts";
+
 export const ROOT = resolve(
   dirname(fileURLToPath(import.meta.url)),
   "../.."
@@ -482,6 +488,287 @@ export function verifyReadmeText(
   );
 }
 
+export const D3 =
+  "8981467bdc06e44a0074069ba654ad4b861d01e9";
+
+const D3_GUI_STATUS = [
+  "桌面 GUI 手工导入、顶部菜单实际交互及真实用户桌面工程发现阳性仍待独立实测。",
+  "不支持扩展直接推送 Studio，不自动操作或关闭用户桌面会话。",
+  "",
+  "```text",
+  "guiImportVerified=false",
+  "headerMenuInteractionVerified=false",
+  "realGuiDiscoveryPositiveObserved=false",
+  "directStudioPushSupported=false",
+  "userSessionAutomationAllowed=false",
+  'hardwareRelease="HOLD"',
+  "```",
+].join("\n");
+
+const D3_CONNECTION =
+  "本地启动器通过编辑器会话清单列出候选工程，用户选择工程并核对源树 SHA-256 后确认。";
+
+const S1_CONNECTION = [
+  "宿主提供有效路径时，可从候选工程中选择。",
+  "本次桌面实测中，用户窗口只提供工程标题而未提供路径；",
+  "可在交互终端明确指定已保存的 `.eprj3`，核对完整路径和源树 SHA-256 后输入 `YES`。",
+  "标题只用于一致性检查，不能独立证明窗口对应的物理工程路径。",
+].join("\n");
+
+export function renderS1GuiDisclosure(): string {
+  const evidence = verifyGuiEvidence();
+
+  assert.equal(
+    evidence.baselineCommit,
+    D3,
+    "S1_D3_IDENTITY"
+  );
+
+  assert.equal(
+    evidence.resumeSha256,
+    GUI_PIN.resumeSha256,
+    "S1_RECEIPT_IDENTITY"
+  );
+
+  const flags = [
+    "guiImportVerified",
+    "headerMenuInteractionVerified",
+    "realGuiDiscoveryPositiveObserved",
+    "activeUserWindowObserved",
+    "hostExposesUserSessionPath",
+    "automaticProjectPathDiscovery",
+    "titleAssistedSelectionObserved",
+    "operatorConfirmedDiskProject",
+    "physicalWindowBindingProven",
+    "directStudioPushSupported",
+    "userSessionAutomationAllowed",
+    "userSessionInvocationPerformed",
+  ] as const;
+
+  const lines = flags.map(key => {
+    const value = evidence[key];
+
+    assert.equal(
+      typeof value,
+      "boolean",
+      "S1_BOOLEAN_REQUIRED"
+    );
+
+    return key + "=" + String(value);
+  });
+
+  return [
+    "**桌面独立实测：手工导入与顶部菜单交互通过，工程路径自动发现未取得阳性。**",
+    "",
+    "独立实验使用同一封存的 `0.1.0` 扩展归档。",
+    "实际桌面截图确认原理图 3 项、PCB 5 项菜单，以及 VBUS 属性面板和定位成功提示均显示选中 27 个图元。",
+    "导入身份及权限设置包含操作员核验，未单独取得扩展管理器弹窗截图。",
+    "",
+    "首次路径发现因用户会话返回 `path=null` 而停止，保留原始失败记录。",
+    "后继采用活跃窗口标题见证、用户明确确认工程路径及源树摘要的只读接入方式。",
+    "",
+    "| 桌面独立续测 | 实测结果 |",
+    "|---|---|",
+    "| 用户窗口与菜单 | 4 张关键截图审核；16 项操作员补录 |",
+    "| Studio 本地体检 | L4 PASS，模型参与 NONE |",
+    "| 伴侣范围外请求 | 15/15 返回 403 |",
+    "| 无头体检会话确认关闭 | 1/1，用户窗口保持存活 |",
+    "| 冻结母板和桌面实验工程 | 5 个检查点均一致，净变化 0 B |",
+    "| 工程模型调用 | 0 |",
+    "",
+    "以上为后继桌面续测，不与历史无头校准会话重复计数。",
+    "不支持扩展直接推送 Studio，不自动操作或关闭用户桌面会话。",
+    "",
+    "```text",
+    ...lines,
+    'hardwareRelease="HOLD"',
+    "```",
+    "",
+    "- [桌面 GUI 实测、首次失败及证据边界](./docs/p2/GUI-ACCEPTANCE.md)",
+    "- [首次失败脱敏回执](./docs/p2-gui/attempt-v1.json)",
+    "- [独立续测脱敏回执](./docs/p2-gui/resume-v1.json)",
+    "- 离线复核：`node scripts/p2/gui-evidence.ts verify`",
+  ].join("\n");
+}
+
+export function renderS1Readme(): string {
+  const historical = renderD3Readme(
+    d2Readme()
+  );
+
+  const committed = execFileSync(
+    "git",
+    ["cat-file", "blob", D3 + ":README.md"],
+    {
+      cwd: ROOT,
+      shell: false,
+      windowsHide: true,
+      maxBuffer: 4 * 1024 * 1024,
+    }
+  );
+
+  assert(
+    committed.equals(
+      Buffer.from(historical)
+    ),
+    "S1_D3_HISTORICAL_README_DRIFT"
+  );
+
+  const connected = replaceOnce(
+    historical,
+    D3_CONNECTION,
+    S1_CONNECTION
+  );
+
+  return replaceOnce(
+    connected,
+    D3_GUI_STATUS,
+    renderS1GuiDisclosure()
+  );
+}
+
+export function verifyS1ReadmeText(
+  text: string
+): void {
+  assert(
+    !text.startsWith("\uFEFF") &&
+      !text.includes("\r") &&
+      text.endsWith("\n"),
+    "S1_README_ENCODING"
+  );
+
+  const disclosure = renderS1GuiDisclosure();
+
+  assert.equal(
+    occurrences(text, disclosure),
+    1,
+    "S1_GUI_DISCLOSURE_DRIFT"
+  );
+
+  assert.equal(
+    occurrences(text, S1_CONNECTION),
+    1,
+    "S1_CONNECTION_DISCLOSURE_DRIFT"
+  );
+
+  const restoredConnection = replaceOnce(
+    text,
+    S1_CONNECTION,
+    D3_CONNECTION
+  );
+
+  const restoredHistorical = replaceOnce(
+    restoredConnection,
+    disclosure,
+    D3_GUI_STATUS
+  );
+
+  verifyReadmeText(restoredHistorical);
+
+  assert.equal(
+    text,
+    renderS1Readme(),
+    "S1_EXACT_README_DRIFT"
+  );
+
+  for (const key of [
+    "guiImportVerified",
+    "headerMenuInteractionVerified",
+  ]) {
+    assert.equal(
+      occurrences(text, key + "=true"),
+      1,
+      "S1_GUI_POSITIVE_COUNT"
+    );
+
+    assert.equal(
+      occurrences(text, key + "=false"),
+      0,
+      "S1_STALE_GUI_STATUS"
+    );
+  }
+
+  assert(
+    !/(?:realGuiDiscoveryPositiveObserved|hostExposesUserSessionPath|automaticProjectPathDiscovery|physicalWindowBindingProven|directStudioPushSupported|userSessionAutomationAllowed|userSessionInvocationPerformed)\s*=\s*true/i
+      .test(text),
+    "S1_UNSUPPORTED_GUI_CLAIM"
+  );
+
+  assert(
+    !text.includes(
+      "真实用户桌面工程发现阳性仍待独立实测"
+    ),
+    "S1_STALE_GUI_DISCLOSURE"
+  );
+
+  verifyGuiDocument();
+}
+
+function writeS1Readme(): void {
+  const head = execFileSync(
+    "git",
+    ["rev-parse", "HEAD"],
+    {
+      cwd: ROOT,
+      encoding: "utf8",
+      windowsHide: true,
+    }
+  ).trim();
+
+  assert.equal(
+    head,
+    D3,
+    "S1_README_PARENT"
+  );
+
+  const historical = renderD3Readme(
+    d2Readme()
+  );
+
+  const successor = renderS1Readme();
+
+  verifyS1ReadmeText(successor);
+
+  const info = lstatSync(README);
+
+  assert(
+    info.isFile() &&
+      !info.isSymbolicLink() &&
+      info.nlink === 1,
+    "S1_README_FILE"
+  );
+
+  const current = readFileSync(README);
+
+  assert(
+    current.equals(Buffer.from(historical)) ||
+      current.equals(Buffer.from(successor)),
+    "S1_README_LOCAL_EDIT"
+  );
+
+  if (!current.equals(Buffer.from(successor))) {
+    writeFileSync(
+      README,
+      successor,
+      {
+        encoding: "utf8",
+        flush: true,
+      }
+    );
+  }
+
+  verifyReadme();
+
+  verifyRepository();
+
+  assert(
+    readFileSync(README).equals(
+      Buffer.from(successor)
+    ),
+    "S1_README_WRITE_CONFLICT"
+  );
+}
+
 export function verifyReadme(): void {
   const info = lstatSync(README);
 
@@ -497,7 +784,7 @@ export function verifyReadme(): void {
     { fatal: true, ignoreBOM: true }
   ).decode(readFileSync(README));
 
-  verifyReadmeText(text);
+  verifyS1ReadmeText(text);
 }
 
 function writeReadme(): void {
@@ -559,6 +846,8 @@ if (import.meta.main) {
 
   if (args[0] === "write") {
     writeReadme();
+  } else if (args[0] === "write-s1") {
+    writeS1Readme();
   } else {
     assert.equal(args[0], "verify");
 
@@ -570,7 +859,13 @@ if (import.meta.main) {
   console.log(JSON.stringify({
     verified: true,
     action: args[0],
-    sourceCommit: D2,
+    sourceCommit:
+      args[0] === "write" ? D2 : D3,
+
+    historicalD3Commit: D3,
+
+    desktopGuiDisclosure:
+      args[0] !== "write",
     historicalRelease: "v0.4.0",
     companion: true,
     amendedEvidence: true,

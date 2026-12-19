@@ -1,0 +1,137 @@
+{
+  "schemaVersion": "vb-p2-gui-assisted-resume-v1",
+  "runId": "e8eb610e-b3fa-4099-99ec-8b77bd92fb00",
+  "startedAt": "2026-12-19T11:11:30.259Z",
+  "finishedAt": "2026-12-19T11:13:39.344Z",
+  "phase": "STUDIO_AND_LEDGER_VERIFIED",
+  "machineVerified": true,
+  "reviewState": "AWAITING_SCREENSHOT_REVIEW",
+  "errors": [],
+  "baselineCommit": "8981467bdc06e44a0074069ba654ad4b861d01e9",
+  "sourceKind": "SUCCESSOR_WORKTREE_CALIBRATION",
+  "originalAttempt": {
+    "runId": "59ebbd7c-1d78-4c3a-af8f-708a9b60a99f",
+    "error": "S1_GUI_TARGET_NOT_UNIQUE",
+    "machineVerified": false,
+    "realGuiDiscoveryPositiveObserved": false,
+    "originalEvidenceDigests": {
+      "summarySha256": "461e6bd0230f49c68174a22209860c412cff7d1edde7078aa16f8444237a27ab",
+      "discoverySha256": "9eb5090662a7ce312d27a024e49c6fcb2fa90b9fd2c5f04cedf844274df96132",
+      "preparedSha256": "2b310ec90332a2406d49e39f7d09c91a3ce1e0bf10c5f6d5dd0eec547fc0e243"
+    },
+    "originalEvidencePreserved": true
+  },
+  "editorVersion": "4.1.128.eafc08c8",
+  "editorMode": "HALF_OFFLINE",
+  "archive": {
+    "bytes": 18056,
+    "sha256": "e4797674c9407e965b4ae712cc311133c68f203d36ce2087f5c173443181b7bb",
+    "entrySha256": "913c3d40284986a3cc62e0b1b13665a96d53e74097d6d77eb5c111d42e63b492",
+    "manifestSha256": "09712f217801148f86ac2632514f3842003ff8b64f3a51aece79d5211088d8f1"
+  },
+  "connectionMode": "USER_CONFIRMED_PATH",
+  "activeUserWindowObserved": true,
+  "sameOriginalSessionObserved": true,
+  "hostExposesUserSessionPath": false,
+  "automaticProjectPathDiscovery": false,
+  "realGuiDiscoveryPositiveObserved": false,
+  "hostPathCandidateCount": 0,
+  "titleAssistedSelectionObserved": true,
+  "physicalWindowBindingProven": false,
+  "operatorConfirmedDiskProject": true,
+  "manualEvidenceKind": "RETROSPECTIVE_OPERATOR_ATTESTATION",
+  "manualComplete": true,
+  "manualObservations": {
+    "G01_IMPORT_IDENTITY": "OBSERVED",
+    "G02_EXTERNAL_INTERACTION_OFF": "OBSERVED",
+    "G03_SCH_MENU": "OBSERVED",
+    "G03_PCB_MENU": "OBSERVED",
+    "G04_SCH_SUMMARY": "OBSERVED",
+    "G04_PCB_SUMMARY": "OBSERVED",
+    "G04_SAME_PROJECT": "OBSERVED",
+    "G05_SCH_U1": "OBSERVED",
+    "G06_PCB_U1": "OBSERVED",
+    "G06_PCB_U1_1": "OBSERVED",
+    "G06_VBUS_27": "OBSERVED",
+    "G07_SCH_U99": "OBSERVED",
+    "G07_CANCEL": "OBSERVED",
+    "G07_NET_NOPE_SELECTION_RETAINED": "OBSERVED",
+    "STUDIO_GUIDE": "OBSERVED",
+    "G09_NO_SAVE": "OBSERVED"
+  },
+  "screenshotReview": "PENDING_INDEPENDENT_REVIEW",
+  "originalTreeSha256": "13f663052df1df3b7abe220c774cc2bc21252911b466da363fa70656f42c8e1e",
+  "originalChangedBytes": 0,
+  "desktopChangedBytes": 0,
+  "checkpoints": [
+    {
+      "name": "resume-start",
+      "at": "2026-12-19T11:11:31.386Z",
+      "motherTreeSha256": "13f663052df1df3b7abe220c774cc2bc21252911b466da363fa70656f42c8e1e",
+      "desktopTreeSha256": "13f663052df1df3b7abe220c774cc2bc21252911b466da363fa70656f42c8e1e",
+      "motherIdentical": true,
+      "desktopIdentical": true
+    },
+    {
+      "name": "after-attestation",
+      "at": "2026-12-19T11:12:13.582Z",
+      "motherTreeSha256": "13f663052df1df3b7abe220c774cc2bc21252911b466da363fa70656f42c8e1e",
+      "desktopTreeSha256": "13f663052df1df3b7abe220c774cc2bc21252911b466da363fa70656f42c8e1e",
+      "motherIdentical": true,
+      "desktopIdentical": true
+    },
+    {
+      "name": "before-studio",
+      "at": "2026-12-19T11:12:19.714Z",
+      "motherTreeSha256": "13f663052df1df3b7abe220c774cc2bc21252911b466da363fa70656f42c8e1e",
+      "desktopTreeSha256": "13f663052df1df3b7abe220c774cc2bc21252911b466da363fa70656f42c8e1e",
+      "motherIdentical": true,
+      "desktopIdentical": true
+    },
+    {
+      "name": "after-studio",
+      "at": "2026-12-19T11:13:32.014Z",
+      "motherTreeSha256": "13f663052df1df3b7abe220c774cc2bc21252911b466da363fa70656f42c8e1e",
+      "desktopTreeSha256": "13f663052df1df3b7abe220c774cc2bc21252911b466da363fa70656f42c8e1e",
+      "motherIdentical": true,
+      "desktopIdentical": true
+    },
+    {
+      "name": "final",
+      "at": "2026-12-19T11:13:32.059Z",
+      "motherTreeSha256": "13f663052df1df3b7abe220c774cc2bc21252911b466da363fa70656f42c8e1e",
+      "desktopTreeSha256": "13f663052df1df3b7abe220c774cc2bc21252911b466da363fa70656f42c8e1e",
+      "motherIdentical": true,
+      "desktopIdentical": true
+    }
+  ],
+  "studio": {
+    "authenticated": true,
+    "deniedRequests": 15,
+    "realAuditExecuted": true,
+    "status": "PASS",
+    "support": "L4",
+    "originalChangedBytes": 0,
+    "originalTreeSha256": "13f663052df1df3b7abe220c774cc2bc21252911b466da363fa70656f42c8e1e",
+    "modelParticipation": "NONE",
+    "modelCalls": 0,
+    "externalModelCalls": 0
+  },
+  "openedHeadlessSessions": 1,
+  "confirmedClosedSessions": 1,
+  "studioWorkspaceOwnershipVerified": true,
+  "targetGuiSessionAlive": true,
+  "userSessionsUnchanged": true,
+  "userSessionInvocationPerformed": false,
+  "userSessionAutomationAllowed": false,
+  "directStudioPushSupported": false,
+  "modelCalls": 0,
+  "externalModelCalls": 0,
+  "historicalBoundaryPreserved": true,
+  "publicGuiClaims": {
+    "guiImportVerified": false,
+    "headerMenuInteractionVerified": false,
+    "promotionAuthorized": false
+  },
+  "hardwareRelease": "HOLD"
+}

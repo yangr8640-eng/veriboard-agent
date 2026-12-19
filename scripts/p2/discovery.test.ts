@@ -39,6 +39,11 @@ import {
   prepareSelection,
   confirmSelection,
   requireCandidate,
+
+  discoverTitleWindows,
+  requireTitleWindow,
+  prepareAssistedSelection,
+  confirmAssistedSelection,
 } from "./discovery.ts";
 
 import {
@@ -118,6 +123,19 @@ async function isolated(
   }
 }
 
+function assistedWindow(
+  session: SessionInfo
+): SessionInfo {
+  return {
+    ...session,
+
+    path: null,
+
+    title:
+      "example | 嘉立创EDA(专业版) - V4.1.128",
+  };
+}
+
 test("D01 eligible local desktop project", async () => {
   await isolated(async (_root, session) => {
     const list = discover([session]);
@@ -143,6 +161,68 @@ test("D01 eligible local desktop project", async () => {
       confirmed.manifestPath,
       checkedRegular(session.path!)
     );
+
+    const window = assistedWindow(session);
+
+    assert.equal(
+      discover([window]).length,
+      0
+    );
+
+    assert.equal(
+      discoverTitleWindows([window]).length,
+      1
+    );
+
+    const assisted = prepareAssistedSelection(
+      session.path!,
+      [window]
+    );
+
+    assert.equal(
+      assisted.mode,
+      "USER_CONFIRMED_PATH"
+    );
+
+    assert.equal(
+      assisted.hostReportedPath,
+      false
+    );
+
+    assert.equal(
+      assisted.physicalWindowBindingProven,
+      false
+    );
+
+    assert.equal(
+      assisted.binding.treeSha256,
+      selection.binding.treeSha256
+    );
+
+    assert.deepEqual(
+      confirmAssistedSelection(
+        assisted,
+        [window],
+        "YES"
+      ),
+      confirmed
+    );
+
+    for (const answer of [
+      "",
+      "Y",
+      "yes",
+      "YES ",
+    ]) {
+      assert.throws(
+        () => confirmAssistedSelection(
+          assisted,
+          [window],
+          answer
+        ),
+        /P2_EXPLICIT_CONSENT_REQUIRED/
+      );
+    }
   });
 });
 
@@ -169,6 +249,71 @@ test("D02 ineligible sessions are excluded", async () => {
         0
       );
     }
+
+    const window = assistedWindow(session);
+
+    for (const override of [
+      { path: "" },
+
+      { path: "relative.eprj3" },
+
+      { path: session.path },
+
+      { title: null },
+
+      { title: "example" },
+
+      {
+        title:
+          "other | 嘉立创EDA(专业版) - V4.1.128",
+      },
+
+      {
+        title:
+          "example | 嘉立创EDA(专业版) - V4.1.129",
+      },
+
+      {
+        title:
+          "example\u202e | 嘉立创EDA(专业版) - V4.1.128",
+      },
+
+      { origin: "cli" as const },
+
+      { headless: true },
+
+      { status: "closed" },
+    ]) {
+      assert.throws(
+        () => prepareAssistedSelection(
+          session.path!,
+          [{ ...window, ...override }]
+        )
+      );
+    }
+
+    assert.throws(
+      () => prepareAssistedSelection(
+        "example.eprj3",
+        [window]
+      ),
+      /P2_EXPLICIT_MANIFEST_REQUIRED/
+    );
+
+    assert.throws(
+      () => prepareAssistedSelection(
+        session.path!,
+        [
+          window,
+          {
+            ...window,
+            sessionId: randomUUID(),
+            renderId: 15,
+          },
+        ]
+      ),
+      /P2_EXPLICIT_TITLE_NOT_UNIQUE/
+    );
   });
 });
 
@@ -197,6 +342,52 @@ test("D04 stale or reassigned session is rejected", async () => {
         /P2_SESSION_CHANGED/
       );
     }
+
+    const window = assistedWindow(session);
+
+    const assisted = prepareAssistedSelection(
+      session.path!,
+      [window]
+    );
+
+    for (const override of [
+      { sessionId: randomUUID() },
+
+      { renderId: 99 },
+
+      { status: "closed" },
+
+      { path: session.path },
+
+      {
+        title:
+          "other | 嘉立创EDA(专业版) - V4.1.128",
+      },
+    ]) {
+      assert.throws(
+        () => requireTitleWindow(
+          assisted.window,
+          [{ ...window, ...override }]
+        ),
+        /P2_TITLE_WINDOW_CHANGED/
+      );
+    }
+
+    assert.throws(
+      () => requireTitleWindow(
+        assisted.window,
+        [
+          window,
+          {
+            ...window,
+            sessionId: randomUUID(),
+            renderId: 30,
+            path: session.path,
+          },
+        ]
+      ),
+      /P2_TITLE_WINDOW_AMBIGUOUS/
+    );
   });
 });
 
@@ -207,6 +398,13 @@ test("D05 source drift invalidates consent", async () => {
       [session]
     );
 
+    const window = assistedWindow(session);
+
+    const assisted = prepareAssistedSelection(
+      session.path!,
+      [window]
+    );
+
     writeFileSync(
       checkedRegular(session.path!),
       '{"changed":true}\n'
@@ -215,6 +413,15 @@ test("D05 source drift invalidates consent", async () => {
     assert.throws(
       () => confirmSelection(selection, [session]),
       /P2_SELECTED_PROJECT_CHANGED/
+    );
+
+    assert.throws(
+      () => confirmAssistedSelection(
+        assisted,
+        [window],
+        "YES"
+      ),
+      /P2_ASSISTED_SELECTION_CHANGED/
     );
   });
 });

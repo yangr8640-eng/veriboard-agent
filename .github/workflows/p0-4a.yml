@@ -100,6 +100,21 @@ jobs:
       - name: Check P2 runner syntax
         run: node --check scripts/p2/run.ts
 
+      - name: Check P2 GUI disclosure verifier syntax
+        run: node --check scripts/p2/gui-evidence.ts
+
+      - name: Check P2 GUI evidence tests syntax
+        run: node --check scripts/p2/gui-evidence.test.ts
+
+      - name: Check assisted desktop discovery syntax
+        run: node --check scripts/p2/discovery.ts
+
+      - name: Check assisted desktop connector syntax
+        run: node --check scripts/p2/connect.ts
+
+      - name: Check Studio acceptance verifier syntax
+        run: node --check scripts/p2/studio-check.ts
+
       - name: Verify amended registration
         run: node scripts/p0-4a-amend/run.ts check
 
@@ -129,6 +144,12 @@ jobs:
 
       - name: Check companion public files
         run: node scripts/p2/run.ts privacy
+
+      - name: Verify desktop GUI evidence and historical failure
+        run: node scripts/p2/gui-evidence.ts verify
+
+      - name: Run 12 independent desktop disclosure checks
+        run: node --test --test-reporter=tap --test-concurrency=1 scripts/p2/gui-evidence.test.ts
 
       - name: Run 24 integrated report checks
         run: node --test --test-reporter=tap --test-concurrency=1 scripts/p0-4a-report/offline.test.ts
