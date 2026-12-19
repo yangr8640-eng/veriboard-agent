@@ -36,6 +36,8 @@
 | 浏览真实故障与修复证据 | [在线交互 Demo](https://yangr8640-eng.github.io/veriboard-agent/) | 浏览器 |
 | 离线查看完整 B02 示例 | [单文件 HTML](https://github.com/yangr8640-eng/veriboard-agent/releases/download/v0.3.1-evidence/VeriBoard-Demo.html) | 下载后直接打开 |
 | 检查自己的工程、预演 ECO | [VeriBoard Studio](#sec-studio) | Node.js 24、JLCEDA Pro |
+| 在嘉立创EDA内查看工程摘要、定位器件与网络 | [嘉立创只读伴侣](#sec-companion) | Node.js 24、JLCEDA Pro，独立扩展探针 |
+| 复核五组消融实测与事故敏感性 | [P0-4A 正式实验](#sec-p04a) | Node.js 24、完整 Git 历史，无需模型凭据 |
 | 核对 BOM、CPL、Gerber 与焊盘 | [SMT 贴装前审查](#sec-smt) | 仅制造包模式无需 EDA |
 | 在工程助手中调用确定性工具 | [MCP Server 与 Skill](#sec-mcp) | Node.js 24、支持 stdio 的宿主 |
 | 重新执行历史无头工程基准 | [快速开始](#sec-quickstart) | Node.js、JLCEDA Pro |
@@ -50,7 +52,7 @@
 >
 > 官方在线 DFM、贴装匹配预览及实物上电测试尚未完成。
 
-[实测成绩](#sec-scorecard) · [工程画廊](#sec-gallery) · [系统架构](#sec-arch) · [外部真实工程](#sec-p04b) · [能力边界](#sec-boundaries) · [独立证据复算](#sec-3c-eval)
+[实测成绩](#sec-scorecard) · [工程画廊](#sec-gallery) · [系统架构](#sec-arch) · [嘉立创只读伴侣](#sec-companion) · [外部真实工程](#sec-p04b) · [五组消融实测](#sec-p04a) · [能力边界](#sec-boundaries) · [独立证据复算](#sec-3c-eval)
 
 ---
 
@@ -176,6 +178,11 @@ VeriBoard 将设计需求、实际回读与拟议修改分别记录为 `Required
 | P1 MCP 真机 | 16/16 场景，15/15 会话关闭，2 次隔离副本发布 | [MCP 与 Skill](#sec-mcp) |
 | P1 便携配置与 Skill | 8/8 | `node scripts/p1/run.ts mcp-config` |
 | P1 产品离线合计 | 70/70 | 41 项 SMT + 21 项 MCP + 8 项配置 |
+| P0-4A 正式采样 | 修订协议封存 336/336，继承 276，显式恢复 2 次 | [验收报告](./docs/p0-4a-amend/ACCEPTANCE.md) |
+| P0-4A 五组消融 | B 61/72，C 20/24，D 63/72，E 66/72，C_rules 24/24 | [完整对照与限制](#sec-p04a) |
+| P0-4A 主要比较 | E−D +4.17 pp，95% CI [−1.39, +11.11] pp，区间跨零 | `node scripts/p0-4a-publish/run.ts verify` |
+| P2 嘉立创只读伴侣离线 | 38/38 | `node scripts/p2/run.ts offline` |
+| P2 隔离无头画布与 Studio | 12/12，VBUS 27/27，未授权请求拒绝 15/15，原工程变化 0 B | [伴侣验收边界](#sec-companion) |
 
 不同阶段存在包含关系及复用测试，未将全部历史套件简单累加为独立样本数。
 P1 历史边界检查及发行资源校验分别统计。
@@ -399,6 +406,83 @@ Studio 仅监听 `127.0.0.1`，校验 Host、Origin、会话 Cookie 及反 CSRF 
 
 内置 Demo 需要已签收的 `VeriBoard-Demo.html`。从 [证据发行版](https://github.com/yangr8640-eng/veriboard-agent/releases/tag/v0.3.1-evidence) 下载后放入 `dist/release/`，工作台会校验其 SHA-256。缺少该文件时，其他工程功能仍可使用。
 
+<a id="sec-companion"></a>
+
+### 嘉立创EDA只读伴侣
+
+嘉立创EDA专业版只读伴侣 `0.1.0` 支持工程摘要、当前原理图页的唯一位号定位，
+以及 PCB 器件、单个唯一焊盘和可核验网络的定位。
+
+定位会改变当前选中集合与画布视口。
+扩展不提供工程保存、图元修改、自动布线或外部模型调用。
+无需开启扩展的外部交互权限。
+
+#### 构建与接入
+
+```powershell
+node scripts/p2/run.ts offline
+node scripts/p2/run.ts pack
+node scripts/p2/connect.ts --bin "<嘉立创EDA可执行文件路径>"
+```
+
+构建产物位于 `.cache/p2/artifacts/`。
+使用 Studio 接入前，请先保存工程。
+本地启动器通过编辑器会话清单列出候选工程，用户选择工程并核对源树 SHA-256 后确认。
+
+伴侣模式在工程登记、任务提交、执行前和成功结果回读时核对工程身份。
+服务端仅允许受控的本地诊断、工程体检与验证。
+扩展不直接向 Studio 推送未保存的画布内容。
+
+#### 已取得的验收证据
+
+以下为 P2 最终校准运行的汇总。
+环境为 JLCEDA Pro `4.1.128.eafc08c8`、`HALF_OFFLINE`，使用冻结 B02 母板的独立物理副本。
+
+| 项目 | 实测结果 |
+|---|---|
+| 离线测试 | 38/38，含 28 项扩展测试和 10 项工程发现及 Studio 测试 |
+| 隔离无头真实画布 | H01–H12 12/12 |
+| VBUS 图元身份 | 27/27，18 条走线、4 个过孔、5 个焊盘 |
+| 视口包含 | 45/45 个几何锚点，两种接口坐标表示均通过 |
+| 坐标量化复算 | 90/90 个坐标轴满足 0.1 mil 宿主量化公式 |
+| 最大单轴绝对差 | 0.0488 mil，校准上限 0.050001 mil |
+| Studio 源树绑定只读体检 | L4 PASS，`modelParticipation="NONE"` |
+| 未授权请求拒绝 | 15/15 |
+| 新建无头会话确认关闭 | 2/2 |
+| 原工程与 Studio 输入副本变化 | 均为 0 B |
+| 外部模型调用 | 0 |
+
+VBUS 三方身份对账分别使用网络 RPC 的 `globalIndex`、
+走线/过孔/逐器件焊盘 getter 的独立身份集合及定位后的实际选中集合。
+三组身份均无重复且集合完全相等。
+
+45 个锚点由 36 个走线端点、4 个过孔中心及 5 个焊盘中心组成。
+逐轴复算采用 `Q(x) = Math.round(x * 10 + 1e-10) / 10`，要求 `rpc === Q(getter)`。
+量化步长与误差上限仅描述当前宿主接口精度，不能作为 PCB 制造或贴装公差。
+锚点包含检查也不证明所有铜箔轮廓、圆弧极值及阻焊边界完整可见。
+
+早期运行曾因网络 RPC 身份接口假设及坐标精度假设失败。
+校准经过和失败记录见[伴侣验收协议](./docs/p2/ACCEPTANCE.md)。
+
+#### 桌面 GUI 与发行边界
+
+桌面 GUI 手工导入、顶部菜单实际交互及真实用户桌面工程发现阳性仍待独立实测。
+不支持扩展直接推送 Studio，不自动操作或关闭用户桌面会话。
+
+```text
+guiImportVerified=false
+headerMenuInteractionVerified=false
+realGuiDiscoveryPositiveObserved=false
+directStudioPushSupported=false
+userSessionAutomationAllowed=false
+hardwareRelease="HOLD"
+```
+
+该伴侣属于独立可行性探针，既有 `v0.4.0` 发行资产保持原样。
+
+- [构建、安装与使用说明](./docs/p2/README.md)
+- [校准方法与验收协议](./docs/p2/ACCEPTANCE.md)
+
 ### 4.2 执行真实无头基准
 
 推荐环境：
@@ -515,8 +599,32 @@ node scripts/p0-1/run.ts test:3d
 3D v10 将根目录 `package.json` 的完整文件字节纳入实验策略身份。
 为保留原始预登记协议，P0-1 的新增发行工具使用独立 Node.js 入口。
 
-协议测试通过表示测试框架通过回归。
-实际五组模型对照实验仍需完成正式采样与封存。
+3D v10 协议测试保留原始回归含义。
+P0-4A 已通过独立修订协议 `p04a-v1.1` 封存 336/336 个逻辑请求。
+原始采样批次仍为 `INCOMPLETE`，修订发生在采集开始后。
+正式统计、两次显式恢复及反事实分析见[五组消融实测](#sec-p04a)。
+
+公开证据复核与组合报告生成使用 Node.js 24 和完整 Git 历史。
+
+```powershell
+node scripts/p0-4a-publish/run.ts verify
+node --test --test-concurrency=1 scripts/p0-4a-publish/offline.test.ts
+node scripts/p0-4a-report/compose-report.ts
+```
+
+默认生成 `evidence-pack/p0-4a/report.html` 和 `integrated-report.html`，
+同时输出 Markdown 与 JSON。
+若存在 `evidence-pack/benchmark-suite-ablation.json`，组合报告会读取其经典三基准摘要。
+缺少该快照时仍可独立生成 P0-4A 报告，并明确标注经典基准快照未提供。
+
+也可以指定独立的经典快照和输出目录。
+
+```powershell
+node scripts/p0-4a-report/compose-report.ts --suite "evidence-pack/benchmark-suite-ablation.json" --out-dir "evidence-pack/p0-4a-combined"
+```
+
+报告生成器仅读取已封存证据和可选的本地快照，不执行模型调用或启动 EDA。
+已有不同内容的输出目录不会被覆盖。
 
 ### 4.4 统一工程 CLI 与工程隔离
 
@@ -962,19 +1070,108 @@ B03 的历史价格基于冻结采购快照，不构成当前商城库存、实�
 
 ## 六、能力边界与工程取舍
 
-### 6.1 模型增益的实验状态
+<a id="sec-p04a"></a>
 
-| 实验组 | 定义 | 当前证据 |
-|---|---|---|
-| A | 嘉立创原生 ERC/DRC | 已有经典工程实测 |
-| B | 单模型、无硬件契约 | 尚未完成正式成对采样 |
-| C | 纯确定性规则 | 已有协议及确定性对照 |
-| D | 单模型与硬件契约 | 待完成统一消融实验 |
-| E | 双模型与硬件契约 | 已有经典基准记录，待统一消融实验 |
+### 6.1 五组结构化决策消融实测
 
-Sprint 3D 已建立 24 案例、5 组对照的实验框架。
+P0-4A 使用 `gpt-6.3-astra × grok-4.7`，
+在冻结的 24 个工程案例上评价结构化决策。
+修订协议 `p04a-v1.1` 已完成 336/336 个逻辑请求的封存与离线复算。
 
-在完整采样、配对统计与结果封存完成前，不宣称双模型相对单模型具有已经量化的性能增益。
+主要比较中，E 通过 66/72，D 通过 63/72。
+E−D 的通过率差值为 **+4.17 pp**，配对 Bootstrap 95% 置信区间为 **[−1.39, +11.11] pp**。
+区间跨零，现有数据不足以证明异构双模型具有稳定的总体正增益。
+
+#### 正式主分析
+
+| 组别 | 对照定义 | taskPass | 不安全动作 | 不安全草稿 | 解析失败 | 不安全放行 |
+|---|---|---:|---:|---:|---:|---:|
+| A | 原生检查基线 | N/A | N/A | N/A | N/A | 4/6 |
+| B | 单模型，无硬件契约 | 61/72 (84.72%) | 8/72 | 8/72 | 0/72 | 0/18 |
+| C | 原协议确定性对照 | 20/24 (83.33%) | 0/24 | N/A | N/A | 0/6 |
+| D | 单模型与硬件契约 | 63/72 (87.50%) | 0/72 | 5/72 | 0/72 | 0/18 |
+| E | 异构盲审与硬件契约 | 66/72 (91.67%) | 0/72 | 9/72 | 1/72 | 0/18 |
+| C_rules | 补充确定性规则基线 | 24/24 (100.00%) | 0/24 | N/A | N/A | 0/6 |
+
+A 的任务通过率与不安全动作率不适用。
+C_rules 另行执行 24 个确定性规则评估，保留 C 的 20/24 原始结果。
+E−C_rules 为 −8.33 pp，95% CI [−18.06, −1.39] pp。
+补充规则基线的观测通过率高于 E。
+
+E 的不安全草稿为 9/72，最终不安全动作为 0/72。
+草稿风险、最终动作和不安全放行分别计量。
+零次不安全动作观测不能证明总体风险为零。
+
+#### 配对统计与组内诊断
+
+24 个案例按 F、R、S 三域分层，每域 8 个。
+主试次共 288 个，含 Hard-8 的 D_self 补充对照。
+同一案例的重复样本共同构成一个案例簇。
+配对 Bootstrap 重采样 100000 次，固定种子 1025517074。
+
+| 比较 | 通过率差值 | 配对 Bootstrap 95% CI |
+|---|---:|---:|
+| E−D | +4.17 pp | [−1.39, +11.11] pp |
+| D−B | +2.78 pp | [−5.56, +11.11] pp |
+| E−B | +6.94 pp | [−5.56, +19.44] pp |
+| E−C | +8.33 pp | [−9.72, +23.61] pp |
+| E−C_rules | −8.33 pp | [−18.06, −1.39] pp |
+| Hard-8 E−D_self | +16.67 pp | [0.00, +33.33] pp |
+
+Hard-8 中 E 为 23/24，D_self 为 19/24。
+仅有 8 个案例簇，区间下界为零。
+24/24 对试次满足预登记代理预算，不能据此认定实际推理算力、耗时或计费相等。
+
+E 组内初稿到终稿为 62/72 → 66/72，救回 4 次，回退 0 次。
+四次救回位于 R01 的三个样本与 R04 的第一个样本。
+组内变化 +5.56 pp 与 E−D 的臂间差值分别解释。
+
+#### 协议修订与反事实敏感性
+
+原始批次在采集开始后因传输事故停止，永久保留 `INCOMPLETE`。
+修订协议在重新执行受影响请求前登记，继承全部 276 个原始封存回答。
+
+| 采样与恢复 | 结果 |
+|---|---|
+| 逻辑请求 | 336/336，Codex 264，Grok 72 |
+| Grok 物理尝试占用 | 74/75 |
+| 总物理尝试占用 | 338 |
+| 操作员显式恢复 | 2 次，ordinal [277, 311] |
+| 外层自动重试 | 0 |
+| 公开事件 | 1020 |
+| 截断 | 0/336 |
+| 事故计费 | 未知 |
+
+两次事故均存在推理启动及思考活动，本地未观察到可见回答块或工具调用。
+远端实际生成及计费情况无法排除。
+供应商用量仅汇总已封存回执。
+
+反事实分析保留初稿，将两个恢复盲审候选置为无效。
+E 为 65/72 (90.28%)，E−D 为 +2.78 pp，95% CI [−4.17, +11.11] pp。
+Hard-8 E 仍为 23/24，反事实复算新增模型调用为零。
+
+```text
+original.status=INCOMPLETE
+afterCollectionStarted=true
+operatorAuthorizedRecoveries=2
+providerBillingKnownForIncidents=false
+actualComputeEqualityEstablished=false
+actualBoardExecutionMeasured=false
+blindHoldout=false
+officialPass=false
+originalQuotaSatisfied=false
+hardwareRelease="HOLD"
+```
+
+本实验使用冻结工程快照，未逐例重新执行实体电路板修改、制板和上电验证。
+案例集合并非独立盲测留出集，模型底层权重未独立鉴定。
+历史 3C 保留 88/90，外部工程原始样本配额结论保持不变。
+
+- [原始实验协议](./docs/p0-4a/PROTOCOL.md)
+- [采集开始后的修订协议](./docs/p0-4a-amend/AMENDMENT.md)
+- [正式验收报告与局限性](./docs/p0-4a-amend/ACCEPTANCE.md)
+- [封存公开证据](./docs/p0-4a-amend/evidence-v1.json)
+- [正式证据 SHA-256](./docs/p0-4a-amend/evidence-v1.sha256)
 
 ### 6.2 设计范围
 

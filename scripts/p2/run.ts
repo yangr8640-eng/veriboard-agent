@@ -33,6 +33,10 @@ import {
 } from "../p1/release.ts";
 
 import {
+  verifyReadme,
+} from "../p0-4a-report/readme.ts";
+
+import {
   checkedDirectory,
   checkedRegular,
   sha256,
@@ -48,9 +52,9 @@ const P1 =
 function historicalRelease() {
   const verified = verifyRepository();
 
-  const pinned = [
-    "README.md",
+  verifyReadme();
 
+  const pinned = [
     "package.json",
 
     "docs/releases/v0.4.0.md",
@@ -94,9 +98,20 @@ function historicalRelease() {
     "fbb9deb1263f22d4a3154c0c8631db809634e274377293226babcf385dcb9103"
   );
 
+  const readmeSha256 = sha256(
+    readFileSync(
+      checkedRegular(join(ROOT, "README.md"))
+    )
+  );
+
   return {
     tag: verified.tag,
+
     pinnedFiles: pinned.length,
+
+    readmeDisclosureVerified: true,
+
+    readmeSha256,
   };
 }
 

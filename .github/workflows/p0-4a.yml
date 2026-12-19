@@ -22,7 +22,7 @@ jobs:
 
     runs-on: ${{ matrix.os }}
 
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     strategy:
       fail-fast: false
@@ -50,6 +50,16 @@ jobs:
 
       VB_P04A_AMEND_EVIDENCE_SHA256: "0c11cadf27943042bd268283ae34c35a4489498e85cbef640e44cd27493f624b"
 
+      VB_P04B_PROTOCOL_COMMIT: "75e8dc2ee49f7e59df6c886ceb6101460633520a"
+
+      VB_P04B_REGISTRATION_SHA256: "152127bb993111dde3fe98ab18cf35b2b2015fdbf158f9a930d20d25d484bcaa"
+
+      VB_P04B_EVIDENCE_COMMIT: "23a63982666291020c8fdef5064373b2a4b44ff6"
+
+      VB_P04B_HISTORICAL_RUNNER_SHA256: "63516b9ada0d700fc6d6c8f6fd8759144e87e4b7a85ac060b5d2d7ca1632f488"
+
+      VB_P04B_EVIDENCE_SHA256: "7d7a02dfe80655f634bbaac0c5e358c7e4635bc5cf772fdb772f0f184bdb949a"
+
     steps:
       - name: Checkout complete Git history
         uses: actions/checkout@v6
@@ -75,6 +85,21 @@ jobs:
       - name: Check publication test syntax
         run: node --check scripts/p0-4a-publish/offline.test.ts
 
+      - name: Check README verifier syntax
+        run: node --check scripts/p0-4a-report/readme.ts
+
+      - name: Check integrated report generator syntax
+        run: node --check scripts/p0-4a-report/compose-report.ts
+
+      - name: Check integrated report test syntax
+        run: node --check scripts/p0-4a-report/offline.test.ts
+
+      - name: Check D3 gates syntax
+        run: node --check scripts/p0-4a-report/run.ts
+
+      - name: Check P2 runner syntax
+        run: node --check scripts/p2/run.ts
+
       - name: Verify amended registration
         run: node scripts/p0-4a-amend/run.ts check
 
@@ -89,6 +114,33 @@ jobs:
 
       - name: Verify successor boundaries
         run: node --test --test-reporter=tap --test-concurrency=1 scripts/p1/boundary.test.ts
+
+      - name: Verify historical release documentation and assets
+        run: node scripts/p1/run.ts release
+
+      - name: Verify README disclosures and navigation
+        run: node scripts/p0-4a-report/readme.ts verify
+
+      - name: Verify companion historical boundaries
+        run: node scripts/p2/run.ts freeze
+
+      - name: Run 38 companion offline checks
+        run: node scripts/p2/run.ts offline
+
+      - name: Check companion public files
+        run: node scripts/p2/run.ts privacy
+
+      - name: Run 24 integrated report checks
+        run: node --test --test-reporter=tap --test-concurrency=1 scripts/p0-4a-report/offline.test.ts
+
+      - name: Verify D3 evidence and documentation boundaries
+        run: node scripts/p0-4a-report/run.ts verify
+
+      - name: Generate offline standalone evidence report
+        run: node scripts/p0-4a-report/compose-report.ts --no-suite --out-dir evidence-pack/p0-4a-ci
+
+      - name: Independently compare generated report bytes
+        run: node scripts/p0-4a-report/run.ts artifacts --no-suite --out-dir evidence-pack/p0-4a-ci
 
       - name: Recheck historical frozen boundaries
         run: node scripts/p0-3/run.ts freeze
