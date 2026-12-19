@@ -1,0 +1,100 @@
+name: VeriBoard P0-4A Formal Ablation Evidence
+
+on:
+  push:
+    branches:
+      - main
+
+  pull_request:
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: p0-4a-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline:
+    name: P0-4A public replay (${{ matrix.os }})
+
+    runs-on: ${{ matrix.os }}
+
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+
+    env:
+      CI: "true"
+
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: "false"
+
+      GIT_TERMINAL_PROMPT: "0"
+      GIT_OPTIONAL_LOCKS: "0"
+
+      VB3D_REGISTRY_SHA256: "de9d5cfc7d40b088b96d11c66f5b0be6e4e10c79b20ba0826dd24e14cdaf5793"
+
+      VB_P04A_AMEND_PROTOCOL_SHA: "0866ef6340a5059f5fb93568ee9719f9d1e55629"
+
+      VB_P04A_AMEND_REGISTRATION_SHA256: "1c5023cc7c5db5c7a5637f803df7d9562fb3e7088ec6ec0a53fe91a33585ddbf"
+
+      VB_P04A_AMEND_EVIDENCE_SHA256: "0c11cadf27943042bd268283ae34c35a4489498e85cbef640e44cd27493f624b"
+
+    steps:
+      - name: Checkout complete Git history
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Show runtime
+        run: node --version
+
+      - name: Verify historical frozen boundaries
+        run: node scripts/p0-3/run.ts freeze
+
+      - name: Check publication verifier syntax
+        run: node --check scripts/p0-4a-publish/run.ts
+
+      - name: Check publication test syntax
+        run: node --check scripts/p0-4a-publish/offline.test.ts
+
+      - name: Verify amended registration
+        run: node scripts/p0-4a-amend/run.ts check
+
+      - name: Verify amended protocol commit
+        run: node scripts/p0-4a-amend/run.ts committed
+
+      - name: Replay sealed public evidence and validate acceptance
+        run: node scripts/p0-4a-publish/run.ts verify
+
+      - name: Run 20 public evidence checks
+        run: node --test --test-reporter=tap --test-concurrency=1 scripts/p0-4a-publish/offline.test.ts
+
+      - name: Verify successor boundaries
+        run: node --test --test-reporter=tap --test-concurrency=1 scripts/p1/boundary.test.ts
+
+      - name: Recheck historical frozen boundaries
+        run: node scripts/p0-3/run.ts freeze
+
+      - name: Ensure tracked workspace remains clean
+        run: git diff --exit-code -- .
+
+      - name: Ensure Git index remains clean
+        run: git diff --cached --exit-code -- .
