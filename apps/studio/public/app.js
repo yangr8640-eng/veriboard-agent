@@ -155,7 +155,28 @@
       "原生 DRC 或飞线存在非零结果，已保留 SMT 专项报告。",
 
     SMT_FULL_PHYSICAL_MODEL_UNAVAILABLE:
-      "工程未取得完整物理回读资格，未生成三方对账结论。"
+      "工程未取得完整物理回读资格，未生成三方对账结论。",
+
+    STUDIO_COMPANION_READ_ONLY:
+      "嘉立创伴侣只读会话禁止修复、迁移、建板、SMT 审查和外部模型调用。",
+
+    STUDIO_COMPANION_SCOPE_REJECTED:
+      "请求工程不属于当前嘉立创伴侣绑定工程。",
+
+    STUDIO_COMPANION_PROJECT_CHANGED:
+      "绑定的源工程已发生变化，当前只读快照已失效；请先在嘉立创EDA保存并重新启动伴侣重新确认工程路径与 SHA-256 摘要",
+
+    STUDIO_COMPANION_RESULT_CHANGED:
+      "绑定的源工程已发生变化，当前只读快照已失效；请先在嘉立创EDA保存并重新启动伴侣重新确认工程路径与 SHA-256 摘要",
+
+    STUDIO_PROJECT_IDENTITY_CHANGED:
+      "绑定的源工程已发生变化，当前只读快照已失效；请先在嘉立创EDA保存并重新启动伴侣重新确认工程路径与 SHA-256 摘要",
+
+    STUDIO_PROJECT_UNAVAILABLE:
+      "绑定的源工程已发生变化，当前只读快照已失效；请先在嘉立创EDA保存并重新启动伴侣重新确认工程路径与 SHA-256 摘要",
+
+    STUDIO_COMPANION_RESULT_UNVERIFIED:
+      "只读结果未能证明仍对应绑定源工程，当前快照已锁定。"
   };
 
   const SPEC_EXAMPLE =
@@ -176,6 +197,42 @@
     custom: "自定义兼容网关"
   };
 
+  const COMPANION_READ_ONLY_TEXT =
+    "🔒 嘉立创伴侣 · 只读检查（当前工程已绑定源文件快照；允许工程体检与证据查看，禁止修复、迁移及外部模型调用）";
+
+  const COMPANION_DRIFT_TEXT =
+    "绑定的源工程已发生变化，当前只读快照已失效；请先在嘉立创EDA保存并重新启动伴侣重新确认工程路径与 SHA-256 摘要";
+
+  const COMPANION_FORBIDDEN_PAGES = new Set([
+    "repair",
+    "migrate",
+    "create",
+    "smt"
+  ]);
+
+  const COMPANION_FORBIDDEN_RUN_IDS = new Set([
+    "register-project",
+    "sample-b02",
+    "sample-b03",
+    "audit-single",
+    "audit-dual",
+    "repair-preview",
+    "migrate-preview",
+    "create-preview",
+    "smt-submit",
+    "envelope-defaults",
+    "stockout-ldo"
+  ]);
+
+  const COMPANION_DRIFT_CODES = new Set([
+    "STUDIO_PROJECT_CHANGED",
+    "STUDIO_COMPANION_PROJECT_CHANGED",
+    "STUDIO_COMPANION_RESULT_CHANGED",
+    "STUDIO_PROJECT_IDENTITY_CHANGED",
+    "STUDIO_PROJECT_UNAVAILABLE",
+    "STUDIO_COMPANION_RESULT_UNVERIFIED"
+  ]);
+
   let csrf = "";
 
   let currentPage = "home";
@@ -193,6 +250,10 @@
     doctor: null,
     busy: false
   };
+
+  let companionAlertCode = "";
+
+  let statePollInFlight = false;
 
   let stateVersion = 0;
 
@@ -250,10 +311,284 @@
     return Array.isArray(value) ? value : [];
   }
 
+  function companionState() {
+    const value = state?.companion;
+
+    if (
+      !value ||
+      value.mode !== "SAVED_PROJECT_READ_ONLY" ||
+      value.mutationAllowed !== false ||
+      value.externalModelCallsAllowed !== false ||
+      value.userSessionInvocationAllowed !== false
+    ) {
+      return null;
+    }
+
+    return value;
+  }
+
+  function isCompanionSession() {
+    return companionState() !== null;
+  }
+
+  function companionEffectiveSnapshotState() {
+    const companion = companionState();
+
+    if (!companion) {
+      return "CONFIRMED";
+    }
+
+    const authoritative =
+      companion.snapshotState;
+
+    if (
+      authoritative === "CHANGED" ||
+      authoritative === "IDENTITY_CHANGED" ||
+      authoritative === "UNAVAILABLE"
+    ) {
+      return authoritative;
+    }
+
+    if (companionAlertCode) {
+      if (
+        companionAlertCode ===
+          "STUDIO_PROJECT_IDENTITY_CHANGED"
+      ) {
+        return "IDENTITY_CHANGED";
+      }
+
+      if (
+        companionAlertCode ===
+          "STUDIO_PROJECT_UNAVAILABLE"
+      ) {
+        return "UNAVAILABLE";
+      }
+
+      return "CHANGED";
+    }
+
+    return authoritative ||
+      "CONFIRMED";
+  }
+
+  function companionSnapshotConfirmed() {
+    return (
+      !isCompanionSession() ||
+      companionEffectiveSnapshotState() ===
+        "CONFIRMED"
+    );
+  }
+
+  function companionSnapshotBlocked() {
+    return (
+      isCompanionSession() &&
+      !companionSnapshotConfirmed()
+    );
+  }
+
+  function shortHash(value) {
+    if (
+      typeof value !== "string" ||
+      !/^[a-f0-9]{64}$/i.test(value)
+    ) {
+      return "未提供";
+    }
+
+    return value.slice(0, 12) +
+      "…" +
+      value.slice(-8);
+  }
+
+  function renderCompanion() {
+    const bar = $("companion-bar");
+
+    if (!bar) return;
+
+    const companion = companionState();
+
+    if (!companion) {
+      bar.hidden = true;
+      bar.removeAttribute("data-snapshot-state");
+      return;
+    }
+
+    const effective =
+      companionEffectiveSnapshotState();
+
+    const confirmed =
+      effective === "CONFIRMED";
+
+    const active = project();
+
+    const currentTree =
+      companionAlertCode &&
+      companion.snapshotState === "CONFIRMED"
+        ? null
+        : companion.currentTreeSha256;
+
+    $("companion-message").textContent =
+      COMPANION_READ_ONLY_TEXT;
+
+    $("companion-project-name").textContent =
+      companion.projectName ||
+      active?.name ||
+      "已绑定工程";
+
+    const bound = $("companion-bound-sha");
+
+    bound.textContent =
+      shortHash(companion.treeSha256);
+
+    bound.title =
+      companion.treeSha256 ||
+      "未提供完整绑定 SHA-256";
+
+    const current = $("companion-current-sha");
+
+    current.textContent =
+      currentTree
+        ? shortHash(currentTree)
+        : confirmed
+          ? shortHash(companion.treeSha256)
+          : "不可读取";
+
+    current.title =
+      currentTree ||
+      (
+        confirmed
+          ? companion.treeSha256 || ""
+          : "当前摘要不可读取"
+      );
+
+    $("companion-checked-at").textContent =
+      companion.checkedAtIso
+        ? "最近核对 " +
+          timestamp(companion.checkedAtIso)
+        : "尚未核对";
+
+    const status = $("companion-snapshot-state");
+
+    status.textContent =
+      confirmed
+        ? "快照已核对"
+        : effective === "CHANGED"
+          ? "源树已漂移"
+          : effective === "IDENTITY_CHANGED"
+            ? "工程身份已变化"
+            : "工程不可用";
+
+    status.className =
+      "badge " +
+      (confirmed ? "good" : "bad");
+
+    bar.hidden = false;
+
+    bar.dataset.snapshotState =
+      effective;
+
+    bar.classList.remove(
+      "companion-alert"
+    );
+
+    bar.classList.toggle(
+      "companion-drifted",
+      !confirmed
+    );
+
+    const alert = $("companion-drift-message");
+
+    alert.hidden = confirmed;
+
+    alert.textContent =
+      confirmed
+        ? ""
+        : COMPANION_DRIFT_TEXT;
+  }
+
+  function markCompanionDrift(code) {
+    if (
+      !isCompanionSession() ||
+      !COMPANION_DRIFT_CODES.has(code)
+    ) {
+      return;
+    }
+
+    companionAlertCode = code;
+
+    renderCompanion();
+
+    syncControls();
+  }
+
+  function assertCompanionRequest(
+    path,
+    method,
+    body
+  ) {
+    const companion = companionState();
+
+    if (!companion || method === "GET") {
+      return;
+    }
+
+    const blockedCode =
+      companionSnapshotBlocked()
+        ? "STUDIO_COMPANION_PROJECT_CHANGED"
+        : "STUDIO_COMPANION_READ_ONLY";
+
+    if (
+      method !== "POST" ||
+      path !== "/api/jobs"
+    ) {
+      throw new Error(blockedCode);
+    }
+
+    const command =
+      body &&
+      typeof body === "object"
+        ? body.command
+        : undefined;
+
+    if (command === "doctor") {
+      return;
+    }
+
+    if (companionSnapshotBlocked()) {
+      throw new Error(
+        "STUDIO_COMPANION_PROJECT_CHANGED"
+      );
+    }
+
+    if (
+      command === "verify" &&
+      body.projectId === companion.projectId
+    ) {
+      return;
+    }
+
+    if (
+      command === "audit" &&
+      body.projectId === companion.projectId &&
+      body.mode === "off" &&
+      body.reportJobId === undefined
+    ) {
+      return;
+    }
+
+    throw new Error(blockedCode);
+  }
+
   function errorText(error) {
     const code = error instanceof Error
       ? error.message
       : String(error);
+
+    if (
+      isCompanionSession() &&
+      COMPANION_DRIFT_CODES.has(code)
+    ) {
+      return COMPANION_DRIFT_TEXT;
+    }
 
     return ERRORS[code] ||
       (
@@ -539,10 +874,16 @@
       : "未提供";
   }
 
-  function invalidateSession() {
+  function invalidateSession(
+    title = "安全会话已失效",
+    message =
+      "请使用新启动的 Studio 一次性引导链接重新进入。"
+  ) {
     sessionValid = false;
 
     csrf = "";
+
+    companionAlertCode = "";
 
     try {
       sessionStorage.removeItem(CSRF_NAME);
@@ -554,13 +895,15 @@
 
     $("studio").hidden = true;
 
+    $("companion-bar").hidden = true;
+
     $("session").hidden = false;
 
     $("session").querySelector("h1").textContent =
-      "安全会话已失效";
+      title;
 
     $("session-message").textContent =
-      "请使用新启动的 Studio 一次性引导链接重新进入。";
+      message;
   }
 
   async function api(
@@ -572,6 +915,12 @@
     if (!sessionValid) {
       throw new Error("STUDIO_SESSION_REQUIRED");
     }
+
+    assertCompanionRequest(
+      path,
+      method,
+      body
+    );
 
     const init = {
       method,
@@ -626,9 +975,12 @@
     const data = await response.json();
 
     if (!response.ok) {
-      throw new Error(
-        data.error || "STUDIO_REQUEST_FAILED"
-      );
+      const code =
+        data.error || "STUDIO_REQUEST_FAILED";
+
+      markCompanionDrift(code);
+
+      throw new Error(code);
     }
 
     return data;
@@ -637,14 +989,47 @@
   function syncControls() {
     const busy = localBusy || state.busy;
 
+    const companion = isCompanionSession();
+
+    const snapshotBlocked =
+      companionSnapshotBlocked();
+
+    const snapshotControlIds = [
+      "audit-local",
+      "verify-local"
+    ];
+
+    for (const id of snapshotControlIds) {
+      const node = $(id);
+
+      node.dataset.companionBlocked =
+        snapshotBlocked ? "1" : "0";
+    }
+
     for (const node of all("[data-run]")) {
       const expired = node.dataset.expires &&
         Date.now() >= Number(node.dataset.expires);
+
+      const companionBlocked =
+        companion &&
+        COMPANION_FORBIDDEN_RUN_IDS.has(
+          node.id
+        );
+
+      if (
+        !snapshotControlIds.includes(
+          node.id
+        )
+      ) {
+        node.dataset.companionBlocked =
+          companionBlocked ? "1" : "0";
+      }
 
       node.disabled =
         !sessionValid ||
         busy ||
         node.dataset.blocked === "1" ||
+        node.dataset.companionBlocked === "1" ||
         (
           node.hasAttribute("data-project") &&
           !project()
@@ -652,15 +1037,65 @@
         Boolean(expired);
     }
 
+    for (const item of all(
+      "#navigation [data-go]"
+    )) {
+      const forbidden =
+        companion &&
+        COMPANION_FORBIDDEN_PAGES.has(
+          item.dataset.go
+        );
+
+      item.disabled = forbidden;
+
+      if (forbidden) {
+        item.title =
+          "嘉立创伴侣只读模式已禁用此操作";
+      } else {
+        item.removeAttribute("title");
+      }
+    }
+
+    for (const id of [
+      "task-repair",
+      "task-migrate",
+      "task-create",
+      "task-smt"
+    ]) {
+      const node = $(id);
+
+      if (!node) continue;
+
+      node.disabled = companion;
+
+      if (companion) {
+        node.title =
+          "嘉立创伴侣只读模式已禁用此操作";
+      } else {
+        node.removeAttribute("title");
+      }
+    }
+
     $("active-project").disabled =
-      busy || !state.projects.length;
+      busy ||
+      !state.projects.length ||
+      companion;
+
+    $("project-path").disabled =
+      companion;
 
     $("migration-fields").disabled =
-      busy || !project();
+      busy ||
+      !project() ||
+      companion;
 
-    $("create-fields").disabled = busy;
+    $("create-fields").disabled =
+      busy ||
+      companion;
 
-    $("smt-fields").disabled = busy;
+    $("smt-fields").disabled =
+      busy ||
+      companion;
 
     const smtProjectRequired =
       $("smt-mode").value !== "pack";
@@ -668,28 +1103,54 @@
     $("smt-submit").disabled =
       !sessionValid ||
       busy ||
+      companion ||
       (smtProjectRequired && !project());
 
-    for (const box of all(".operation input[type=checkbox]")) {
+    $("models-clear").disabled =
+      busy ||
+      companion;
+
+    for (const box of all(
+      ".operation input[type=checkbox]"
+    )) {
       box.disabled =
         busy ||
+        companion ||
         box.dataset.permanentDisabled === "1";
     }
 
-    for (const control of all("[data-selection-control]")) {
-      control.disabled = busy;
+    for (const control of all(
+      "[data-selection-control]"
+    )) {
+      control.disabled =
+        busy ||
+        companion;
     }
 
     for (const controls of modelPanels.values()) {
-      controls.provider.disabled = busy;
+      controls.provider.disabled =
+        busy || companion;
 
-      controls.endpoint.disabled = busy;
+      controls.endpoint.disabled =
+        busy || companion;
 
-      controls.model.disabled = busy;
+      controls.model.disabled =
+        busy || companion;
 
-      controls.key.disabled = busy;
+      controls.key.disabled =
+        busy || companion;
 
-      controls.loopback.disabled = busy;
+      controls.loopback.disabled =
+        busy || companion;
+
+      controls.save.disabled =
+        busy || companion;
+
+      controls.test.disabled =
+        busy || companion;
+
+      controls.clear.disabled =
+        busy || companion;
     }
 
     $("queue-indicator").classList.toggle(
@@ -740,7 +1201,21 @@
   }
 
   function go(page) {
-    if (!Object.hasOwn(PAGES, page)) return;
+    if (!Object.hasOwn(PAGES, page)) {
+      return;
+    }
+
+    if (
+      isCompanionSession() &&
+      COMPANION_FORBIDDEN_PAGES.has(page)
+    ) {
+      notice(
+        "嘉立创伴侣只读模式已禁用修复、迁移、建板和 SMT 审查。",
+        "warn"
+      );
+
+      return;
+    }
 
     if (currentPage === "system" && page !== "system") {
       clearPasswordInputs();
@@ -787,7 +1262,23 @@
     });
   }
 
-  function selectProject(id) {
+  function selectProject(
+    id,
+    internal = false
+  ) {
+    if (
+      !internal &&
+      isCompanionSession() &&
+      id !== companionState()?.projectId
+    ) {
+      notice(
+        "嘉立创伴侣会话只能查看当前绑定工程。",
+        "warn"
+      );
+
+      return;
+    }
+
     if (id === activeId) {
       renderProjects();
 
@@ -827,6 +1318,19 @@
   }
 
   function renderProjects() {
+    const companion = companionState();
+
+    if (
+      companion?.projectId &&
+      state.projects.some(
+        item =>
+          item.projectId ===
+          companion.projectId
+      )
+    ) {
+      activeId = companion.projectId;
+    }
+
     const select = $("active-project");
 
     select.replaceChildren();
@@ -909,9 +1413,12 @@
         true
       );
 
-      activate.dataset.blocked = selected
-        ? "1"
-        : "0";
+      activate.dataset.blocked =
+        isCompanionSession()
+          ? "1"
+          : selected
+            ? "1"
+            : "0";
 
       const remove = button(
         "解除登记",
@@ -944,6 +1451,11 @@
         true
       );
 
+      remove.dataset.blocked =
+        isCompanionSession()
+          ? "1"
+          : "0";
+
       item.append(
         group(
           "project-head",
@@ -953,7 +1465,13 @@
           labels
         ),
 
-        el("p", p.manifestPath, "mono"),
+        el(
+          "p",
+          isCompanionSession()
+            ? "源路径由伴侣启动器绑定，前端不重新选择。"
+            : p.manifestPath,
+          "mono"
+        ),
 
         hashLine("Tree SHA-256", p.treeSha256),
 
@@ -980,7 +1498,13 @@
         context.append(
           el("strong", active.name),
 
-          el("p", active.manifestPath, "mono")
+          el(
+            "p",
+            isCompanionSession()
+              ? "源路径由伴侣启动器绑定，前端不重新选择。"
+              : active.manifestPath,
+            "mono"
+          )
         );
       } else {
         context.append(
@@ -1005,6 +1529,12 @@
   }
 
   async function registerPath(path, destination = "home") {
+    if (isCompanionSession()) {
+      throw new Error(
+        "STUDIO_COMPANION_READ_ONLY"
+      );
+    }
+
     return exclusive(
       "正在校验工程目录与文件身份…",
 
@@ -1033,6 +1563,12 @@
   }
 
   async function sample(name) {
+    if (isCompanionSession()) {
+      throw new Error(
+        "STUDIO_COMPANION_READ_ONLY"
+      );
+    }
+
     return exclusive(
       "正在克隆独立示例工程…",
 
@@ -1201,15 +1737,46 @@
 
     const latest = await api("/api/state");
 
-    if (version !== stateVersion) return;
+    if (version !== stateVersion) {
+      return;
+    }
 
-    const previousRevision = state.models?.revision;
+    const previousRevision =
+      state.models?.revision;
 
-    const previousTree = project()?.treeSha256;
+    const previousTree =
+      project()?.treeSha256;
 
     state = latest;
 
-    const desired = preferredId || activeId;
+    const latestSnapshotState =
+      latest.companion?.snapshotState;
+
+    const knownSnapshotState = [
+      "CONFIRMED",
+      "CHANGED",
+      "IDENTITY_CHANGED",
+      "UNAVAILABLE"
+    ];
+
+    if (
+      !isCompanionSession() ||
+      knownSnapshotState.includes(
+        latestSnapshotState
+      )
+    ) {
+      companionAlertCode = "";
+    }
+
+    renderCompanion();
+
+    const companion =
+      companionState();
+
+    const desired =
+      companion?.projectId ||
+      preferredId ||
+      activeId;
 
     const next = state.projects.some(
       p => p.projectId === desired
@@ -1228,7 +1795,7 @@
     ) {
       activeId = "__refresh__";
 
-      selectProject(next);
+      selectProject(next, true);
     }
 
     if (
@@ -1280,6 +1847,12 @@
             typeof body === "function"
               ? await body()
               : body;
+
+          assertCompanionRequest(
+            path,
+            "POST",
+            requestBody
+          );
 
           job = await api(
             path,
@@ -3309,6 +3882,10 @@
   }
 
   function eligibleAudit(job, p) {
+    if (isCompanionSession()) {
+      return false;
+    }
+
     return Boolean(
       p &&
 
@@ -3355,18 +3932,30 @@
 
     const item = latestAuditSource(p);
 
-    const eligible = eligibleAudit(
-      item,
+    const companion = isCompanionSession();
 
-      p
-    );
+    const snapshotReady =
+      companionSnapshotConfirmed();
+
+    const eligible =
+      !companion &&
+      eligibleAudit(item, p);
 
     const source = $("audit-source");
 
     let message;
+
     let reviewState;
 
-    if (!p) {
+    if (companion) {
+      message = snapshotReady
+        ? "嘉立创伴侣模式已禁用外部模型辅助审查。"
+        : COMPANION_DRIFT_TEXT;
+
+      reviewState = snapshotReady
+        ? "COMPANION_READ_ONLY"
+        : "COMPANION_DRIFT";
+    } else if (!p) {
       message = "请先登记并激活本地工程。";
 
       reviewState = "EMPTY";
@@ -3385,13 +3974,11 @@
     ) {
       message =
         "本次仅取得只读诊断证据，缺少完整引脚、" +
-
         "焊盘、连接关系或工程契约，外部模型审查已禁用。";
 
       reviewState = "DIAGNOSTIC";
     } else if (
       item.originalTreeSha256 &&
-
       item.originalTreeSha256 !==
         p.treeSha256
     ) {
@@ -3407,7 +3994,6 @@
     } else {
       message =
         "可用本地体检任务 " + item.jobId +
-
         "。外发前仍需核对正文并单独批准。";
 
       reviewState = "AVAILABLE";
@@ -3420,7 +4006,6 @@
 
     for (const id of [
       "audit-single",
-
       "audit-dual"
     ]) {
       $(id).dataset.blocked =
@@ -3438,10 +4023,8 @@
           job =>
             job.jobId ===
               priorPreview.dataset.approvalJob &&
-
             job.projectId ===
               p?.projectId &&
-
             job.confirmation === "EXTERNAL"
         );
 
@@ -3868,6 +4451,12 @@
   }
 
   function auditReview(mode) {
+    if (isCompanionSession()) {
+      throw new Error(
+        "STUDIO_COMPANION_READ_ONLY"
+      );
+    }
+
     const p = requireProject();
 
     const source = latestAuditSource(p);
@@ -4778,6 +5367,12 @@
   }
 
   function previewRepair() {
+    if (isCompanionSession()) {
+      throw new Error(
+        "STUDIO_COMPANION_READ_ONLY"
+      );
+    }
+
     const p = requireProject();
 
     $("repair-result").replaceChildren();
@@ -4931,6 +5526,12 @@
   }
 
   function previewMigration() {
+    if (isCompanionSession()) {
+      throw new Error(
+        "STUDIO_COMPANION_READ_ONLY"
+      );
+    }
+
     const p = requireProject();
 
     if (!$("migration-form").reportValidity()) return;
@@ -5418,6 +6019,12 @@
   }
 
   function previewCreate() {
+    if (isCompanionSession()) {
+      throw new Error(
+        "STUDIO_COMPANION_READ_ONLY"
+      );
+    }
+
     if (!$("create-form").reportValidity()) return;
 
     const spec = $("spec").value.trim();
@@ -5729,22 +6336,16 @@
 
     modelPanels.set(
       slot,
-
       {
         provider,
-
         endpoint,
-
         model,
-
         key,
-
         loopback,
-
         status,
-
+        save,
         test,
-
+        clear,
         testResult
       }
     );
@@ -5753,12 +6354,41 @@
   function renderModels() {
     const summary = [];
 
+    const companion = isCompanionSession();
+
     for (const slot of ["A", "B"]) {
       const controls = modelPanels.get(slot);
 
-      const configured = state.models[slot];
-
       controls.status.replaceChildren();
+
+      if (companion) {
+        summary.push(
+          `${slot} · 伴侣模式禁用`
+        );
+
+        controls.status.append(
+          badge(
+            "伴侣模式禁用",
+            "warn"
+          ),
+
+          el(
+            "p",
+            "外部模型配置、连接测试和外发审查均已禁用。",
+            "help"
+          )
+        );
+
+        controls.test.dataset.blocked = "1";
+
+        controls.save.dataset.blocked = "1";
+
+        controls.clear.dataset.blocked = "1";
+
+        continue;
+      }
+
+      const configured = state.models[slot];
 
       if (!configured) {
         summary.push(`${slot} · 未配置`);
@@ -5768,6 +6398,10 @@
         );
 
         controls.test.dataset.blocked = "1";
+
+        controls.save.dataset.blocked = "0";
+
+        controls.clear.dataset.blocked = "0";
 
         continue;
       }
@@ -5789,7 +6423,9 @@
               ? "内存密钥已设置"
               : "未设置密钥",
 
-            configured.hasKey ? "good" : "neutral"
+            configured.hasKey
+              ? "good"
+              : "neutral"
           ),
 
           configured.loopback
@@ -5799,26 +6435,33 @@
 
         el(
           "p",
-
           identity.requestedModel,
-
           "mono"
         ),
 
         el(
           "p",
-
           identity.endpointOrigin,
-
           "mono"
         )
       );
 
       controls.test.dataset.blocked = "0";
+
+      controls.save.dataset.blocked = "0";
+
+      controls.clear.dataset.blocked = "0";
     }
 
     $("model-shortcut").textContent =
-      summary.join(" / ");
+      companion
+        ? "嘉立创伴侣 · 外部模型已禁用"
+        : summary.join(" / ");
+
+    $("model-shortcut").title =
+      companion
+        ? "伴侣模式禁止外部模型调用"
+        : "";
 
     syncControls();
   }
@@ -6996,6 +7639,12 @@
   }
 
   function submitSmt() {
+    if (isCompanionSession()) {
+      throw new Error(
+        "STUDIO_COMPANION_READ_ONLY"
+      );
+    }
+
     if (!$("smt-form").reportValidity()) {
       return;
     }
@@ -7311,12 +7960,29 @@
 
       syncControls();
 
-      if (
-        state.busy &&
+      const shouldPoll =
+        (
+          state.busy ||
+          isCompanionSession()
+        ) &&
         !localBusy &&
-        document.visibilityState === "visible"
+        document.visibilityState === "visible";
+
+      if (
+        shouldPoll &&
+        !statePollInFlight
       ) {
-        invoke(() => refresh());
+        statePollInFlight = true;
+
+        invoke(
+          async () => {
+            try {
+              await refresh();
+            } finally {
+              statePollInFlight = false;
+            }
+          }
+        );
       }
     }, 2000);
   }
@@ -7354,7 +8020,18 @@
       }
 
       if (!response.ok) {
-        throw new Error("STUDIO_BOOTSTRAP_FAILED");
+        let data = {};
+
+        try {
+          data = await response.json();
+        } catch {
+          // 保留统一启动错误。
+        }
+
+        throw new Error(
+          data.error ||
+          "STUDIO_BOOTSTRAP_FAILED"
+        );
       }
 
       const data = await response.json();
@@ -7414,7 +8091,23 @@
     }
   }
 
-  initialize().catch(() => {
+  initialize().catch(error => {
+    const code = error instanceof Error
+      ? error.message
+      : String(error);
+
+    if (
+      code ===
+      "STUDIO_COMPANION_PROJECT_CHANGED"
+    ) {
+      invalidateSession(
+        "伴侣源工程需要重新确认",
+        COMPANION_DRIFT_TEXT
+      );
+
+      return;
+    }
+
     invalidateSession();
   });
 })();

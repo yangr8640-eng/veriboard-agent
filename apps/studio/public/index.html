@@ -107,6 +107,57 @@
         </button>
       </header>
 
+      <section id="companion-bar"
+               class="companion-bar"
+               role="status"
+               aria-live="polite"
+               hidden
+               data-snapshot-state="CONFIRMED">
+        <div class="companion-heading">
+          <strong id="companion-message">
+            🔒 嘉立创伴侣 · 只读检查（当前工程已绑定源文件快照；允许工程体检与证据查看，禁止修复、迁移及外部模型调用）
+          </strong>
+          <span id="companion-snapshot-state"
+                class="badge good">
+            快照已核对
+          </span>
+        </div>
+
+        <div class="companion-meta">
+          <span>
+            绑定工程
+            <strong id="companion-project-name">
+              已绑定工程
+            </strong>
+          </span>
+
+          <span>
+            绑定快照
+            <code id="companion-bound-sha"
+                  title="完整绑定 SHA-256">
+              未提供
+            </code>
+          </span>
+
+          <span>
+            当前核对
+            <code id="companion-current-sha"
+                  title="最近一次实时核对摘要">
+              未提供
+            </code>
+          </span>
+
+          <span id="companion-checked-at">
+            尚未核对
+          </span>
+        </div>
+
+        <div id="companion-drift-message"
+             class="companion-alert"
+             role="alert"
+             hidden></div>
+      </section>
+
       <main id="main" tabindex="-1">
         <div class="page-heading">
           <div>

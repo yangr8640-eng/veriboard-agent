@@ -63,9 +63,26 @@ export interface RegisteredProject {
   registeredAtIso: string;
 }
 
+export type ProjectSnapshotState =
+  | "CONFIRMED"
+  | "CHANGED"
+  | "IDENTITY_CHANGED"
+  | "UNAVAILABLE";
+
+export interface ProjectSnapshotProbe {
+  snapshotState: ProjectSnapshotState;
+
+  currentTreeSha256: string | null;
+}
+
 interface InternalProject extends RegisteredProject {
   directoryDev: bigint;
+
   directoryIno: bigint;
+
+  manifestDev: bigint;
+
+  manifestIno: bigint;
 }
 
 const SAMPLE_DIRECTORIES = Object.freeze({
@@ -78,9 +95,13 @@ function publicProject(
   entry: InternalProject
 ): RegisteredProject {
   const {
-    directoryDev: _dev,
+    directoryDev: _directoryDev,
 
-    directoryIno: _ino,
+    directoryIno: _directoryIno,
+
+    manifestDev: _manifestDev,
+
+    manifestIno: _manifestIno,
 
     ...result
   } = entry;
@@ -296,6 +317,24 @@ export class ProjectRegistry {
         "STUDIO_PROJECT_IDENTITY_INVALID"
       );
 
+      const manifestPath = checkedRegular(
+        project.manifestPath
+      );
+
+      const manifestStat = lstatSync(
+        manifestPath,
+        {
+          bigint: true,
+        }
+      );
+
+      check(
+        manifestStat.isFile() &&
+          !manifestStat.isSymbolicLink(),
+
+        "STUDIO_PROJECT_MANIFEST_INVALID"
+      );
+
       const entry: InternalProject = {
         projectId: randomUUID(),
 
@@ -321,6 +360,10 @@ export class ProjectRegistry {
         directoryDev: stat.dev,
 
         directoryIno: stat.ino,
+
+        manifestDev: manifestStat.dev,
+
+        manifestIno: manifestStat.ino,
       };
 
       this.#entries.set(
@@ -373,15 +416,27 @@ export class ProjectRegistry {
         bigint: true,
       });
 
+      const manifestPath = checkedRegular(
+        project.manifestPath
+      );
+
+      const manifestStat = lstatSync(
+        manifestPath,
+        {
+          bigint: true,
+        }
+      );
+
       check(
         samePath(directory, entry.directory) &&
           samePath(
-            checkedRegular(project.manifestPath),
-
+            manifestPath,
             entry.manifestPath
           ) &&
           stat.dev === entry.directoryDev &&
-          stat.ino === entry.directoryIno,
+          stat.ino === entry.directoryIno &&
+          manifestStat.dev === entry.manifestDev &&
+          manifestStat.ino === entry.manifestIno,
 
         "STUDIO_PROJECT_IDENTITY_CHANGED",
 
@@ -417,6 +472,113 @@ export class ProjectRegistry {
 
         "STUDIO_PROJECT_UNAVAILABLE"
       );
+    }
+  }
+
+  probe(
+    projectId: string,
+
+    expectedTree: string
+  ): ProjectSnapshotProbe {
+    let id: string;
+
+    try {
+      id = uuid(projectId);
+    } catch {
+      return {
+        snapshotState: "UNAVAILABLE",
+
+        currentTreeSha256: null,
+      };
+    }
+
+    const entry = this.#entries.get(id);
+
+    if (!entry) {
+      return {
+        snapshotState: "UNAVAILABLE",
+
+        currentTreeSha256: null,
+      };
+    }
+
+    try {
+      const project = resolveProject(
+        entry.manifestPath
+      );
+
+      const directory = checkedDirectory(
+        project.directory
+      );
+
+      const manifestPath = checkedRegular(
+        project.manifestPath
+      );
+
+      const directoryStat = lstatSync(
+        directory,
+        {
+          bigint: true,
+        }
+      );
+
+      const manifestStat = lstatSync(
+        manifestPath,
+        {
+          bigint: true,
+        }
+      );
+
+      check(
+        directoryStat.isDirectory() &&
+          !directoryStat.isSymbolicLink() &&
+          manifestStat.isFile() &&
+          !manifestStat.isSymbolicLink(),
+
+        "STUDIO_PROJECT_IDENTITY_INVALID"
+      );
+
+      if (
+        !samePath(directory, entry.directory) ||
+        !samePath(
+          manifestPath,
+          entry.manifestPath
+        ) ||
+        directoryStat.dev !== entry.directoryDev ||
+        directoryStat.ino !== entry.directoryIno ||
+        manifestStat.dev !== entry.manifestDev ||
+        manifestStat.ino !== entry.manifestIno
+      ) {
+        return {
+          snapshotState: "IDENTITY_CHANGED",
+
+          currentTreeSha256: null,
+        };
+      }
+
+      const tree = scanTree(directory);
+
+      if (tree.treeSha256 !== expectedTree) {
+        return {
+          snapshotState: "CHANGED",
+
+          currentTreeSha256:
+            tree.treeSha256,
+        };
+      }
+
+      return {
+        snapshotState: "CONFIRMED",
+
+        currentTreeSha256:
+          tree.treeSha256,
+      };
+    } catch {
+      return {
+        snapshotState: "UNAVAILABLE",
+
+        currentTreeSha256: null,
+      };
     }
   }
 

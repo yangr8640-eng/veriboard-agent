@@ -38,6 +38,8 @@ import {
 
 import {
   ProjectRegistry,
+
+  type ProjectSnapshotState,
 } from "./projects.ts";
 
 import {
@@ -65,6 +67,16 @@ const MAX_JSON_BYTES = 256 * 1024;
 const BOOT_VALIDITY_MS = 300_000;
 
 const DEFAULT_IDLE_MS = 30 * 60_000;
+
+function companionMessage(
+  state: ProjectSnapshotState
+): string {
+  if (state === "CONFIRMED") {
+    return "已确认绑定源工程路径、身份与 SHA-256 摘要未发生变化。";
+  }
+
+  return "绑定的源工程已发生变化，当前只读快照已失效；请先在嘉立创EDA保存并重新启动伴侣重新确认工程路径与 SHA-256 摘要";
+}
 
 export interface CompanionProject {
   readonly manifestPath: string;
@@ -627,6 +639,64 @@ export async function startStudioServer(
 
   let companionProjectId: string | undefined;
 
+  function companionView() {
+    const registered =
+      companionProjectId === undefined
+        ? undefined
+        : registry.list().find(
+            (project) =>
+              project.projectId ===
+              companionProjectId
+          );
+
+    const probe =
+      companionProjectId === undefined
+        ? {
+            snapshotState:
+              "UNAVAILABLE" as const,
+
+            currentTreeSha256: null,
+          }
+        : registry.probe(
+            companionProjectId,
+
+            companion!.treeSha256
+          );
+
+    return {
+      mode: "SAVED_PROJECT_READ_ONLY",
+
+      projectId:
+        companionProjectId ?? null,
+
+      projectName:
+        registered?.name ?? "已绑定工程",
+
+      treeSha256:
+        companion!.treeSha256,
+
+      currentTreeSha256:
+        probe.currentTreeSha256,
+
+      snapshotState:
+        probe.snapshotState,
+
+      checkedAtIso:
+        new Date().toISOString(),
+
+      message:
+        companionMessage(
+          probe.snapshotState
+        ),
+
+      externalModelCallsAllowed: false,
+
+      mutationAllowed: false,
+
+      userSessionInvocationAllowed: false,
+    };
+  }
+
   const boot = randomSecret();
 
   const session = randomSecret();
@@ -977,24 +1047,8 @@ export async function startStudioServer(
             ? {
                 ...state,
 
-                companion: {
-                  mode: "SAVED_PROJECT_READ_ONLY",
-
-                  projectId:
-                    companionProjectId,
-
-                  treeSha256:
-                    companion.treeSha256,
-
-                  externalModelCallsAllowed:
-                    false,
-
-                  mutationAllowed:
-                    false,
-
-                  userSessionInvocationAllowed:
-                    false,
-                },
+                companion:
+                  companionView(),
               }
             : state
         );

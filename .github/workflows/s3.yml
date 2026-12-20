@@ -1,0 +1,136 @@
+name: VeriBoard Stage 3G S3 Companion
+
+on:
+  push:
+    branches:
+      - main
+
+  pull_request:
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: s3-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline:
+    name: S3 offline gates (${{ matrix.os }})
+
+    runs-on: ${{ matrix.os }}
+
+    timeout-minutes: 25
+
+    strategy:
+      fail-fast: false
+
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+
+    env:
+      CI: "true"
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: "false"
+      GIT_TERMINAL_PROMPT: "0"
+      GIT_OPTIONAL_LOCKS: "0"
+
+    steps:
+      - name: Checkout complete Git history
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Show runtime identity
+        run: node --version
+
+      - name: Verify P0-3 frozen boundary
+        run: node scripts/p0-3/run.ts freeze
+
+      - name: Verify P2 historical boundary
+        run: node scripts/p2/run.ts freeze
+
+      - name: Check S3 frontend syntax
+        run: node --check apps/studio/public/app.js
+
+      - name: Check S3 TypeScript entrypoints
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check scripts/p2/s3-companion.test.ts
+          node --check scripts/p2/s3-static.test.ts
+          node --check scripts/p2/verify-studio-companion-browsers.ts
+
+      - name: Run S3 companion HTTP tests
+        run: node --test --test-reporter=tap --test-concurrency=1 scripts/p2/s3-companion.test.ts
+
+      - name: Run S3 static contract tests
+        run: node --test --test-reporter=tap --test-concurrency=1 scripts/p2/s3-static.test.ts
+
+      - name: Run P2 privacy scan
+        run: node scripts/p2/run.ts privacy
+
+      - name: Recheck frozen boundaries
+        run: |
+          node scripts/p0-3/run.ts freeze
+          node scripts/p2/run.ts freeze
+
+      - name: Ensure tracked workspace remains clean
+        run: git diff --exit-code -- .
+
+      - name: Ensure Git index remains clean
+        run: git diff --cached --exit-code -- .
+
+  browser:
+    name: S3 Chrome and Edge companion browser gates
+
+    runs-on: windows-latest
+
+    needs:
+      - offline
+
+    timeout-minutes: 25
+
+    env:
+      CI: "true"
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: "false"
+      GIT_TERMINAL_PROMPT: "0"
+      GIT_OPTIONAL_LOCKS: "0"
+
+    steps:
+      - name: Checkout complete Git history
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Run S3 Chrome and Edge companion acceptance
+        run: node scripts/p2/verify-studio-companion-browsers.ts --out-dir .cache/s3/browser-evidence
+
+      - name: Upload S3 browser evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: s3-companion-browser-evidence
+          path: .cache/s3/browser-evidence
+          if-no-files-found: error
