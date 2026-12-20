@@ -267,6 +267,38 @@
 
   const modelPanels = new Map();
 
+  function clearDomAttribute(
+    node,
+    name
+  ) {
+    if (name === "title") {
+      node.title = "";
+    }
+
+    if (
+      name === "data-snapshot-state" &&
+      node.dataset
+    ) {
+      node.dataset.snapshotState = "";
+    }
+
+    if (
+      typeof node.removeAttribute ===
+      "function"
+    ) {
+      node.removeAttribute(name);
+
+      return;
+    }
+
+    if (
+      typeof node.setAttribute ===
+      "function"
+    ) {
+      node.setAttribute(name, "");
+    }
+  }
+
   function el(tag, value, className) {
     const node = document.createElement(tag);
 
@@ -408,7 +440,12 @@
 
     if (!companion) {
       bar.hidden = true;
-      bar.removeAttribute("data-snapshot-state");
+
+      clearDomAttribute(
+        bar,
+        "data-snapshot-state"
+      );
+
       return;
     }
 
@@ -486,8 +523,9 @@
     bar.dataset.snapshotState =
       effective;
 
-    bar.classList.remove(
-      "companion-alert"
+    bar.classList.toggle(
+      "companion-alert",
+      false
     );
 
     bar.classList.toggle(
@@ -1052,7 +1090,10 @@
         item.title =
           "嘉立创伴侣只读模式已禁用此操作";
       } else {
-        item.removeAttribute("title");
+        clearDomAttribute(
+          item,
+          "title"
+        );
       }
     }
 
@@ -1072,7 +1113,10 @@
         node.title =
           "嘉立创伴侣只读模式已禁用此操作";
       } else {
-        node.removeAttribute("title");
+        clearDomAttribute(
+          node,
+          "title"
+        );
       }
     }
 

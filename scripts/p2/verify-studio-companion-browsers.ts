@@ -54,6 +54,7 @@ import {
 import {
   assertWritableLocation,
   checkedDirectory,
+  checkedRegular,
   scanTree,
   sha256,
   within,
@@ -1830,21 +1831,27 @@ function createProject(
   const holder =
     temporaryDirectory();
 
-  const root = join(
+  const rawRoot = join(
     holder.root,
     label + "-source"
   );
 
-  const workDir = join(
+  const rawWorkDir = join(
     holder.root,
     label + "-work"
   );
 
-  mkdirSync(root);
+  mkdirSync(rawRoot);
 
-  mkdirSync(workDir);
+  mkdirSync(rawWorkDir);
 
-  const manifestPath = join(
+  const root =
+    checkedDirectory(rawRoot);
+
+  const workDir =
+    checkedDirectory(rawWorkDir);
+
+  const manifestCandidate = join(
     root,
     "sample.eprj3"
   );
@@ -1855,7 +1862,7 @@ function createProject(
   );
 
   writeFileSync(
-    manifestPath,
+    manifestCandidate,
     '{"s3Browser":true}\n'
   );
 
@@ -1864,11 +1871,20 @@ function createProject(
     "initial\n"
   );
 
+  const manifestPath =
+    checkedRegular(
+      manifestCandidate
+    );
+
   return {
     root,
+
     workDir,
+
     manifestPath,
+
     markerPath,
+
     dispose: holder.dispose,
   };
 }

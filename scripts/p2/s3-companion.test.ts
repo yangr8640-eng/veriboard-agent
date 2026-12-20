@@ -31,6 +31,10 @@ import {
 } from "../../apps/studio/src/server.ts";
 
 import {
+  checkedDirectory,
+
+  checkedRegular,
+
   scanTree,
 } from "../../apps/project-workspace/src/tree.ts";
 
@@ -51,21 +55,31 @@ interface Auth {
 }
 
 function temporaryProject() {
-  const root = mkdtempSync(
-    join(tmpdir(), "vb-s3-source-")
+  const root = checkedDirectory(
+    mkdtempSync(
+      join(
+        tmpdir(),
+        "vb-s3-source-"
+      )
+    )
   );
 
-  const workDir = mkdtempSync(
-    join(tmpdir(), "vb-s3-work-")
+  const workDir = checkedDirectory(
+    mkdtempSync(
+      join(
+        tmpdir(),
+        "vb-s3-work-"
+      )
+    )
   );
 
-  const manifestPath = join(
+  const manifestCandidate = join(
     root,
     "sample.eprj3"
   );
 
   writeFileSync(
-    manifestPath,
+    manifestCandidate,
     '{"s3":true}\n'
   );
 
@@ -73,6 +87,11 @@ function temporaryProject() {
     join(root, "board.epcb2"),
     "s3-board\n"
   );
+
+  const manifestPath =
+    checkedRegular(
+      manifestCandidate
+    );
 
   return {
     root,
@@ -266,12 +285,19 @@ async function bootstrap(
 async function startCompanion(
   companionProject: CompanionProject
 ) {
+  const workDir = checkedDirectory(
+    mkdtempSync(
+      join(
+        tmpdir(),
+        "vb-s3-server-"
+      )
+    )
+  );
+
   return startStudioServer({
     port: 0,
 
-    workDir: mkdtempSync(
-      join(tmpdir(), "vb-s3-server-")
-    ),
+    workDir,
 
     idleTimeoutMs: 0,
 
