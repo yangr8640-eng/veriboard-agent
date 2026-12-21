@@ -1,0 +1,72 @@
+name: VeriBoard Stage 3G B2
+
+on:
+  push:
+    paths:
+      - "scripts/b2/**"
+      - "docs/b2/**"
+      - ".github/workflows/b2.yml"
+  pull_request:
+    paths:
+      - "scripts/b2/**"
+      - "docs/b2/**"
+      - ".github/workflows/b2.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    name: B2 offline deterministic gates
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+
+    env:
+      VB_B2_CHECK_COMMIT_SCOPE: "1"
+
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+
+      - name: Run B2 offline tests
+        run: node --test scripts/b2/offline.test.ts
+
+      - name: Verify B2 public evidence
+        run: node scripts/b2/run.ts verify
+
+      - name: Verify B1 frozen offline gates
+        run: node scripts/b1/run.ts --offline
+
+      - name: Verify A4 published recovery evidence
+        run: node scripts/a4/run.ts published
+
+      - name: Verify Judge Guide frozen navigation
+        run: node scripts/judge-guide/run.ts verify
+
+      - name: Verify P0-3 freeze boundary
+        run: node scripts/p0-3/run.ts freeze
+
+      - name: Upload B2 evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: b2-public-${{ matrix.os }}
+          path: |
+            docs/b2
+            .cache/b2
+          if-no-files-found: ignore
