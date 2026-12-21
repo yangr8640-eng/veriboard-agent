@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "veriboard-b1-acceptance-v1",
+  "status": "PASS",
+  "artifact": {
+    "name": "VeriBoard-Demo-B1.html",
+    "bytes": 1653649,
+    "sha256": "a0432d6eac8de6048109d6c0fa8f010529e1fafa80206fc3b62fef4ca8e4c411"
+  },
+  "frozenBase": {
+    "sha256": "07c4e1eb082bd390277d165fd01d4807f98ca0a5cf7e92ab603693e800b3f670",
+    "source": "9cea5e5:index.html"
+  },
+  "evidence": {
+    "reportPayloadByteExact": true,
+    "imagePayloadByteExact": true,
+    "guidePayloadByteExact": true,
+    "sourcePinsVerified": true
+  },
+  "layout": {
+    "metricTitleAndValueLineGate": true,
+    "terminalSingleGlyphLineGate": true,
+    "horizontalOverflowGate": true,
+    "truncationGate": true,
+    "stickyBarGeometryGate": true,
+    "scrollTargetGeometryGate": true
+  },
+  "browserRuns": [
+    {
+      "browser": "chrome",
+      "passed": true,
+      "viewportCount": 4,
+      "jumpCount": 16,
+      "maxHorizontalOverflowPx": 0,
+      "maxOverlapPx": 0,
+      "externalRequestCount": 0,
+      "websocketRequestCount": 0,
+      "consoleErrorCount": 0,
+      "pageExceptionCount": 0,
+      "cspViolationCount": 0
+    },
+    {
+      "browser": "edge",
+      "passed": true,
+      "viewportCount": 4,
+      "jumpCount": 16,
+      "maxHorizontalOverflowPx": 0,
+      "maxOverlapPx": 0,
+      "externalRequestCount": 0,
+      "websocketRequestCount": 0,
+      "consoleErrorCount": 0,
+      "pageExceptionCount": 0,
+      "cspViolationCount": 0
+    }
+  ],
+  "externalModelCalls": 0,
+  "realEdaExecutedByThisSuite": false,
+  "hardwareRelease": "HOLD"
+}

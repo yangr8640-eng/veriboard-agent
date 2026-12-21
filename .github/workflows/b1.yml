@@ -1,0 +1,91 @@
+name: VeriBoard Stage 3G B1
+
+on:
+  push:
+    paths:
+      - "scripts/b1/**"
+      - "docs/b1/**"
+      - ".github/workflows/b1.yml"
+  pull_request:
+    paths:
+      - "scripts/b1/**"
+      - "docs/b1/**"
+      - ".github/workflows/b1.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    name: B1 offline deterministic gates
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+
+      - name: Run B1 unit, receipt and privacy gates
+        run: node --test scripts/b1/offline.test.ts
+
+      - name: Build B1 offline artifact
+        run: node scripts/b1/run.ts --offline
+
+      - name: Upload offline evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: b1-offline-${{ matrix.os }}
+          path: .cache/b1
+
+  browser:
+    name: B1 ${{ matrix.browser }} on ${{ matrix.os }}
+    needs: offline
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            browser: chrome
+          - os: windows-latest
+            browser: chrome
+          - os: windows-latest
+            browser: edge
+
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+
+      - name: Run B1 ${{ matrix.browser }} DOM gates
+        run: node scripts/b1/run.ts --browser ${{ matrix.browser }}
+
+      - name: Upload browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: b1-${{ matrix.os }}-${{ matrix.browser }}
+          path: .cache/b1
