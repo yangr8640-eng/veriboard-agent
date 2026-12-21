@@ -758,6 +758,162 @@ export function printProductResult(
     );
   }
 
+  const workspaceRecovery =
+    result.workspaceRecovery as
+      | {
+          outcome: string;
+
+          uncertain: boolean;
+
+          rollbackAttempted: boolean;
+          rollbackCompleted: boolean;
+
+          rollbackSkippedReason:
+            | string
+            | null;
+
+          rename: Array<{
+            operation: string;
+            profile: string;
+            fromRelativePath: string;
+            toRelativePath: string;
+            attempts: number;
+            retryableErrorCodes: string[];
+            totalWaitMs: number;
+            finalErrorCode: string | null;
+            succeeded: boolean;
+          }>;
+
+          working: {
+            preserved: boolean;
+            quarantined: boolean;
+            restored: boolean;
+            quarantineRelativePath:
+              | string
+              | null;
+          };
+
+          result: {
+            publicationCount: number;
+            present: boolean;
+            retractionAttempted: boolean;
+            retracted: boolean;
+            quarantineRelativePath:
+              | string
+              | null;
+          };
+
+          sessions: {
+            openedHeadlessSessions: number;
+            confirmedClosedSessions: number;
+            unconfirmedSessions: number;
+            autoRouteCancellationUnconfirmed:
+              boolean;
+          };
+        }
+      | null
+      | undefined;
+
+  if (
+    typeof result.workspaceState === "string" ||
+    workspaceRecovery
+  ) {
+    console.log(
+      `Workspace state   ${
+        result.workspaceState ?? "UNKNOWN"
+      }`
+    );
+
+    console.log(
+      `Recovery method   ${
+        result.workspaceRecoveryMethod ?? "NONE"
+      }`
+    );
+
+    if (workspaceRecovery) {
+      console.log(
+        `Recovery outcome  ${workspaceRecovery.outcome}`
+      );
+
+      console.log(
+        `Sessions          ${
+          workspaceRecovery.sessions
+            .openedHeadlessSessions
+        } opened / ${
+          workspaceRecovery.sessions
+            .confirmedClosedSessions
+        } closed / ${
+          workspaceRecovery.sessions
+            .unconfirmedSessions
+        } unconfirmed`
+      );
+
+      console.log(
+        `Publications      ${
+          workspaceRecovery.result
+            .publicationCount
+        }`
+      );
+
+      console.log(
+        `Result present    ${
+          workspaceRecovery.result.present
+            ? "YES"
+            : "NO"
+        }`
+      );
+
+      for (const rename of workspaceRecovery.rename) {
+        console.log(
+          `Recovery rename   ${
+            rename.operation
+          } ${rename.profile} attempts=${
+            rename.attempts
+          } wait=${
+            rename.totalWaitMs
+          }ms result=${
+            rename.succeeded
+              ? "PASS"
+              : rename.finalErrorCode ?? "FAILED"
+          }`
+        );
+      }
+    }
+
+    if (
+      typeof result.failureReportRelativePath ===
+        "string"
+    ) {
+      console.log(
+        `Failure report    ${
+          result.failureReportRelativePath
+        }`
+      );
+    }
+
+    const guidance =
+      result.operatorGuidance as
+        | {
+            code: string;
+            message: string;
+            safeRetry: boolean;
+            steps: string[];
+          }
+        | undefined;
+
+    if (guidance) {
+      console.log(
+        `Guidance           ${guidance.code}`
+      );
+
+      console.log(guidance.message);
+
+      for (const step of guidance.steps) {
+        console.log(`  - ${step}`);
+      }
+    }
+  }
+
   const native = result.native as {
     schDrc: {
       state: string;

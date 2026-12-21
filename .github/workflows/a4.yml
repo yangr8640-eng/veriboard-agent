@@ -1,0 +1,114 @@
+name: VeriBoard Stage 3G A4 Recovery
+
+on:
+  push:
+    branches:
+      - main
+
+  pull_request:
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: a4-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline:
+    name: A4 offline gates (${{ matrix.os }})
+
+    runs-on: ${{ matrix.os }}
+
+    timeout-minutes: 35
+
+    strategy:
+      fail-fast: false
+
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+
+    env:
+      CI: "true"
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: "false"
+      GIT_TERMINAL_PROMPT: "0"
+      GIT_OPTIONAL_LOCKS: "0"
+
+    steps:
+      - name: Checkout complete Git history
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Show runtime identity
+        run: node --version
+
+      - name: Check A4 TypeScript syntax
+        run: |
+          node --check apps/project-workspace/src/session.ts
+          node --check apps/project-workspace/src/index.ts
+          node --check apps/engineering-service/src/service.ts
+          node --check apps/cli/src/product.ts
+          node --check apps/studio/src/jobs.ts
+          node --check scripts/a4/recovery.test.ts
+          node --check scripts/a4/studio-recovery.test.ts
+          node --check scripts/a4/evidence.ts
+          node --check scripts/a4/real-drill.ts
+          node --check scripts/a4/run.ts
+
+      - name: Verify P0-3 frozen boundary
+        run: node scripts/p0-3/run.ts freeze
+
+      - name: Verify P2 historical boundary
+        run: node scripts/p2/run.ts freeze
+
+      - name: Verify P0-4B public boundary
+        run: node scripts/p0-4b/run.ts published
+
+      - name: Verify P1 release boundary
+        run: node scripts/p1/run.ts release
+
+      - name: Verify A1 published boundary
+        run: node scripts/p1-host/run.ts published
+
+      - name: Verify A3 judge guide
+        run: node scripts/judge-guide/run.ts verify
+
+      - name: Verify P0-4A evidence boundary
+        run: node scripts/p0-4a-report/run.ts verify
+
+      - name: Run A4 offline and historical regression gates
+        run: node scripts/a4/run.ts offline
+
+      - name: Verify A4 public receipt when present
+        run: node scripts/a4/run.ts published --if-present
+
+      - name: Run A4 privacy scan
+        run: node scripts/a4/run.ts privacy
+
+      - name: Recheck frozen boundaries
+        run: |
+          node scripts/p0-3/run.ts freeze
+          node scripts/p2/run.ts freeze
+          node scripts/p0-4b/run.ts published
+          node scripts/p1-host/run.ts published
+          node scripts/judge-guide/run.ts verify
+
+      - name: Ensure tracked workspace remains clean
+        run: git diff --exit-code -- .
+
+      - name: Ensure Git index remains clean
+        run: git diff --cached --exit-code -- .

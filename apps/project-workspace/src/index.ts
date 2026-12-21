@@ -12,6 +12,7 @@ import {
 import {
   dirname,
   join,
+  relative,
 } from "node:path";
 
 import {
@@ -139,16 +140,96 @@ export class SourceChangedError extends Error {
   }
 }
 
-function lifecycleUncertain(error: unknown): boolean {
-  return (
+function errorTree(
+  error: unknown,
+  seen = new Set<object>()
+): unknown[] {
+  if (
+    error !== null &&
+    typeof error === "object"
+  ) {
+    const object = error as object;
+
+    if (seen.has(object)) {
+      return [];
+    }
+
+    seen.add(object);
+  }
+
+  const values: unknown[] = [error];
+
+  if (error instanceof AggregateError) {
+    for (const child of error.errors) {
+      values.push(
+        ...errorTree(child, seen)
+      );
+    }
+  }
+
+  if (
     error instanceof Error &&
-    (
-      error.name === "SessionCloseUnconfirmedError" ||
-      /SESSION_CLOSE_UNCONFIRMED|SESSION_ID_REUSED|AUTO_ROUTE_CANCEL_UNCONFIRMED|AUTO_ROUTE_START_UNCONFIRMED|AUTO_ROUTE_NO_JOB_ID|CLI timed out/.test(
-        error.message
-      )
-    )
-  );
+    "cause" in error
+  ) {
+    values.push(
+      ...errorTree(error.cause, seen)
+    );
+  }
+
+  return values;
+}
+
+function safeRecoveryErrorCode(
+  error: unknown
+): string | null {
+  for (const item of errorTree(error)) {
+    if (
+      item instanceof Error &&
+      item.name === "SessionCloseUnconfirmedError"
+    ) {
+      return "SESSION_CLOSE_UNCONFIRMED";
+    }
+
+    if (!(item instanceof Error)) {
+      continue;
+    }
+
+    if (
+      "code" in item &&
+      typeof item.code === "string" &&
+      /^[A-Z][A-Z0-9_]{1,80}$/.test(item.code)
+    ) {
+      return item.code;
+    }
+
+    const prefix =
+      /^([A-Z][A-Z0-9_]{2,95})(?:\b|:)/
+        .exec(item.message)
+        ?.[1];
+
+    if (prefix) {
+      return prefix;
+    }
+  }
+
+  return null;
+}
+
+function lifecycleUncertain(
+  error: unknown
+): boolean {
+  return errorTree(error).some((item) => {
+    if (!(item instanceof Error)) {
+      return false;
+    }
+
+    return (
+      item.name ===
+        "SessionCloseUnconfirmedError" ||
+      /SESSION_CLOSE_UNCONFIRMED|SESSION_ID_REUSED|AUTO_ROUTE_CANCEL_UNCONFIRMED|AUTO_ROUTE_START_UNCONFIRMED|AUTO_ROUTE_NO_JOB_ID|CLI timed out/
+        .test(item.message)
+    );
+  });
 }
 
 function frozenCopy<T>(value: T): T {
@@ -189,6 +270,102 @@ const WINDOWS_RECOVERY_BACKOFF_MS = Object.freeze([
 export type RenameRetryProfile =
   | "standard"
   | "recovery";
+
+export type WorkspaceRecoveryOutcome =
+  | "NONE"
+  | "READ_ONLY_VERIFIED_UNCHANGED"
+  | "SNAPSHOT_RESTORED"
+  | "ROLLBACK_SKIPPED_SESSION_UNCONFIRMED"
+  | "ROLLBACK_SKIPPED_ORIGINAL_CHANGED"
+  | "ROLLBACK_FAILED"
+  | "RESULT_RETRACTION_FAILED"
+  | "QUARANTINED";
+
+export type WorkspaceRecoveryAction =
+  | "NONE"
+  | "PRESERVE_WORKING_NO_DELETE"
+  | "PRESERVE_RESULT_NO_DELETE";
+
+export interface RenameRecoveryEvidence {
+  operation:
+    | "WORKING_QUARANTINE"
+    | "PUBLICATION_COMMIT"
+    | "RESULT_RETRACTION";
+
+  profile: RenameRetryProfile;
+
+  fromRelativePath: string;
+  toRelativePath: string;
+
+  attempts: number;
+  retryableErrorCodes: string[];
+  totalWaitMs: number;
+  finalErrorCode: string | null;
+  succeeded: boolean;
+}
+
+export interface WorkspaceRecoveryDiagnostics {
+  schemaVersion: "workspace-recovery-v1";
+
+  outcome: WorkspaceRecoveryOutcome;
+  uncertain: boolean;
+
+  rollbackAttempted: boolean;
+  rollbackCompleted: boolean;
+
+  rollbackSkippedReason:
+    | "SESSION_UNCONFIRMED"
+    | "ORIGINAL_CHANGED"
+    | "QUARANTINED"
+    | null;
+
+  safeNextAction: WorkspaceRecoveryAction;
+
+  rename: RenameRecoveryEvidence[];
+
+  working: {
+    preserved: boolean;
+    quarantined: boolean;
+    restored: boolean;
+    quarantineRelativePath: string | null;
+  };
+
+  result: {
+    publicationCount: number;
+    present: boolean;
+    retractionAttempted: boolean;
+    retracted: boolean;
+    quarantineRelativePath: string | null;
+  };
+
+  sessions: {
+    openedHeadlessSessions: number;
+    confirmedClosedSessions: number;
+    unconfirmedSessions: number;
+    autoRouteCancellationUnconfirmed: boolean;
+  };
+
+  source: {
+    lastCheckpointStage: string | null;
+    confirmedUnchanged: boolean | null;
+    originalChangedBytes: number | null;
+  };
+}
+
+export interface WorkspaceTestHooks {
+  renameDirectory?: (
+    from: string,
+    to: string
+  ) => void;
+
+  waitForRenameRetry?: (
+    ms: number
+  ) => Promise<void>;
+
+  windowsForRenameRetry?: boolean;
+
+  afterPublication?: () => void;
+}
 
 const RETRYABLE_RENAME_CODES = new Set([
   "EPERM",
@@ -305,7 +482,8 @@ export function createWorkspace(
     ".cache",
     "p0-2",
     "workspaces"
-  )
+  ),
+  testHooks: WorkspaceTestHooks = {}
 ) {
   const source = resolveProject(input);
   const output = assertWritableLocation(requestedOutput);
@@ -375,6 +553,167 @@ export function createWorkspace(
 
   let confirmedFailedReadSid: string | null = null;
 
+  let publicationCount = 0;
+
+  const recoveryDiagnostics:
+    WorkspaceRecoveryDiagnostics = {
+      schemaVersion: "workspace-recovery-v1",
+
+      outcome: "NONE",
+      uncertain: false,
+
+      rollbackAttempted: false,
+      rollbackCompleted: false,
+
+      rollbackSkippedReason: null,
+
+      safeNextAction: "NONE",
+
+      rename: [],
+
+      working: {
+        preserved: false,
+        quarantined: false,
+        restored: false,
+        quarantineRelativePath: null,
+      },
+
+      result: {
+        publicationCount: 0,
+        present: false,
+        retractionAttempted: false,
+        retracted: false,
+        quarantineRelativePath: null,
+      },
+
+      sessions: {
+        openedHeadlessSessions: 0,
+        confirmedClosedSessions: 0,
+        unconfirmedSessions: 0,
+        autoRouteCancellationUnconfirmed: false,
+      },
+
+      source: {
+        lastCheckpointStage: null,
+        confirmedUnchanged: null,
+        originalChangedBytes: null,
+      },
+    };
+
+  function workspaceRelativePath(
+    path: string
+  ): string {
+    const value = relative(root, path)
+      .replaceAll("\\", "/");
+
+    assert(
+      value.length > 0 &&
+        value !== ".." &&
+        !value.startsWith("../") &&
+        !value.startsWith("..\/"),
+
+      "RECOVERY_PATH_OUTSIDE_WORKSPACE"
+    );
+
+    return value;
+  }
+
+  function refreshResultPresence(): void {
+    recoveryDiagnostics.result.present =
+      Boolean(
+        lstatSync(
+          result,
+          { throwIfNoEntry: false }
+        )
+      );
+
+    recoveryDiagnostics.result
+      .publicationCount = publicationCount;
+  }
+
+  function syncSessionEvidence(
+    adapter: ScopedLcedaAdapter
+  ): void {
+    const lifecycle = adapter.lifecycle;
+
+    recoveryDiagnostics.sessions = {
+      openedHeadlessSessions:
+        lifecycle.length,
+
+      confirmedClosedSessions:
+        lifecycle.filter(
+          (record) => record.closeConfirmed
+        ).length,
+
+      unconfirmedSessions:
+        lifecycle.filter(
+          (record) => !record.closeConfirmed
+        ).length,
+
+      autoRouteCancellationUnconfirmed:
+        lifecycle.some(
+          (record) =>
+            record.errorCode ===
+              "AUTO_ROUTE_CANCEL_UNCONFIRMED" ||
+            record.errorCode ===
+              "AUTO_ROUTE_START_UNCONFIRMED" ||
+            record.errorCode ===
+              "AUTO_ROUTE_NO_JOB_ID"
+        ),
+    };
+
+    recoveryDiagnostics.uncertain =
+      uncertain;
+  }
+
+  function resetRecoveryDiagnostics(): void {
+    publicationCount = 0;
+
+    recoveryDiagnostics.outcome = "NONE";
+    recoveryDiagnostics.uncertain = false;
+
+    recoveryDiagnostics.rollbackAttempted = false;
+    recoveryDiagnostics.rollbackCompleted = false;
+    recoveryDiagnostics.rollbackSkippedReason = null;
+    recoveryDiagnostics.safeNextAction =
+      "NONE";
+
+    recoveryDiagnostics.rename.splice(
+      0,
+      recoveryDiagnostics.rename.length
+    );
+
+    recoveryDiagnostics.working = {
+      preserved: false,
+      quarantined: false,
+      restored: false,
+      quarantineRelativePath: null,
+    };
+
+    recoveryDiagnostics.result = {
+      publicationCount: 0,
+      present: false,
+      retractionAttempted: false,
+      retracted: false,
+      quarantineRelativePath: null,
+    };
+
+    recoveryDiagnostics.sessions = {
+      openedHeadlessSessions: 0,
+      confirmedClosedSessions: 0,
+      unconfirmedSessions: 0,
+      autoRouteCancellationUnconfirmed: false,
+    };
+
+    recoveryDiagnostics.source = {
+      lastCheckpointStage: null,
+      confirmedUnchanged: null,
+      originalChangedBytes: null,
+    };
+  }
+
+  refreshResultPresence();
+
   const initialWorkingIdentity =
     directoryIdentity(working);
 
@@ -405,6 +744,16 @@ export function createWorkspace(
     };
 
     checkpoints.push(checkpoint);
+
+    recoveryDiagnostics.source = {
+      lastCheckpointStage: stage,
+      confirmedUnchanged:
+        checkpoint.identical,
+      originalChangedBytes:
+        checkpoint.identical
+          ? 0
+          : checkpoint.changedBytes,
+    };
 
     if (!checkpoint.identical) {
       throw new SourceChangedError(checkpoint);
@@ -584,6 +933,8 @@ export function createWorkspace(
 
       "WORKSPACE_SESSION_UNCONFIRMED"
     );
+
+    resetRecoveryDiagnostics();
 
     lastReadCopy = null;
     recoveryMethod = "NONE";
@@ -794,6 +1145,8 @@ export function createWorkspace(
         uncertain = true;
       }
 
+      syncSessionEvidence(adapter);
+
       let protectedVerified = false;
 
       try {
@@ -816,10 +1169,38 @@ export function createWorkspace(
         recoveryMethod =
           "READ_ONLY_VERIFIED_UNCHANGED";
 
+        recoveryDiagnostics.outcome =
+          "READ_ONLY_VERIFIED_UNCHANGED";
+
+        recoveryDiagnostics.rollbackCompleted =
+          true;
+
+        recoveryDiagnostics.working.preserved =
+          true;
+
+        recoveryDiagnostics.working.restored =
+          true;
+
         state = "ROLLED_BACK";
       } else {
         state = "QUARANTINED";
+
+        recoveryDiagnostics.outcome =
+          uncertain
+            ? "ROLLBACK_SKIPPED_SESSION_UNCONFIRMED"
+            : "QUARANTINED";
+
+        recoveryDiagnostics.rollbackSkippedReason =
+          uncertain
+            ? "SESSION_UNCONFIRMED"
+            : "QUARANTINED";
+
+        recoveryDiagnostics.working.preserved =
+          true;
       }
+
+      syncSessionEvidence(adapter);
+      refreshResultPresence();
 
       // 一次性读取目录始终原地保留。
       // 禁止在关闭不确定时移动任何目录。
@@ -844,7 +1225,11 @@ export function createWorkspace(
 
     expectedIdentity?: DirectoryIdentity,
 
-    profile: RenameRetryProfile = "standard"
+    profile: RenameRetryProfile = "standard",
+
+    operation:
+      RenameRecoveryEvidence["operation"] =
+        "WORKING_QUARANTINE"
   ): Promise<DirectoryIdentity> {
     const src = assertWritableLocation(from);
     const dst = assertWritableLocation(to);
@@ -871,6 +1256,27 @@ export function createWorkspace(
       expectedIdentity ??
       directoryIdentity(ownedDirectory(src));
 
+    const evidence: RenameRecoveryEvidence = {
+      operation,
+      profile,
+
+      fromRelativePath:
+        workspaceRelativePath(src),
+
+      toRelativePath:
+        workspaceRelativePath(dst),
+
+      attempts: 0,
+      retryableErrorCodes: [],
+      totalWaitMs: 0,
+      finalErrorCode: null,
+      succeeded: false,
+    };
+
+    recoveryDiagnostics.rename.push(
+      evidence
+    );
+
     function validateMove(): void {
       assert.deepEqual(
         directoryIdentity(root),
@@ -894,27 +1300,100 @@ export function createWorkspace(
       requireAbsent(dst);
     }
 
-    await retryDirectoryRename(
-      (attempt) => {
-        validateMove();
+    try {
+      await retryDirectoryRename(
+        (attempt) => {
+          validateMove();
 
-        beforeAttempt(attempt);
+          beforeAttempt(attempt);
 
-        validateMove();
-      },
+          validateMove();
+        },
 
-      () => {
-        renameSync(src, dst);
-      },
+        () => {
+          evidence.attempts++;
 
-      process.platform === "win32",
+          try {
+            if (testHooks.renameDirectory) {
+              testHooks.renameDirectory(
+                src,
+                dst
+              );
+            } else {
+              renameSync(src, dst);
+            }
 
-      (ms) => sleep(ms),
+            evidence.finalErrorCode = null;
+          } catch (error) {
+            const code =
+              safeRecoveryErrorCode(error);
 
-      profile
-    );
+            if (
+              code &&
+              isRetryableRenameError(error)
+            ) {
+              evidence.retryableErrorCodes.push(
+                code
+              );
+            }
 
-    return pinned;
+            evidence.finalErrorCode = code;
+            throw error;
+          }
+        },
+
+        testHooks.windowsForRenameRetry ??
+          process.platform === "win32",
+
+        async (ms) => {
+          evidence.totalWaitMs += ms;
+
+          if (testHooks.waitForRenameRetry) {
+            await testHooks.waitForRenameRetry(ms);
+            return;
+          }
+
+          await sleep(ms);
+        },
+
+        profile
+      );
+
+      evidence.succeeded = true;
+      evidence.finalErrorCode = null;
+
+      return pinned;
+    } catch (error) {
+      evidence.finalErrorCode =
+        safeRecoveryErrorCode(error);
+
+      if (
+        operation === "WORKING_QUARANTINE" &&
+        lstatSync(
+          working,
+          { throwIfNoEntry: false }
+        )
+      ) {
+        recoveryDiagnostics.working.preserved =
+          true;
+
+        recoveryDiagnostics.safeNextAction =
+          "PRESERVE_WORKING_NO_DELETE";
+      }
+
+      if (
+        operation === "RESULT_RETRACTION" &&
+        lstatSync(
+          result,
+          { throwIfNoEntry: false }
+        )
+      ) {
+        recoveryDiagnostics.safeNextAction =
+          "PRESERVE_RESULT_NO_DELETE";
+      }
+
+      throw error;
+    }
   }
 
   async function useSession<T>(
@@ -1031,6 +1510,10 @@ export function createWorkspace(
   }
 
   async function rollback(): Promise<void> {
+    recoveryDiagnostics.rollbackAttempted = true;
+    recoveryDiagnostics.rollbackCompleted = false;
+    recoveryDiagnostics.rollbackSkippedReason = null;
+
     assert(
       !uncertain,
       "ROLLBACK_SESSION_UNCONFIRMED"
@@ -1107,6 +1590,18 @@ export function createWorkspace(
         recoveryMethod =
           "READ_ONLY_VERIFIED_UNCHANGED";
 
+        recoveryDiagnostics.outcome =
+          "READ_ONLY_VERIFIED_UNCHANGED";
+
+        recoveryDiagnostics.rollbackCompleted =
+          true;
+
+        recoveryDiagnostics.working.preserved =
+          true;
+
+        recoveryDiagnostics.working.restored =
+          true;
+
         state = "ROLLED_BACK";
         return;
       }
@@ -1128,6 +1623,10 @@ export function createWorkspace(
 
     requireAbsent(target);
 
+    recoveryDiagnostics.working
+      .quarantineRelativePath =
+        workspaceRelativePath(target);
+
     const moved = await renameOwnedDirectory(
       dir,
       target,
@@ -1143,7 +1642,9 @@ export function createWorkspace(
 
       pinnedWorking,
 
-      "recovery"
+      "recovery",
+
+      "WORKING_QUARANTINE"
     );
 
     assert.deepEqual(
@@ -1151,6 +1652,12 @@ export function createWorkspace(
       moved,
       "QUARANTINE_DIRECTORY_IDENTITY_CHANGED"
     );
+
+    recoveryDiagnostics.working.quarantined =
+      true;
+
+    recoveryDiagnostics.working.preserved =
+      true;
 
     assertBaseline();
 
@@ -1172,11 +1679,21 @@ export function createWorkspace(
 
     recoveryMethod = "SNAPSHOT_RESTORED";
 
+    recoveryDiagnostics.outcome =
+      "SNAPSHOT_RESTORED";
+
+    recoveryDiagnostics.rollbackCompleted =
+      true;
+
+    recoveryDiagnostics.working.restored =
+      true;
+
     state = "ROLLED_BACK";
   }
 
   async function fail(
-    error: unknown
+    error: unknown,
+    adapter?: ScopedLcedaAdapter
   ): Promise<never> {
     const errors: unknown[] = [error];
 
@@ -1184,17 +1701,100 @@ export function createWorkspace(
       uncertain = true;
     }
 
+    if (adapter) {
+      syncSessionEvidence(adapter);
+    }
+
+    recoveryDiagnostics.uncertain =
+      uncertain;
+
+    const sourceChanged =
+      recoveryDiagnostics.source
+        .confirmedUnchanged === false ||
+      checkpoints.some(
+        (checkpoint) => !checkpoint.identical
+      );
+
     try {
       if (
         uncertain ||
         state === "QUARANTINED"
       ) {
         state = "QUARANTINED";
+
+        if (
+          recoveryDiagnostics.outcome ===
+            "NONE"
+        ) {
+          if (sourceChanged) {
+            recoveryDiagnostics.outcome =
+              "ROLLBACK_SKIPPED_ORIGINAL_CHANGED";
+
+            recoveryDiagnostics.rollbackSkippedReason =
+              "ORIGINAL_CHANGED";
+          } else if (uncertain) {
+            recoveryDiagnostics.outcome =
+              "ROLLBACK_SKIPPED_SESSION_UNCONFIRMED";
+
+            recoveryDiagnostics.rollbackSkippedReason =
+              "SESSION_UNCONFIRMED";
+          } else {
+            recoveryDiagnostics.outcome =
+              "QUARANTINED";
+
+            recoveryDiagnostics.rollbackSkippedReason =
+              "QUARANTINED";
+          }
+        }
       } else {
         await rollback();
       }
     } catch (cleanupError) {
       state = "QUARANTINED";
+
+      if (
+        recoveryDiagnostics.source
+          .confirmedUnchanged === false ||
+        checkpoints.some(
+          (checkpoint) => !checkpoint.identical
+        )
+      ) {
+        recoveryDiagnostics.outcome =
+          "ROLLBACK_SKIPPED_ORIGINAL_CHANGED";
+
+        recoveryDiagnostics.rollbackSkippedReason =
+          "ORIGINAL_CHANGED";
+      } else if (uncertain) {
+        recoveryDiagnostics.outcome =
+          "ROLLBACK_SKIPPED_SESSION_UNCONFIRMED";
+
+        recoveryDiagnostics.rollbackSkippedReason =
+          "SESSION_UNCONFIRMED";
+      } else if (
+        recoveryDiagnostics.result
+          .retractionAttempted &&
+        !recoveryDiagnostics.result.retracted
+      ) {
+        recoveryDiagnostics.outcome =
+          "RESULT_RETRACTION_FAILED";
+      } else {
+        recoveryDiagnostics.outcome =
+          "ROLLBACK_FAILED";
+
+        if (
+          lstatSync(
+            working,
+            { throwIfNoEntry: false }
+          )
+        ) {
+          recoveryDiagnostics.working.preserved =
+            true;
+
+          recoveryDiagnostics.safeNextAction =
+            "PRESERVE_WORKING_NO_DELETE";
+        }
+      }
+
       errors.push(cleanupError);
     }
 
@@ -1202,8 +1802,24 @@ export function createWorkspace(
       guard("FAILURE_FINAL");
     } catch (sourceError) {
       state = "QUARANTINED";
+
+      recoveryDiagnostics.outcome =
+        "ROLLBACK_SKIPPED_ORIGINAL_CHANGED";
+
+      recoveryDiagnostics.rollbackSkippedReason =
+        "ORIGINAL_CHANGED";
+
       errors.push(sourceError);
     }
+
+    if (adapter) {
+      syncSessionEvidence(adapter);
+    }
+
+    recoveryDiagnostics.uncertain =
+      uncertain;
+
+    refreshResultPresence();
 
     if (errors.length === 1) {
       throw error;
@@ -1220,6 +1836,8 @@ export function createWorkspace(
     reader: (scope: SessionScope) => Promise<T>
   ): Promise<T> {
     assert.equal(state, "READY", "WORKSPACE_NOT_READY");
+
+    resetRecoveryDiagnostics();
 
     confirmedFailedReadSid = null;
     recoveryMethod = "NONE";
@@ -1248,7 +1866,7 @@ export function createWorkspace(
 
       return result.data;
     } catch (error) {
-      return fail(error);
+      return fail(error, adapter);
     }
   }
 
@@ -1267,6 +1885,8 @@ export function createWorkspace(
     );
 
     const { adapter, verify } = options;
+
+    resetRecoveryDiagnostics();
 
     const generated = "generated" in options;
 
@@ -1503,8 +2123,18 @@ export function createWorkspace(
             stagedManifest,
             "PUBLICATION_STAGING_ARTIFACTS_CHANGED"
           );
-        }
+        },
+
+        undefined,
+        "standard",
+        "PUBLICATION_COMMIT"
       );
+
+      publicationCount++;
+      recoveryDiagnostics.result
+        .publicationCount = publicationCount;
+
+      refreshResultPresence();
 
       try {
         assert.deepEqual(
@@ -1512,6 +2142,8 @@ export function createWorkspace(
           publishedIdentity,
           "PUBLISHED_DIRECTORY_IDENTITY_CHANGED"
         );
+
+        testHooks.afterPublication?.();
 
         guard("AFTER_PUBLICATION");
 
@@ -1532,6 +2164,13 @@ export function createWorkspace(
           "quarantine-result-" + randomUUID()
         );
 
+        recoveryDiagnostics.result
+          .retractionAttempted = true;
+
+        recoveryDiagnostics.result
+          .quarantineRelativePath =
+            workspaceRelativePath(held);
+
         try {
           await renameOwnedDirectory(
             result,
@@ -1542,12 +2181,34 @@ export function createWorkspace(
                 "RESULT_RETRACTION_SESSION_UNCONFIRMED"
               );
             },
-            publishedIdentity
+            publishedIdentity,
+            "recovery",
+            "RESULT_RETRACTION"
           );
+
+          recoveryDiagnostics.result
+            .retracted = true;
+
+          refreshResultPresence();
         } catch (retractionError) {
           // 发布后复核失败，且无法确认已撤回。
           // 保留完整现场，绝不报告 ROLLED_BACK。
           state = "QUARANTINED";
+
+          recoveryDiagnostics.outcome =
+            "RESULT_RETRACTION_FAILED";
+
+          if (
+            lstatSync(
+              result,
+              { throwIfNoEntry: false }
+            )
+          ) {
+            recoveryDiagnostics.safeNextAction =
+              "PRESERVE_RESULT_NO_DELETE";
+          }
+
+          refreshResultPresence();
 
           throw new AggregateError(
             [
@@ -1580,7 +2241,7 @@ export function createWorkspace(
         },
       };
     } catch (error) {
-      return fail(error);
+      return fail(error, adapter);
     }
   }
 
@@ -1599,6 +2260,13 @@ export function createWorkspace(
 
     get recoveryMethod(): WorkspaceRecoveryMethod {
       return recoveryMethod;
+    },
+
+    get recoveryDiagnostics():
+      WorkspaceRecoveryDiagnostics {
+      return structuredClone(
+        recoveryDiagnostics
+      );
     },
 
     get baseline(): TreeManifest {

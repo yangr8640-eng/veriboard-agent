@@ -1,0 +1,166 @@
+{
+  "schemaVersion": "a4-recovery-v1",
+  "runId": "8b38bdda-1e76-4fee-9624-bf828571643e",
+  "generatedAtIso": "2026-12-21T10:54:05.116Z",
+  "editorVersion": "JLCEDA Pro 4.1.128.eafc08c8",
+  "runMode": "HALF_OFFLINE",
+  "realEdaExecutedByThisSuite": true,
+  "userGuiSessionsPreserved": true,
+  "nativeCompletionCancellationObserved": false,
+  "nativeCompletionCancellationEvidence": null,
+  "controlledFailureInjectionUsed": true,
+  "cases": [
+    {
+      "name": "A4_SESSION_UNCERTAIN",
+      "status": "PASS",
+      "workspaceState": "QUARANTINED",
+      "recoveryOutcome": "ROLLBACK_SKIPPED_SESSION_UNCONFIRMED",
+      "openedHeadlessSessions": 1,
+      "confirmedClosedSessions": 1,
+      "originalChangedBytes": 0,
+      "publicationCount": 0,
+      "details": {
+        "errorCode": "AUTO_ROUTE_CANCEL_UNCONFIRMED",
+        "expectedWorkspaceState": "QUARANTINED",
+        "expectedRecoveryOutcome": "ROLLBACK_SKIPPED_SESSION_UNCONFIRMED",
+        "expectedPublicationCount": 0,
+        "expectedOutcomeMatched": true,
+        "sourceTreeUnchanged": true,
+        "sessionsConfirmed": true,
+        "resultPresent": false,
+        "unconfirmedSessions": 0,
+        "safeNextAction": "NONE",
+        "hostDirectoryRenameBlockedObserved": true,
+        "hostDirectoryRenameBlockedPath": "sch",
+        "hostDirectoryRenameProbeError": "EPERM",
+        "renameAttempts": []
+      }
+    },
+    {
+      "name": "A4_PERSISTENT_SCH_HANDLE",
+      "status": "PASS",
+      "workspaceState": "QUARANTINED",
+      "recoveryOutcome": "ROLLBACK_FAILED",
+      "openedHeadlessSessions": 2,
+      "confirmedClosedSessions": 2,
+      "originalChangedBytes": 0,
+      "publicationCount": 0,
+      "details": {
+        "errorCode": "WORKSPACE_FAILURE_WITH_INVARIANT_VIOLATIONS",
+        "expectedWorkspaceState": "QUARANTINED",
+        "expectedRecoveryOutcome": "ROLLBACK_FAILED",
+        "expectedPublicationCount": 0,
+        "expectedOutcomeMatched": true,
+        "sourceTreeUnchanged": true,
+        "sessionsConfirmed": true,
+        "resultPresent": false,
+        "unconfirmedSessions": 0,
+        "safeNextAction": "PRESERVE_WORKING_NO_DELETE",
+        "hostDirectoryRenameBlockedObserved": true,
+        "hostDirectoryRenameBlockedPath": "sch",
+        "hostDirectoryRenameProbeError": "EPERM",
+        "renameAttempts": [
+          {
+            "operation": "WORKING_QUARANTINE",
+            "profile": "recovery",
+            "attempts": 11,
+            "totalWaitMs": 8075,
+            "finalErrorCode": "EPERM",
+            "succeeded": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "A4_EPERM_EXHAUST",
+      "status": "PASS",
+      "workspaceState": "QUARANTINED",
+      "recoveryOutcome": "ROLLBACK_FAILED",
+      "openedHeadlessSessions": 2,
+      "confirmedClosedSessions": 2,
+      "originalChangedBytes": 0,
+      "publicationCount": 0,
+      "details": {
+        "errorCode": "WORKSPACE_FAILURE_WITH_INVARIANT_VIOLATIONS",
+        "expectedWorkspaceState": "QUARANTINED",
+        "expectedRecoveryOutcome": "ROLLBACK_FAILED",
+        "expectedPublicationCount": 0,
+        "expectedOutcomeMatched": true,
+        "sourceTreeUnchanged": true,
+        "sessionsConfirmed": true,
+        "resultPresent": false,
+        "unconfirmedSessions": 0,
+        "safeNextAction": "PRESERVE_WORKING_NO_DELETE",
+        "hostDirectoryRenameBlockedObserved": true,
+        "hostDirectoryRenameBlockedPath": "sch",
+        "hostDirectoryRenameProbeError": "EPERM",
+        "renameAttempts": [
+          {
+            "operation": "WORKING_QUARANTINE",
+            "profile": "recovery",
+            "attempts": 11,
+            "totalWaitMs": 8075,
+            "finalErrorCode": "EPERM",
+            "succeeded": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "A4_RESULT_RETRACTION",
+      "status": "PASS",
+      "workspaceState": "QUARANTINED",
+      "recoveryOutcome": "RESULT_RETRACTION_FAILED",
+      "openedHeadlessSessions": 2,
+      "confirmedClosedSessions": 2,
+      "originalChangedBytes": 0,
+      "publicationCount": 1,
+      "details": {
+        "errorCode": "PUBLISHED_RESULT_RETRACTION_FAILED",
+        "expectedWorkspaceState": "QUARANTINED",
+        "expectedRecoveryOutcome": "RESULT_RETRACTION_FAILED",
+        "expectedPublicationCount": 1,
+        "expectedOutcomeMatched": true,
+        "sourceTreeUnchanged": true,
+        "sessionsConfirmed": true,
+        "resultPresent": true,
+        "unconfirmedSessions": 0,
+        "safeNextAction": "PRESERVE_RESULT_NO_DELETE",
+        "hostDirectoryRenameBlockedObserved": true,
+        "hostDirectoryRenameBlockedPath": "sch",
+        "hostDirectoryRenameProbeError": "EPERM",
+        "renameAttempts": [
+          {
+            "operation": "PUBLICATION_COMMIT",
+            "profile": "standard",
+            "attempts": 1,
+            "totalWaitMs": 0,
+            "finalErrorCode": null,
+            "succeeded": true
+          },
+          {
+            "operation": "RESULT_RETRACTION",
+            "profile": "recovery",
+            "attempts": 11,
+            "totalWaitMs": 8075,
+            "finalErrorCode": "EPERM",
+            "succeeded": false
+          }
+        ]
+      }
+    }
+  ],
+  "originalChangedBytes": 0,
+  "publicationCount": 1,
+  "t19": {
+    "executed": true,
+    "status": "PASS",
+    "completionCancellationObserved": false,
+    "errorCode": null
+  },
+  "hostDirectoryRenameBoundaryObserved": true,
+  "coreRecoveryGatePassed": true,
+  "externalModelCalls": 0,
+  "hardwareRelease": "HOLD",
+  "receiptSha256": "a448f190ee8e3a3bbb392b9639502c51af32683a57e2db29d19c2868985e37e4"
+}

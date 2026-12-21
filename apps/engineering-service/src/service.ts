@@ -8,6 +8,7 @@ import {
   ScopedLcedaAdapter,
   writePrivate,
   type ProjectWorkspace,
+  type WorkspaceRecoveryDiagnostics,
 } from "../../project-workspace/src/index.ts";
 
 import {
@@ -199,108 +200,313 @@ function errorMessage(error: unknown): string {
   ).slice(0, 2000);
 }
 
-function errorStatus(
+function failureErrorTree(
   error: unknown,
-  workspace?: ProjectWorkspace
+  seen = new Set<object>()
+): unknown[] {
+  if (
+    error !== null &&
+    typeof error === "object"
+  ) {
+    const object = error as object;
+
+    if (seen.has(object)) {
+      return [];
+    }
+
+    seen.add(object);
+  }
+
+  const values: unknown[] = [error];
+
+  if (error instanceof AggregateError) {
+    for (const child of error.errors) {
+      values.push(
+        ...failureErrorTree(child, seen)
+      );
+    }
+  }
+
+  if (
+    error instanceof Error &&
+    "cause" in error
+  ) {
+    values.push(
+      ...failureErrorTree(error.cause, seen)
+    );
+  }
+
+  return values;
+}
+
+function failureMessages(
+  error: unknown
+): string[] {
+  return failureErrorTree(error)
+    .map(errorMessage)
+    .filter((message) => message.length > 0);
+}
+
+export function failureCauses(
+  error: unknown
+): string[] {
+  if (!(error instanceof AggregateError)) {
+    return [];
+  }
+
+  return failureErrorTree(error)
+    .slice(1)
+    .map(errorMessage)
+    .filter((message) => message.length > 0);
+}
+
+export interface OperatorGuidance {
+  code: string;
+  message: string;
+  safeRetry: boolean;
+  steps: string[];
+}
+
+export function operatorGuidanceForStatus(
+  status: EngineeringStatus,
+  recovery:
+    | WorkspaceRecoveryDiagnostics
+    | null = null
+): OperatorGuidance {
+  switch (status) {
+    case "ROLLED_BACK":
+      return {
+        code: "RECOVERY_ROLLED_BACK",
+        message:
+          "隔离工作区已恢复到事务前快照，原工程保持未改变。",
+        safeRetry: true,
+        steps: [
+          "确认报告中的源工程检查点全部 identical=true。",
+          "确认所有 CLI 无头会话 closeConfirmed=true。",
+          "可在新的隔离工作区重新执行事务。",
+        ],
+      };
+
+    case "ROLLBACK_FAILED":
+      return {
+        code: "RECOVERY_ROLLBACK_FAILED",
+        message:
+          "恢复改名或发布结果撤回失败，隔离现场已保留。",
+        safeRetry: false,
+        steps: [
+          "先读取 failure-report.json。",
+          "核对 recovery.rename 的最终错误码和重试次数。",
+          "保留 quarantine 现场，完成会话账本核验后再处理。",
+          "严禁对用户桌面 GUI 执行 lceda-pro stop。",
+        ],
+      };
+
+    case "SESSION_UNCONFIRMED":
+      return {
+        code: "RECOVERY_SESSION_UNCONFIRMED",
+        message:
+          "无头会话关闭状态未完成确认，当前工作区禁止移动和再次写入。",
+        safeRetry: false,
+        steps: [
+          "保留 working 目录和全部故障证据。",
+          "核对 lifecycle 中 closeConfirmed、status 和 errorCode。",
+          "会话状态确认前禁止重试写入。",
+          "严禁对用户桌面 GUI 执行 lceda-pro stop。",
+        ],
+      };
+
+    case "ORIGINAL_CHANGED":
+      return {
+        code: "RECOVERY_ORIGINAL_CHANGED",
+        message:
+          "源工程检查点发生变化，事务已停止。",
+        safeRetry: false,
+        steps: [
+          "保留当前失败报告和源工程变化证据。",
+          "重新确认用户当前源工程路径和内容摘要。",
+          "基于当前源工程重新创建隔离工作区。",
+        ],
+      };
+
+    case "EXECUTION_FAILED":
+      return {
+        code: "RECOVERY_EXECUTION_FAILED",
+        message:
+          recovery?.outcome === "QUARANTINED"
+            ? "工程执行失败，工作区已隔离保存。"
+            : "工程执行失败，尚未形成可发布结果。",
+        safeRetry: false,
+        steps: [
+          "读取 failure-report.json 和生命周期账本。",
+          "确认 publicationCount 与 result.present。",
+          "修复根因后从新的隔离工作区重新开始。",
+        ],
+      };
+
+    default:
+      return {
+        code: "RECOVERY_NO_FAILURE",
+        message: "当前结果没有恢复处置要求。",
+        safeRetry: true,
+        steps: [],
+      };
+  }
+}
+
+function workspaceEvidence(
+  workspace: ProjectWorkspace | undefined,
+  adapter: ScopedLcedaAdapter | undefined
+): Record<string, unknown> {
+  const lifecycle = adapter?.lifecycle ?? [];
+  const recovery = workspace
+    ?.recoveryDiagnostics ?? null;
+
+  return {
+    workspaceState:
+      workspace?.state ?? null,
+
+    workspaceRecoveryMethod:
+      workspace?.recoveryMethod ?? null,
+
+    workspaceRecovery:
+      recovery,
+
+    openedHeadlessSessions:
+      lifecycle.length,
+
+    confirmedClosedSessions:
+      lifecycle.filter(
+        (record) => record.closeConfirmed
+      ).length,
+
+    publicationCount:
+      recovery?.result.publicationCount ?? 0,
+
+    resultPresent:
+      recovery?.result.present ?? null,
+
+    failureReportRelativePath:
+      workspace
+        ? "failure-report.json"
+        : null,
+  };
+}
+
+export function errorStatus(
+  error: unknown,
+  workspace?: ProjectWorkspace,
+  transactionStarted = false
 ): EngineeringStatus {
-  const message = errorMessage(error);
+  const messages = failureMessages(error);
+  const combined = messages.join("\n");
+  const recovery =
+    workspace?.recoveryDiagnostics ?? null;
+
+  const sourceChanged =
+    Boolean(
+      workspace?.checkpoints.some(
+        (checkpoint) => !checkpoint.identical
+      )
+    ) ||
+    recovery?.source.confirmedUnchanged ===
+      false ||
+    /ORIGINAL_PROJECT_CHANGED|ORIGINAL_DIRECTORY_CHANGED|ORIGINAL_SNAPSHOT_CHANGED|PROTECTED_WORKING_CHANGED/
+      .test(combined);
 
   if (
     /EXTERNAL_OPTIONS_NOT_ALLOWED_ON_INTERNAL_EXECUTOR/
-      .test(message)
+      .test(combined)
   ) {
     return "INVALID_REQUEST";
   }
 
-  if (
-    workspace?.checkpoints.some(
-      (c) => !c.identical
-    ) ||
-    /ORIGINAL_PROJECT_CHANGED/.test(message)
-  ) {
+  if (sourceChanged) {
     return "ORIGINAL_CHANGED";
   }
 
-  if (
-    /SESSION_CLOSE_UNCONFIRMED|SESSION_ID_REUSED|AUTO_ROUTE_CANCEL_UNCONFIRMED|AUTO_ROUTE_START_UNCONFIRMED|AUTO_ROUTE_NO_JOB_ID|CLI timed out/.test(
-      message
-    )
-  ) {
+  const sessionUnconfirmed =
+    /SESSION_CLOSE_UNCONFIRMED|SESSION_ID_REUSED|AUTO_ROUTE_CANCEL_UNCONFIRMED|AUTO_ROUTE_START_UNCONFIRMED|AUTO_ROUTE_NO_JOB_ID|CLI timed out|SessionCloseUnconfirmedError/
+      .test(combined) ||
+    recovery?.uncertain === true ||
+    (recovery?.sessions.unconfirmedSessions ?? 0) > 0;
+
+  if (sessionUnconfirmed) {
     return "SESSION_UNCONFIRMED";
   }
 
   if (
-    /STALE_|PLAN_SHA256|CATALOG_CHANGED/.test(
-      message
-    )
+    /STALE_|PLAN_SHA256|CATALOG_CHANGED/
+      .test(combined)
   ) {
     return "STALE_PLAN";
   }
 
   if (
-    /UNSUPPORTED_MUTATION_DOMAIN|MUTATION_SUPPORT_GATE/.test(
-      message
-    )
+    /UNSUPPORTED_MUTATION_DOMAIN|MUTATION_SUPPORT_GATE/
+      .test(combined)
   ) {
     return "UNSUPPORTED_DOMAIN";
   }
 
   if (
-    /PRODUCT_LAYOUT_SEARCH_EXHAUSTED/.test(
-      message
-    )
+    /PRODUCT_LAYOUT_SEARCH_EXHAUSTED/
+      .test(combined)
   ) {
     return "SEARCH_EXHAUSTED";
   }
 
   if (
-    /UNKNOWN_OR_UNAVAILABLE_MIGRATION|INVALID_PROJECT_ARGUMENT|INVALID_CREATE_SPEC|UNKNOWN_SELECTED_OPERATION|INVALID_DRY_RUN|INVALID_PLAN_ACTION/.test(
-      message
-    )
+    /UNKNOWN_OR_UNAVAILABLE_MIGRATION|INVALID_PROJECT_ARGUMENT|INVALID_CREATE_SPEC|UNKNOWN_SELECTED_OPERATION|INVALID_DRY_RUN|INVALID_PLAN_ACTION/
+      .test(combined)
   ) {
     return "INVALID_REQUEST";
   }
 
   if (
-    workspace?.state === "QUARANTINED"
-  ) {
-    return "ROLLBACK_FAILED";
-  }
-
-  if (
-    /SESSION_CLOSE_UNCONFIRMED|SESSION_ID_REUSED/.test(
-      message
-    )
-  ) {
-    return "SESSION_UNCONFIRMED";
-  }
-
-  if (
-    /STALE_PLAN|STALE_OR_MISSING_PLAN|STALE_SUPPORT/.test(
-      message
-    )
-  ) {
-    return "STALE_PLAN";
-  }
-
-  if (
-    /INVALID_BATCH|INVALID_STOCKOUT|UNKNOWN_STOCKOUT|INVALID_MIGRATION_SELECTION|DUPLICATE_OR_INVALID_SELECTION|UNKNOWN_SELECTED_OPERATION|MISSING_SELECTED_DEPENDENCY|INCOMPLETE_ATOMIC_GROUP/.test(
-      message
-    )
+    /INVALID_BATCH|INVALID_STOCKOUT|UNKNOWN_STOCKOUT|INVALID_MIGRATION_SELECTION|DUPLICATE_OR_INVALID_SELECTION|UNKNOWN_SELECTED_OPERATION|MISSING_SELECTED_DEPENDENCY|INCOMPLETE_ATOMIC_GROUP/
+      .test(combined)
   ) {
     return "INVALID_REQUEST";
   }
 
   if (
-    /LOAD_ENVELOPE/.test(message)
+    /LOAD_ENVELOPE/.test(combined)
   ) {
     return "NEEDS_CLARIFICATION";
   }
 
   if (
-    /CACHE_MISS|LlmCacheMissError/.test(message)
+    /CACHE_MISS|LlmCacheMissError/.test(combined)
   ) {
     return "CACHE_MISS";
+  }
+
+  if (
+    transactionStarted &&
+    (
+      recovery?.outcome ===
+        "ROLLBACK_FAILED" ||
+      recovery?.outcome ===
+        "RESULT_RETRACTION_FAILED" ||
+      workspace?.state === "QUARANTINED" ||
+      /WORKSPACE_FAILURE_WITH_INVARIANT_VIOLATIONS|PUBLISHED_RESULT_RETRACTION_FAILED/
+        .test(combined)
+    )
+  ) {
+    return "ROLLBACK_FAILED";
+  }
+
+  if (
+    transactionStarted &&
+    (
+      workspace?.state === "ROLLED_BACK" ||
+      recovery?.outcome ===
+        "READ_ONLY_VERIFIED_UNCHANGED" ||
+      recovery?.outcome ===
+        "SNAPSHOT_RESTORED"
+    )
+  ) {
+    return "ROLLED_BACK";
   }
 
   return "EXECUTION_FAILED";
@@ -732,6 +938,29 @@ function finishDiagnostic(
 
       workspaceState:
         workspace.state,
+
+      workspaceRecoveryMethod:
+        workspace.recoveryMethod,
+
+      workspaceRecovery:
+        workspace.recoveryDiagnostics,
+
+      publicationCount:
+        workspace.recoveryDiagnostics
+          .result.publicationCount,
+
+      resultPresent:
+        workspace.recoveryDiagnostics
+          .result.present,
+
+      failureReportRelativePath:
+        "failure-report.json",
+
+      operatorGuidance:
+        operatorGuidanceForStatus(
+          status,
+          workspace.recoveryDiagnostics
+        ),
 
       originalTreeSha256:
         workspace.originalTreeSha256,
@@ -1336,6 +1565,11 @@ async function existing(
       hardwareRelease: "HOLD",
 
       workspaceRoot: workspace.root,
+
+      ...workspaceEvidence(
+        workspace,
+        adapter
+      ),
     };
 
     let blindAudit = null;
@@ -1677,6 +1911,11 @@ async function existing(
           },
 
           hardwareRelease: "HOLD",
+
+          ...workspaceEvidence(
+            workspace,
+            adapter
+          ),
         }
       );
     }
@@ -1783,30 +2022,27 @@ async function existing(
 
     let status = errorStatus(
       error,
-      workspace
+      workspace,
+      transactionStarted
     );
 
     if (
       !transactionStarted &&
-
       status === "ROLLBACK_FAILED"
     ) {
-      // 预检查发生故障，尚未进入写事务。
-      // 读取副本原位保留，不虚报写事务回滚失败。
       status = "EXECUTION_FAILED";
     }
 
     if (
       adapter?.lifecycle.some(
-        (r) =>
-          !r.closeConfirmed &&
-
+        (record) =>
+          !record.closeConfirmed &&
           (
-            r.sessionId !== null ||
-
-            r.status === "OWNERSHIP_REJECTED" ||
-
-            r.status === "CLOSE_UNCONFIRMED"
+            record.sessionId !== null ||
+            record.status ===
+              "OWNERSHIP_REJECTED" ||
+            record.status ===
+              "CLOSE_UNCONFIRMED"
           )
       )
     ) {
@@ -1814,29 +2050,29 @@ async function existing(
     }
 
     if (
-      transactionStarted &&
-      workspace?.state === "ROLLED_BACK" &&
-      status === "EXECUTION_FAILED"
-    ) {
-      status = "ROLLED_BACK";
-    }
-
-    if (
-      adapter?.lifecycle.some(
-        (r) =>
-          r.status === "CLOSE_UNCONFIRMED"
-      )
-    ) {
-      status = "SESSION_UNCONFIRMED";
-    }
-
-    if (
       workspace?.checkpoints.some(
-        (c) => !c.identical
+        (checkpoint) => !checkpoint.identical
       )
     ) {
       status = "ORIGINAL_CHANGED";
     }
+
+    if (
+      transactionStarted &&
+      workspace?.state === "ROLLED_BACK" &&
+      (
+        status === "EXECUTION_FAILED" ||
+        status === "ROLLBACK_FAILED"
+      )
+    ) {
+      status = "ROLLED_BACK";
+    }
+
+    const operatorGuidance =
+      operatorGuidanceForStatus(
+        status,
+        workspace?.recoveryDiagnostics ?? null
+      );
 
     const diagnostic = engineeringResult(
       command,
@@ -1850,11 +2086,7 @@ async function existing(
         error: errorMessage(error),
 
         causes:
-          error instanceof AggregateError
-            ? error.errors.map(
-                (e) => errorMessage(e)
-              )
-            : [],
+          failureCauses(error),
 
         secondaryError,
 
@@ -1866,6 +2098,32 @@ async function existing(
 
         workspaceRecoveryMethod:
           workspace?.recoveryMethod ?? null,
+
+        workspaceRecovery:
+          workspace?.recoveryDiagnostics ?? null,
+
+        openedHeadlessSessions:
+          adapter?.lifecycle.length ?? 0,
+
+        confirmedClosedSessions:
+          adapter?.lifecycle.filter(
+            (record) => record.closeConfirmed
+          ).length ?? 0,
+
+        publicationCount:
+          workspace?.recoveryDiagnostics
+            .result.publicationCount ?? 0,
+
+        resultPresent:
+          workspace?.recoveryDiagnostics
+            .result.present ?? null,
+
+        failureReportRelativePath:
+          workspace
+            ? "failure-report.json"
+            : null,
+
+        operatorGuidance,
 
         scratch:
           workspace?.lastReadCopy ?? null,
@@ -2313,16 +2571,34 @@ async function createCore(
       }
     }
   } catch (error) {
-    let status = errorStatus(error);
+    const lifecycle =
+      adapter?.lifecycle ?? [];
+
+    const transactionStarted =
+      journal.createdProjects !== 0;
+
+    let status = errorStatus(
+      error,
+      undefined,
+      transactionStarted
+    );
 
     if (
-      adapter?.lifecycle.some(
-        (r) =>
-          r.status === "CLOSE_UNCONFIRMED"
+      lifecycle.some(
+        (record) =>
+          !record.closeConfirmed ||
+          record.status ===
+            "CLOSE_UNCONFIRMED"
       )
     ) {
       status = "SESSION_UNCONFIRMED";
     }
+
+    const operatorGuidance =
+      operatorGuidanceForStatus(
+        status,
+        null
+      );
 
     return engineeringResult(
       "create",
@@ -2331,13 +2607,34 @@ async function createCore(
       {
         error: errorMessage(error),
 
+        causes:
+          failureCauses(error),
+
         createdProjects:
           journal.createdProjects,
 
+        publicationCount:
+          journal.createdProjects ?? 0,
+
         synthesisJournal: journal,
 
-        lifecycle:
-          adapter?.lifecycle ?? [],
+        workspaceState: null,
+        workspaceRecoveryMethod: null,
+        workspaceRecovery: null,
+        resultPresent: null,
+        failureReportRelativePath: null,
+
+        openedHeadlessSessions:
+          lifecycle.length,
+
+        confirmedClosedSessions:
+          lifecycle.filter(
+            (record) => record.closeConfirmed
+          ).length,
+
+        lifecycle,
+
+        operatorGuidance,
 
         applied: false,
 

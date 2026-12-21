@@ -348,23 +348,486 @@ const RESULT_KEYS = [
 
   "advisoryOnly",
 
+  "workspaceState",
+
   "workspaceRecoveryMethod",
+
+  "workspaceRecovery",
+
+  "openedHeadlessSessions",
+
+  "confirmedClosedSessions",
+
+  "publicationCount",
+
+  "resultPresent",
+
+  "failureReportRelativePath",
+
+  "operatorGuidance",
+
+  "causes",
+
+  "secondaryError",
 
   "hardwareRelease",
 ] as const;
 
+const STUDIO_WORKSPACE_STATES = new Set([
+  "READY",
+  "READING",
+  "WRITING",
+  "CANDIDATE",
+  "VERIFYING",
+  "PUBLISHING",
+  "PUBLISHED",
+  "ROLLED_BACK",
+  "QUARANTINED",
+]);
+
+const STUDIO_RECOVERY_METHODS = new Set([
+  "NONE",
+  "READ_ONLY_VERIFIED_UNCHANGED",
+  "SNAPSHOT_RESTORED",
+]);
+
+const STUDIO_RECOVERY_OUTCOMES = new Set([
+  "NONE",
+  "READ_ONLY_VERIFIED_UNCHANGED",
+  "SNAPSHOT_RESTORED",
+  "ROLLBACK_SKIPPED_SESSION_UNCONFIRMED",
+  "ROLLBACK_SKIPPED_ORIGINAL_CHANGED",
+  "ROLLBACK_FAILED",
+  "RESULT_RETRACTION_FAILED",
+  "QUARANTINED",
+]);
+
+function safeEngineeringCode(
+  value: unknown
+): string {
+  if (typeof value !== "string") {
+    return "ENGINEERING_DIAGNOSTIC_REDACTED";
+  }
+
+  if (
+    value.includes("CLI timed out")
+  ) {
+    return "CLI_TIMEOUT";
+  }
+
+  const match =
+    /^([A-Z][A-Z0-9_]{2,120})(?:\b|:)/
+      .exec(value);
+
+  return match?.[1] ??
+    "ENGINEERING_DIAGNOSTIC_REDACTED";
+}
+
+function safeRelativeEvidencePath(
+  value: unknown
+): string | null {
+  if (typeof value !== "string") {
+    return null;
+  }
+
+  if (
+    value.length === 0 ||
+    value.length > 240 ||
+    /^[A-Za-z]:[\\/]/.test(value) ||
+    value.startsWith("/") ||
+    value.startsWith("\\") ||
+    value.includes("\0") ||
+    value === ".." ||
+    value.startsWith("../") ||
+    value.startsWith("..\\")
+  ) {
+    return null;
+  }
+
+  return value.replaceAll("\\", "/");
+}
+
+function safeInteger(
+  value: unknown
+): number | null {
+  return (
+    typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value >= 0
+  )
+    ? value
+    : null;
+}
+
+function safeBoolean(
+  value: unknown
+): boolean {
+  return value === true;
+}
+
+function safeRecoveryView(
+  value: unknown
+): Data | null {
+  if (
+    value === null ||
+    typeof value !== "object" ||
+    Array.isArray(value)
+  ) {
+    return null;
+  }
+
+  const source = value as Record<
+    string,
+    unknown
+  >;
+
+  const rename = Array.isArray(source.rename)
+    ? source.rename.map((item) => {
+        if (
+          item === null ||
+          typeof item !== "object" ||
+          Array.isArray(item)
+        ) {
+          return null;
+        }
+
+        const row = item as Record<
+          string,
+          unknown
+        >;
+
+        return {
+          operation:
+            safeEngineeringCode(row.operation),
+
+          profile:
+            row.profile === "standard" ||
+            row.profile === "recovery"
+              ? row.profile
+              : null,
+
+          fromRelativePath:
+            safeRelativeEvidencePath(
+              row.fromRelativePath
+            ),
+
+          toRelativePath:
+            safeRelativeEvidencePath(
+              row.toRelativePath
+            ),
+
+          attempts:
+            safeInteger(row.attempts),
+
+          retryableErrorCodes:
+            Array.isArray(
+              row.retryableErrorCodes
+            )
+              ? row.retryableErrorCodes
+                  .map(safeEngineeringCode)
+                  .filter(
+                    (code) =>
+                      code !==
+                      "ENGINEERING_DIAGNOSTIC_REDACTED"
+                  )
+              : [],
+
+          totalWaitMs:
+            safeInteger(row.totalWaitMs),
+
+          finalErrorCode:
+            row.finalErrorCode === null
+              ? null
+              : safeEngineeringCode(
+                  row.finalErrorCode
+                ),
+
+          succeeded:
+            safeBoolean(row.succeeded),
+        };
+      }).filter(Boolean)
+    : [];
+
+  const working =
+    source.working &&
+    typeof source.working === "object" &&
+    !Array.isArray(source.working)
+      ? source.working as Record<
+          string,
+          unknown
+        >
+      : {};
+
+  const result =
+    source.result &&
+    typeof source.result === "object" &&
+    !Array.isArray(source.result)
+      ? source.result as Record<
+          string,
+          unknown
+        >
+      : {};
+
+  const sessions =
+    source.sessions &&
+    typeof source.sessions === "object" &&
+    !Array.isArray(source.sessions)
+      ? source.sessions as Record<
+          string,
+          unknown
+        >
+      : {};
+
+  const sourceEvidence =
+    source.source &&
+    typeof source.source === "object" &&
+    !Array.isArray(source.source)
+      ? source.source as Record<
+          string,
+          unknown
+        >
+      : {};
+
+  const outcome =
+    safeEngineeringCode(source.outcome);
+
+  return {
+    schemaVersion:
+      source.schemaVersion ===
+        "workspace-recovery-v1"
+        ? "workspace-recovery-v1"
+        : "workspace-recovery-v1",
+
+    outcome:
+      STUDIO_RECOVERY_OUTCOMES.has(outcome)
+        ? outcome
+        : "QUARANTINED",
+
+    uncertain:
+      safeBoolean(source.uncertain),
+
+    rollbackAttempted:
+      safeBoolean(source.rollbackAttempted),
+
+    rollbackCompleted:
+      safeBoolean(source.rollbackCompleted),
+
+    rollbackSkippedReason:
+      source.rollbackSkippedReason === null
+        ? null
+        : safeEngineeringCode(
+            source.rollbackSkippedReason
+          ),
+
+    safeNextAction:
+      source.safeNextAction ===
+          "PRESERVE_WORKING_NO_DELETE" ||
+      source.safeNextAction ===
+          "PRESERVE_RESULT_NO_DELETE"
+        ? source.safeNextAction
+        : "NONE",
+
+    rename,
+
+    working: {
+      preserved:
+        safeBoolean(working.preserved),
+
+      quarantined:
+        safeBoolean(working.quarantined),
+
+      restored:
+        safeBoolean(working.restored),
+
+      quarantineRelativePath:
+        safeRelativeEvidencePath(
+          working.quarantineRelativePath
+        ),
+    },
+
+    result: {
+      publicationCount:
+        safeInteger(result.publicationCount) ?? 0,
+
+      present:
+        safeBoolean(result.present),
+
+      retractionAttempted:
+        safeBoolean(
+          result.retractionAttempted
+        ),
+
+      retracted:
+        safeBoolean(result.retracted),
+
+      quarantineRelativePath:
+        safeRelativeEvidencePath(
+          result.quarantineRelativePath
+        ),
+    },
+
+    sessions: {
+      openedHeadlessSessions:
+        safeInteger(
+          sessions.openedHeadlessSessions
+        ) ?? 0,
+
+      confirmedClosedSessions:
+        safeInteger(
+          sessions.confirmedClosedSessions
+        ) ?? 0,
+
+      unconfirmedSessions:
+        safeInteger(
+          sessions.unconfirmedSessions
+        ) ?? 0,
+
+      autoRouteCancellationUnconfirmed:
+        safeBoolean(
+          sessions.autoRouteCancellationUnconfirmed
+        ),
+    },
+
+    source: {
+      lastCheckpointStage:
+        typeof sourceEvidence
+          .lastCheckpointStage === "string" &&
+        sourceEvidence.lastCheckpointStage
+          .length <= 120
+          ? sourceEvidence.lastCheckpointStage
+          : null,
+
+      confirmedUnchanged:
+        sourceEvidence.confirmedUnchanged === true
+          ? true
+          : sourceEvidence.confirmedUnchanged ===
+              false
+            ? false
+            : null,
+
+      originalChangedBytes:
+        sourceEvidence.originalChangedBytes ===
+          null
+          ? null
+          : safeInteger(
+              sourceEvidence.originalChangedBytes
+            ),
+    },
+  };
+}
+
+const SAFE_GUIDANCE: Record<
+  string,
+  {
+    message: string;
+    safeRetry: boolean;
+    steps: string[];
+  }
+> = {
+  RECOVERY_ROLLED_BACK: {
+    message:
+      "隔离工作区已恢复到事务前快照，原工程保持未改变。",
+    safeRetry: true,
+    steps: [
+      "确认源工程检查点全部一致。",
+      "确认所有 CLI 无头会话均已关闭。",
+      "可在新的隔离工作区重新执行事务。",
+    ],
+  },
+
+  RECOVERY_ROLLBACK_FAILED: {
+    message:
+      "恢复改名或发布结果撤回失败，隔离现场已保留。",
+    safeRetry: false,
+    steps: [
+      "读取 failure-report.json。",
+      "核对 recovery.rename 的错误码和重试次数。",
+      "保留隔离现场并完成会话账本核验。",
+      "严禁对用户桌面 GUI 执行 lceda-pro stop。",
+    ],
+  },
+
+  RECOVERY_SESSION_UNCONFIRMED: {
+    message:
+      "无头会话关闭状态未完成确认，当前工作区禁止移动和再次写入。",
+    safeRetry: false,
+    steps: [
+      "保留 working 目录和全部故障证据。",
+      "核对 lifecycle 的 closeConfirmed、status 和 errorCode。",
+      "会话状态确认前禁止重试写入。",
+      "严禁对用户桌面 GUI 执行 lceda-pro stop。",
+    ],
+  },
+
+  RECOVERY_ORIGINAL_CHANGED: {
+    message:
+      "源工程检查点发生变化，事务已停止。",
+    safeRetry: false,
+    steps: [
+      "保留失败报告和源工程变化证据。",
+      "重新确认当前源工程路径与内容摘要。",
+      "基于当前源工程创建新的隔离工作区。",
+    ],
+  },
+
+  RECOVERY_EXECUTION_FAILED: {
+    message:
+      "工程执行失败，当前结果不能作为发布依据。",
+    safeRetry: false,
+    steps: [
+      "读取 failure-report.json 和生命周期账本。",
+      "确认 publicationCount 与 result.present。",
+      "从新的隔离工作区重新开始。",
+    ],
+  },
+};
+
+function safeGuidanceView(
+  value: unknown
+): Data | null {
+  if (
+    value === null ||
+    typeof value !== "object" ||
+    Array.isArray(value)
+  ) {
+    return null;
+  }
+
+  const source = value as Record<
+    string,
+    unknown
+  >;
+
+  const code = safeEngineeringCode(
+    source.code
+  );
+
+  const known = SAFE_GUIDANCE[code];
+
+  if (!known) {
+    return {
+      code: "RECOVERY_EXECUTION_FAILED",
+      ...SAFE_GUIDANCE.RECOVERY_EXECUTION_FAILED,
+    };
+  }
+
+  return {
+    code,
+    message: known.message,
+    safeRetry: known.safeRetry,
+    steps: [...known.steps],
+  };
+}
+
 function engineeringView(
   value: EngineeringResult
 ): Data {
-  if (isDiagnosticResult(value)) {
-    return diagnosticStudioView(value);
-  }
-
-  const output = selectedFields(
-    value,
-
-    RESULT_KEYS
-  );
+  const output = isDiagnosticResult(value)
+    ? diagnosticStudioView(value)
+    : selectedFields(
+        value,
+        RESULT_KEYS
+      );
 
   if (
     value.verification &&
@@ -402,16 +865,78 @@ function engineeringView(
   for (const key of [
     "error",
     "externalError",
+    "secondaryError",
   ]) {
     const raw = value[key];
 
     if (typeof raw === "string") {
       output[key] =
-        /^[A-Z][A-Z0-9_]{2,95}$/.test(raw)
-          ? raw
-          : "ENGINEERING_DIAGNOSTIC_REDACTED";
+        safeEngineeringCode(raw);
     }
   }
+
+  if (Array.isArray(value.causes)) {
+    output.causes = value.causes
+      .map(safeEngineeringCode)
+      .filter(
+        (code) =>
+          code !==
+          "ENGINEERING_DIAGNOSTIC_REDACTED"
+      );
+  }
+
+  if (
+    STUDIO_WORKSPACE_STATES.has(
+      String(value.workspaceState)
+    )
+  ) {
+    output.workspaceState =
+      value.workspaceState;
+  } else if (value.workspaceState !== null) {
+    output.workspaceState = null;
+  }
+
+  if (
+    STUDIO_RECOVERY_METHODS.has(
+      String(value.workspaceRecoveryMethod)
+    )
+  ) {
+    output.workspaceRecoveryMethod =
+      value.workspaceRecoveryMethod;
+  } else {
+    output.workspaceRecoveryMethod = "NONE";
+  }
+
+  output.workspaceRecovery =
+    safeRecoveryView(
+      value.workspaceRecovery
+    );
+
+  output.openedHeadlessSessions =
+    safeInteger(
+      value.openedHeadlessSessions
+    );
+
+  output.confirmedClosedSessions =
+    safeInteger(
+      value.confirmedClosedSessions
+    );
+
+  output.publicationCount =
+    safeInteger(value.publicationCount);
+
+  output.resultPresent =
+    value.resultPresent === true;
+
+  output.failureReportRelativePath =
+    safeRelativeEvidencePath(
+      value.failureReportRelativePath
+    );
+
+  output.operatorGuidance =
+    safeGuidanceView(
+      value.operatorGuidance
+    );
 
   output.hardwareRelease = "HOLD";
 

@@ -1592,3 +1592,56 @@ footer {
     font-size: 10px;
   }
 }
+
+.recovery-card {
+  border-left: 4px solid var(--blue);
+  background: #fbfdff;
+}
+
+.recovery-card-good {
+  border-left-color: var(--accent);
+  background: #f5fcf9;
+}
+
+.recovery-card-bad {
+  border-left-color: var(--bad);
+  background: #fff8f8;
+}
+
+.recovery-card[data-recovery-outcome="SESSION_UNCONFIRMED"] {
+  border-left-color: var(--bad);
+  background: #fff4f4;
+}
+
+.recovery-card[data-recovery-outcome="ORIGINAL_CHANGED"] {
+  border-left-color: var(--bad);
+  background: #fff1f1;
+}
+
+.recovery-card[data-recovery-outcome="ROLLED_BACK"],
+.recovery-card[data-recovery-outcome="SNAPSHOT_RESTORED"] {
+  border-left-color: var(--accent);
+  background: #f3fbf7;
+}
+
+.recovery-card table {
+  min-width: 700px;
+}
+
+.recovery-card .metric {
+  min-height: 76px;
+}
+
+.recovery-card code {
+  user-select: text;
+}
+
+@media (max-width: 540px) {
+  .recovery-card table {
+    min-width: 620px;
+  }
+
+  .recovery-card .metric strong {
+    font-size: 15px;
+  }
+}

@@ -52,31 +52,79 @@ export interface SessionLifecycleRecord {
   durationMs: number;
 }
 
-function safeErrorCode(error: unknown): string {
-  if (error instanceof SessionCloseUnconfirmedError) {
-    return "SESSION_CLOSE_UNCONFIRMED";
+function nestedErrors(
+  error: unknown,
+  seen = new Set<object>()
+): unknown[] {
+  if (
+    error !== null &&
+    typeof error === "object"
+  ) {
+    const object = error as object;
+
+    if (seen.has(object)) {
+      return [];
+    }
+
+    seen.add(object);
   }
 
-  if (error instanceof Error) {
+  const values: unknown[] = [error];
+
+  if (error instanceof AggregateError) {
+    for (const child of error.errors) {
+      values.push(
+        ...nestedErrors(child, seen)
+      );
+    }
+  }
+
+  if (
+    error instanceof Error &&
+    "cause" in error
+  ) {
+    values.push(
+      ...nestedErrors(error.cause, seen)
+    );
+  }
+
+  return values;
+}
+
+function safeErrorCode(error: unknown): string {
+  for (const item of nestedErrors(error)) {
     if (
-      "code" in error &&
-      typeof error.code === "string" &&
-      /^[A-Z][A-Z0-9_]{1,80}$/.test(error.code)
+      item instanceof SessionCloseUnconfirmedError
     ) {
-      return error.code;
+      return "SESSION_CLOSE_UNCONFIRMED";
+    }
+
+    if (!(item instanceof Error)) {
+      continue;
+    }
+
+    if (
+      "code" in item &&
+      typeof item.code === "string" &&
+      /^[A-Z][A-Z0-9_]{1,80}$/.test(item.code)
+    ) {
+      return item.code;
     }
 
     const prefix =
-      /^([A-Z][A-Z0-9_]{2,79})(?:\b|:)/.exec(
-        error.message
-      )?.[1];
+      /^([A-Z][A-Z0-9_]{2,95})(?:\b|:)/
+        .exec(item.message)
+        ?.[1];
 
-    if (prefix) return prefix;
+    if (prefix) {
+      return prefix;
+    }
 
     if (
-      /^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(error.name)
+      /^[A-Za-z][A-Za-z0-9_]{0,79}$/
+        .test(item.name)
     ) {
-      return error.name;
+      return item.name;
     }
   }
 

@@ -1979,6 +1979,267 @@
     );
   }
 
+  function renderRecoveryCard(result) {
+    const recovery = result.workspaceRecovery;
+
+    const status = result.status;
+
+    const recoveryOutcome =
+      recovery?.outcome;
+
+    const visible =
+      [
+        "ROLLED_BACK",
+        "ROLLBACK_FAILED",
+        "SESSION_UNCONFIRMED",
+        "ORIGINAL_CHANGED"
+      ].includes(status) ||
+
+      (
+        Boolean(recovery) &&
+        typeof recoveryOutcome === "string" &&
+        recoveryOutcome !== "NONE"
+      );
+
+    if (!visible) {
+      return null;
+    }
+
+    const outcome =
+      recovery?.outcome ||
+      status ||
+      "EXECUTION_FAILED";
+
+    const severe =
+      [
+        "ROLLBACK_FAILED",
+        "SESSION_UNCONFIRMED",
+        "ORIGINAL_CHANGED",
+        "RESULT_RETRACTION_FAILED"
+      ].includes(outcome);
+
+    const card = panel(
+      "故障恢复与隔离现场",
+      "恢复账本由服务端生成。当前卡片不允许继续写入用户原工程。"
+    );
+
+    card.classList.add("recovery-card");
+
+    card.classList.toggle(
+      "recovery-card-bad",
+      severe
+    );
+
+    card.classList.toggle(
+      "recovery-card-good",
+      outcome === "ROLLED_BACK" ||
+        outcome ===
+          "SNAPSHOT_RESTORED"
+    );
+
+    card.dataset.recoveryOutcome =
+      outcome;
+
+    card.append(
+      group(
+        "badges",
+
+        badge(
+          outcome,
+          severe ? "bad" : "good"
+        ),
+
+        result.workspaceState
+          ? badge(
+              "工作区 · " +
+                result.workspaceState,
+              result.workspaceState ===
+                "QUARANTINED"
+                ? "bad"
+                : "info"
+            )
+          : null,
+
+        result.workspaceRecoveryMethod
+          ? badge(
+              "恢复方法 · " +
+                result.workspaceRecoveryMethod,
+              "info"
+            )
+          : null
+      )
+    );
+
+    const sessions =
+      recovery?.sessions;
+
+    const recoveryResult =
+      recovery?.result;
+
+    card.append(
+      group(
+        "metrics",
+
+        metric(
+          "已开启无头会话",
+          result.openedHeadlessSessions ??
+            sessions?.openedHeadlessSessions ??
+            "未测量",
+          "info"
+        ),
+
+        metric(
+          "已确认关闭",
+          result.confirmedClosedSessions ??
+            sessions?.confirmedClosedSessions ??
+            "未测量",
+          "info"
+        ),
+
+        metric(
+          "发布计数",
+          result.publicationCount ??
+            recoveryResult?.publicationCount ??
+            0,
+          recoveryResult?.publicationCount > 0
+            ? "warn"
+            : "good"
+        ),
+
+        metric(
+          "结果目录",
+          recoveryResult?.present === true
+            ? "仍存在"
+            : "不存在",
+          recoveryResult?.present === true
+            ? "bad"
+            : "good"
+        )
+      )
+    );
+
+    const renameRows =
+      Array.isArray(recovery?.rename)
+        ? recovery.rename.map(item => [
+            item.operation,
+            item.profile,
+            item.attempts,
+            item.totalWaitMs === null ||
+            item.totalWaitMs === undefined
+              ? "未测量"
+              : `${item.totalWaitMs} ms`,
+            item.finalErrorCode ||
+              (item.succeeded
+                ? "PASS"
+                : "FAILED"),
+            item.succeeded
+              ? badge("PASS", "good")
+              : badge("FAILED", "bad")
+          ])
+        : [];
+
+    if (renameRows.length) {
+      card.append(
+        el("h3", "目录改名恢复记录"),
+
+        table(
+          [
+            "操作",
+            "Profile",
+            "尝试次数",
+            "等待总时长",
+            "最终错误码",
+            "结果"
+          ],
+          renameRows
+        )
+      );
+    }
+
+    const pathRows = [];
+
+    const workingPath =
+      recovery?.working
+        ?.quarantineRelativePath;
+
+    const resultPath =
+      recoveryResult
+        ?.quarantineRelativePath;
+
+    if (workingPath) {
+      pathRows.push([
+        "working 隔离目录",
+        workingPath
+      ]);
+    }
+
+    if (resultPath) {
+      pathRows.push([
+        "result 撤回目录",
+        resultPath
+      ]);
+    }
+
+    if (
+      typeof recovery?.safeNextAction ===
+        "string" &&
+      recovery.safeNextAction !== "NONE"
+    ) {
+      pathRows.push([
+        "安全处置",
+        recovery.safeNextAction
+      ]);
+    }
+
+    if (
+      typeof result.failureReportRelativePath ===
+        "string"
+    ) {
+      pathRows.push([
+        "失败报告",
+        result.failureReportRelativePath
+      ]);
+    }
+
+    if (pathRows.length) {
+      card.append(
+        table(
+          ["证据项", "工作区相对路径"],
+          pathRows
+        )
+      );
+    }
+
+    const guidance = result.operatorGuidance;
+
+    if (guidance) {
+      card.append(
+        explain(
+          guidance.message,
+          severe ? "bad" : "info"
+        ),
+
+        details(
+          "安全处置指引",
+          bullets(guidance.steps),
+          true
+        )
+      );
+    } else if (
+      status === "SESSION_UNCONFIRMED"
+    ) {
+      card.append(
+        explain(
+          "会话关闭状态未确认。当前工作区禁止移动和再次写入。" +
+            "严禁对用户桌面 GUI 执行 lceda-pro stop。",
+          "bad"
+        )
+      );
+    }
+
+    return card;
+  }
+
   function jobHeader(job, title) {
     const r = job.result || {};
 
@@ -2041,6 +2302,13 @@
           key === "message" ? "info" : "bad"
         )
       );
+    }
+
+    const recoveryCard =
+      renderRecoveryCard(r);
+
+    if (recoveryCard) {
+      card.append(recoveryCard);
     }
 
     if (list(r.reasons).length) {
