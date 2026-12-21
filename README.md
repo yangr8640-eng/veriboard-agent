@@ -38,6 +38,7 @@
 | 检查自己的工程、预演 ECO | [VeriBoard Studio](#sec-studio) | Node.js 24、JLCEDA Pro |
 | 在嘉立创EDA内查看工程摘要、定位器件与网络 | [嘉立创只读伴侣](#sec-companion) | Node.js 24、JLCEDA Pro，独立扩展探针 |
 | 复核五组消融实测与事故敏感性 | [P0-4A 正式实验](#sec-p04a) | Node.js 24、完整 Git 历史，无需模型凭据 |
+| 评委快速验收导航 | [A3 评委快速验收导航](./docs/JUDGE-GUIDE.md) | 30 秒到完整证据、离线门禁与哈希锚点 |
 | 核对 BOM、CPL、Gerber 与焊盘 | [SMT 贴装前审查](#sec-smt) | 仅制造包模式无需 EDA |
 | 在工程助手中调用确定性工具 | [MCP Server 与 Skill](#sec-mcp) | Node.js 24、支持 stdio 的宿主 |
 | 重新执行历史无头工程基准 | [快速开始](#sec-quickstart) | Node.js、JLCEDA Pro |

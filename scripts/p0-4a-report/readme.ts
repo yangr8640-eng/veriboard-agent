@@ -49,6 +49,9 @@ const QUICK_COMPANION =
 const QUICK_ABLATION =
   "| 复核五组消融实测与事故敏感性 | [P0-4A 正式实验](#sec-p04a) | Node.js 24、完整 Git 历史，无需模型凭据 |";
 
+export const JUDGE_GUIDE_ROW =
+  "| 评委快速验收导航 | [A3 评委快速验收导航](./docs/JUDGE-GUIDE.md) | 30 秒到完整证据、离线门禁与哈希锚点 |";
+
 const OLD_NAV =
   "[实测成绩](#sec-scorecard) · [工程画廊](#sec-gallery) · [系统架构](#sec-arch) · [外部真实工程](#sec-p04b) · [能力边界](#sec-boundaries) · [独立证据复算](#sec-3c-eval)";
 
@@ -491,6 +494,9 @@ export function verifyReadmeText(
 export const D3 =
   "8981467bdc06e44a0074069ba654ad4b861d01e9";
 
+export const A3_PARENT =
+  "f66cc91952104e9622304f1106c6ce2654cfcfe0";
+
 const D3_GUI_STATUS = [
   "桌面 GUI 手工导入、顶部菜单实际交互及真实用户桌面工程发现阳性仍待独立实测。",
   "不支持扩展直接推送 Studio，不自动操作或关闭用户桌面会话。",
@@ -624,6 +630,55 @@ export function renderS1Readme(): string {
     connected,
     D3_GUI_STATUS,
     renderS1GuiDisclosure()
+  );
+}
+
+export function renderA3Readme(): string {
+  const predecessor = renderS1Readme();
+
+  return replaceOnce(
+    predecessor,
+    QUICK_ABLATION,
+    [
+      QUICK_ABLATION,
+      JUDGE_GUIDE_ROW,
+    ].join("\n")
+  );
+}
+
+export function verifyA3ReadmeText(
+  text: string
+): void {
+  assert(
+    !text.startsWith("\uFEFF") &&
+      !text.includes("\r") &&
+      text.endsWith("\n"),
+    "A3_README_ENCODING"
+  );
+
+  assert.equal(
+    occurrences(text, JUDGE_GUIDE_ROW),
+    1,
+    "A3_README_ENTRY_COUNT"
+  );
+
+  const successorBlock = [
+    QUICK_ABLATION,
+    JUDGE_GUIDE_ROW,
+  ].join("\n");
+
+  const restored = replaceOnce(
+    text,
+    successorBlock,
+    QUICK_ABLATION
+  );
+
+  verifyS1ReadmeText(restored);
+
+  assert.equal(
+    text,
+    renderA3Readme(),
+    "A3_EXACT_README_DRIFT"
   );
 }
 
@@ -769,13 +824,72 @@ function writeS1Readme(): void {
   );
 }
 
+export function writeA3Readme(): void {
+  const head = execFileSync(
+    "git",
+    ["rev-parse", "HEAD"],
+    {
+      cwd: ROOT,
+      encoding: "utf8",
+      windowsHide: true,
+    }
+  ).trim();
+
+  assert.equal(
+    head,
+    A3_PARENT,
+    "A3_README_PARENT"
+  );
+
+  const predecessor = renderS1Readme();
+  const successor = renderA3Readme();
+
+  const info = lstatSync(README);
+
+  assert(
+    info.isFile() &&
+      !info.isSymbolicLink() &&
+      info.nlink === 1,
+    "A3_README_FILE"
+  );
+
+  const current = readFileSync(README);
+
+  assert(
+    current.equals(Buffer.from(predecessor)) ||
+      current.equals(Buffer.from(successor)),
+    "A3_README_LOCAL_EDIT"
+  );
+
+  if (!current.equals(Buffer.from(successor))) {
+    writeFileSync(
+      README,
+      successor,
+      {
+        encoding: "utf8",
+        flush: true,
+      }
+    );
+  }
+
+  verifyReadme();
+  verifyRepository();
+
+  assert(
+    readFileSync(README).equals(
+      Buffer.from(successor)
+    ),
+    "A3_README_WRITE_CONFLICT"
+  );
+}
+
 export function verifyReadme(): void {
   const info = lstatSync(README);
 
   assert(
     info.isFile() &&
-    !info.isSymbolicLink() &&
-    info.nlink === 1,
+      !info.isSymbolicLink() &&
+      info.nlink === 1,
     "D3_README_FILE"
   );
 
@@ -784,7 +898,11 @@ export function verifyReadme(): void {
     { fatal: true, ignoreBOM: true }
   ).decode(readFileSync(README));
 
-  verifyS1ReadmeText(text);
+  if (text.includes(JUDGE_GUIDE_ROW)) {
+    verifyA3ReadmeText(text);
+  } else {
+    verifyS1ReadmeText(text);
+  }
 }
 
 function writeReadme(): void {
@@ -848,11 +966,12 @@ if (import.meta.main) {
     writeReadme();
   } else if (args[0] === "write-s1") {
     writeS1Readme();
+  } else if (args[0] === "write-a3") {
+    writeA3Readme();
   } else {
     assert.equal(args[0], "verify");
 
     verifyRepository();
-
     verifyReadme();
   }
 
@@ -860,15 +979,20 @@ if (import.meta.main) {
     verified: true,
     action: args[0],
     sourceCommit:
-      args[0] === "write" ? D2 : D3,
+      args[0] === "write"
+        ? D2
+        : args[0] === "write-s1"
+          ? D3
+          : A3_PARENT,
 
     historicalD3Commit: D3,
 
     desktopGuiDisclosure:
       args[0] !== "write",
-    historicalRelease: "v0.4.0",
+
     companion: true,
     amendedEvidence: true,
+    judgeGuide: true,
     externalModelCalls: 0,
     hardwareRelease: "HOLD",
   }, null, 2));

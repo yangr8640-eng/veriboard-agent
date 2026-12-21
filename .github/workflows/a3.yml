@@ -1,0 +1,95 @@
+name: VeriBoard Stage 3G A3 Judge Guide
+
+on:
+  push:
+    branches:
+      - main
+
+  pull_request:
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: a3-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  judge-guide:
+    name: A3 judge guide (${{ matrix.os }})
+
+    runs-on: ${{ matrix.os }}
+
+    timeout-minutes: 25
+
+    strategy:
+      fail-fast: false
+
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+
+    env:
+      CI: "true"
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: "false"
+      GIT_TERMINAL_PROMPT: "0"
+      GIT_OPTIONAL_LOCKS: "0"
+
+    steps:
+      - name: Checkout complete Git history
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Show runtime identity
+        run: node --version
+
+      - name: Check A3 TypeScript syntax
+        run: |
+          node --check scripts/p0-4a-report/readme.ts
+          node --check scripts/judge-guide/run.ts
+          node --check scripts/judge-guide/offline.test.ts
+
+      - name: Verify historical README and release gates
+        run: |
+          node scripts/p0-4a-report/readme.ts verify
+          node scripts/p1/run.ts release
+          node scripts/p2/run.ts freeze
+          node scripts/p0-4b/run.ts published
+          node scripts/p1-host/run.ts published
+
+      - name: Verify D3 evidence boundary
+        run: node scripts/p0-4a-report/run.ts verify
+
+      - name: Verify P0-4A offline regression including R22 and R23
+        run: node --test --test-reporter=tap --test-concurrency=1 scripts/p0-4a-report/offline.test.ts
+
+      - name: Verify A3 guide, links, commands, hashes and disclosures
+        run: node scripts/judge-guide/run.ts verify
+
+      - name: Run A3 deterministic unit tests
+        run: node --test --test-reporter=tap --test-concurrency=1 scripts/judge-guide/offline.test.ts
+
+      - name: Recheck README and historical boundaries
+        run: |
+          node scripts/p0-4a-report/readme.ts verify
+          node scripts/p2/run.ts freeze
+          node scripts/p1-host/run.ts published
+
+      - name: Ensure tracked workspace remains clean
+        run: git diff --exit-code -- .
+
+      - name: Ensure Git index remains clean
+        run: git diff --cached --exit-code -- .
